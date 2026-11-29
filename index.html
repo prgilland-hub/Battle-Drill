@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-2210';
+  const VERSION = '2026.11.29-2236';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -6572,6 +6572,7 @@ const objOpts = (u, side, kind, filt) => nonHomeObjs(side).filter(o => objIn(u, 
 const ACT = {
   plunder: { name: 'Plunder', imm: true, opts: (u, s) => actDone(s, 'plunder') ? [] : terrOf(u).filter(i => !terrInTerr(i, s)).slice(0, 1).map(i => ({ kind: 'plunder', terr: i, label: 'Plunder this terrain area' })), apply: (a, u, s, d) => { d.plundered = 1; } },
   cleanse: { name: 'Cleanse', opts: (u, s) => objOpts(u, s, 'cleanse'), done: (a, u, s, d, o) => { d.cleansed = (d.cleansed || 0) + 1; return true; } },
+  sanctify: { name: 'Sanctification', late: true, opts: (u, s) => (actDone(s, 'sanctify') || !(u.kw || []).includes("crowe's sanctifiers")) ? [] : OBJ.filter(o => objIn(u, o) && !(stOf(s).sanct || []).includes(o.name) && !actDone(s, 'sanctify', a => a.obj === o.name)).map(o => ({ kind: 'sanctify', obj: o.name })), done: () => true },
   booby: { name: 'Booby Trap', imm: true, opts: (u, s) => {
     const idx = new Set(terrOf(u).filter(i => !terrInOwnZone(i, s)));
     for (const o of nonHomeObjs(s)) if (objIn(u, o)) TERRAIN.forEach((t, i) => { if ((o.poly ? o.terr === i : distPointRect(o.x, o.y, t) <= OBJ_R) && !terrInOwnZone(i, s)) idx.add(i); });
@@ -6592,7 +6593,7 @@ const ACT = {
     done: (a, u, s, d) => { if (terrOcc(a.terr, other(s))) return false; d.vanguard = 1; return true; } },
   sabotage: { name: 'Sabotage', opts: (u, s) => objOpts(u, s, 'sabotage'), done: (a, u, s, d, o) => { d.sabotage = (d.sabotage || 0) + 1; if (inOppTerrObj(o, s)) d.sabotageOpp = (d.sabotageOpp || 0) + 1; return true; } }
 };
-const PRI_ACTS = { 'Death Trap': ['booby'], 'Smoke and Mirrors': ['decoy'], 'Locate and Deny': ['sweep'], 'Triangulation': ['triangulate'], 'Surveil the Foe': ['surveil'], 'Gather Intel': ['extract'], 'Secure Asset': ['secure'], 'Extract Relic': ['sweep'], 'Vanguard Operation': ['vanguard'], 'Sabotage': ['sabotage'] };
+const PRI_ACTS = { 'Death Trap': ['booby'], 'Smoke and Mirrors': ['decoy'], 'Locate and Deny': ['sweep'], 'Triangulation': ['triangulate'], 'Surveil the Foe': ['surveil'], 'Gather Intel': ['extract'], 'Secure Asset': ['secure'], 'Extract Relic': ['sweep'], 'Vanguard Operation': ['vanguard'], 'Sabotage': ['sabotage'], 'Purification': ['sanctify'] };
 const actKeys = side => { const S = G.sec[side], k = []; for (const c of secCards(S)) if (c.id === 'plunder' || c.id === 'cleanse') k.push(c.id); return k.concat((G.pri && PRI_ACTS[G.pri[side]]) || []); };
 const actLabel = a => { const d = ACT[a.kind]; return a.label || (a.obj ? `${d.name} ${a.obj}` : d.name); };
 function secActOk(u) { return secOk(u) && !isAircraft(u) && !u.shocked && !u.shot && ocOf(u, u.OC) > 0 && !u.advanced && !u.fellBack && !isEngaged(u) && !(G.acts || []).some(a => a.uid === u.id); }
@@ -6604,15 +6605,16 @@ function actionsFor(u) {   /* what this unit could start right now */
 }
 function startAction(u, a, keep) {
   G.acts = G.acts || []; G.did = G.did || { player: {}, ai: {} }; const d = G.did[u.side], def = ACT[a.kind];
-  const rec = { side: u.side, uid: u.id, kind: a.kind, obj: a.obj || null, terr: a.terr == null ? null : a.terr, target: a.target != null ? a.target : null, round: G.round, imm: !!def.imm };
+  const rec = { side: u.side, uid: u.id, kind: a.kind, obj: a.obj || null, terr: a.terr == null ? null : a.terr, target: a.target != null ? a.target : null, round: G.round, turn: G.turnNo, imm: !!def.imm };
   G.acts.push(rec);
   if (!has(u, 'titanic') && !keep) { u.shot = true; u.chargeTried = true; }
   if (def.imm) { def.apply(rec, u, u.side, d); log(`${sideName(u.side)}: ${u.name} — ${actLabel(a)}.`, u.side); }
+  else if (def.late) log(`${sideName(u.side)}: ${u.name} starts ${actLabel(a)}; it completes at the end of ${u.side === 'player' ? 'your' : 'the AI\'s'} next Command phase (or the end of the battle) if the unit is alive, not battle-shocked and still in range.`, u.side);
   else log(`${sideName(u.side)}: ${u.name} starts ${actLabel(a)}; it completes at the end of the turn ${a.obj ? 'if the unit still controls the objective' : 'if the unit is still there and the conditions still hold'}.`, u.side);
 }
 function secFinishActions(side) {   /* end of the active player's turn: complete the actions, consecrate, and tally what was done */
   G.did = G.did || { player: {}, ai: {} }; const d = G.did[side];
-  for (const a of (G.acts || []).filter(x => x.side === side && !x.imm)) {
+  for (const a of (G.acts || []).filter(x => x.side === side && !x.imm && !ACT[x.kind].late)) {
     const u = G.units.find(x => x.id === a.uid), def = ACT[a.kind], o = a.obj ? OBJ.find(x => x.name === a.obj) : null;
     let ok = !!(u && u.alive && secOk(u));
     if (ok && o) ok = objIn(u, o) && controller(o) === side;
@@ -6620,13 +6622,22 @@ function secFinishActions(side) {   /* end of the active player's turn: complete
     if (ok) ok = def.done(a, u, side, d, o) !== false;
     log(`${sideName(side)}: ${actLabel(a)} ${ok ? 'is completed' : 'fails (the unit is gone, moved, or no longer controls the objective)'}.`, side);
   }
-  G.acts = (G.acts || []).filter(a => a.side !== side);
+  G.acts = (G.acts || []).filter(a => a.side !== side || ACT[a.kind].late);
   if (G.pri && G.pri[side] === 'Consecrate') {   /* each unit that destroyed a unit may consecrate an objective it is within range of */
     G.consecPend = G.consecPend || { player: 0, ai: 0 }; G.consecPend[side] += G.turnKilled.length;
     while (G.consecPend[side] > 0) {
       const o = nonHomeObjs(side).find(x => !stOf(side).consec.includes(x.name) && aliveSide(side).some(u => secOk(u) && objIn(u, x)));
       if (!o) break; stOf(side).consec.push(o.name); addMarker(side, 'consecrate', o.name, o.x + (side === 'player' ? -2 : 2), o.y + 1.4); G.consecPend[side]--; log(`${sideName(side)}: ${o.name} is consecrated.`, side);
     }
+  }
+}
+/* actions that complete at the end of your NEXT Command phase (or the end of the battle): Sanctification */
+function completeLateActions(side, final) {
+  for (const a of (G.acts || []).filter(x => x.side === side && ACT[x.kind].late && (final || x.turn !== G.turnNo))) {
+    const u = G.units.find(x => x.id === a.uid), o = OBJ.find(x => x.name === a.obj), st = stOf(side); st.sanct = st.sanct || [];
+    const ok = !!(u && u.alive && !u.shocked && o && objIn(u, o) && !st.sanct.includes(o.name));
+    if (ok) { st.sanct.push(o.name); log(`${sideName(side)}: ${o.name} is sanctified.`, side); } else log(`${sideName(side)}: ${actLabel(a)} fails (the unit is gone, battle-shocked or has left the objective).`, side);
+    G.acts.splice(G.acts.indexOf(a), 1);
   }
 }
 function secTurnStart(side) {   /* Burden of Trust guards are assigned at the start of your turn */
@@ -6660,6 +6671,10 @@ function secPhaseStart(ph) {   /* Surveil the Foe: moving next to an objective c
 }
 function aiActions() {   /* the AI starts the actions its cards and mission ask for */
   const side = 'ai';
+  if (G.pri && G.pri.ai === 'Purification') {   /* Sanctification: send the unit that gives up the least shooting */
+    const cs = aliveSide(side).filter(u => actionsFor(u).some(a => a.kind === 'sanctify')).sort((a, b) => (a.ranged.length ? expDmg(a, a.ranged, aliveSide('player')[0] || a, true, false) : 0) - (b.ranged.length ? expDmg(b, b.ranged, aliveSide('player')[0] || b, true, false) : 0));
+    if (cs.length) startAction(cs[0], actionsFor(cs[0]).find(a => a.kind === 'sanctify'));
+  }
   for (const u of aliveSide(side).slice().sort(() => Math.random() - .5)) {
     const opts = actionsFor(u).filter(a => { const o = a.obj ? OBJ.find(x => x.name === a.obj) : null; return !o || controller(o) !== 'player'; });
     if (!opts.length) continue;
@@ -7723,7 +7738,7 @@ async function endPlayerPhase() {
 }
 function endPlayerPhaseNow() {
   if (G.busy || G.stage !== 'battle' || G.active !== 'player') return;
-  if (G.phase === 'command') { doReanimation('player'); dgEndCommand('player'); smEndCommand('player'); scorePrimary('player'); setPhase('movement'); render(); return; }
+  if (G.phase === 'command') { doReanimation('player'); dgEndCommand('player'); smEndCommand('player'); completeLateActions('player'); scorePrimary('player'); setPhase('movement'); render(); return; }
   if (G.phase === 'movement') { dgEndMovement('player'); tsEndMovement('player'); }
   if (G.phase === 'movement') aliveSide('player').forEach(u => { if (!u.moved && !u.arrived) u.stayed = true; });
   if (G.phase === 'movement') { G.busy = true; render(); embarkEnd('ai', 'embark-mount').then(() => G.hot ? hotReact('move') : aiOverwatch().then(() => aiIngress())).then(afterMoveReact); return; }
@@ -7860,7 +7875,7 @@ function checkEnd() {
 }
 function finish() {
   if (G.stage === 'over') return;
-  if (G.pri && G.stage === 'battle') { for (const sd of ['player', 'ai']) scorePrimaryAt(sd, 'end'); }
+  if (G.pri && G.stage === 'battle') { for (const sd of ['player', 'ai']) { completeLateActions(sd, true); scorePrimaryAt(sd, 'end'); } }
   G.stage = 'over'; G.busy = false; G.sel = null; G.mode = null; G.prompt = null;
   GREC.finish(false);
   const p = inArmy('player').length, a = inArmy('ai').length, vp = vpTotal('player'), va = vpTotal('ai');
@@ -8594,8 +8609,18 @@ function aiLookGoal(u, foes) {
   const c = best.c; if (c.o) { claims.set(c.o, (claims.get(c.o) || 0) + (ocOf(u, u.OC) || 1)); return { o: c.o, stay: objIn(u, c.o) }; }
   if (c.t) return { t: c.t }; return { stay: true, o: OBJ.find(o => objIn(u, o)) || OBJ[0] };
 }
+const inexMission = () => !AI2.noInex && !!(G.pri && G.pri.ai === 'Inexorable Conquest');
+const coachOn = u => (ai2(u) && AI2.coach) || inexMission();
+const sanctHold = u => !!(G.pri && G.pri.ai === 'Purification' && (u.kw || []).includes("crowe's sanctifiers") && (u.kw || []).includes('battleline'));
 function pickHoldObjective(u) {
-  if (ai2(u) && AI2.coach && tcfg(u) && cargoOf(u).length) {   /* a loaded transport drives to the nearest objective the army does not hold yet, expansions first */
+  if (G.pri && G.pri.ai === 'Purification' && (u.kw || []).includes("crowe's sanctifiers") && !tcfg(u)) {   /* Purification: park a Sanctifiers unit on each objective that is not sanctified yet and start the action */
+    const done = stOf('ai').sanct || [], open = OBJ.filter(o => !done.includes(o.name)), cl = (G.claims.sanct = G.claims.sanct || new Set());
+    if ((G.acts || []).some(a => a.side === 'ai' && a.kind === 'sanctify' && a.uid === u.id)) { const o = OBJ.find(x => objIn(u, x)); if (o) return { o, stay: true }; }
+    const pickO = open.filter(o => !cl.has(o)).sort((a, b) => (objIn(u, b) - objIn(u, a)) || (Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y)))[0];
+    if (pickO) { cl.add(pickO); return { o: pickO, stay: objIn(u, pickO) }; }
+  }
+  if (inexMission() && !(u.kw || []).includes('terminator')) { const oh = priCtx('ai').oppHome; if (oh) return { o: oh, stay: objIn(u, oh) }; }
+  if (coachOn(u) && tcfg(u) && cargoOf(u).length) {   /* a loaded transport drives to the nearest objective the army does not hold yet, expansions first */
     const c = OBJ.filter(o => controller(o) !== 'ai').sort((a, b) => (a.kind === 'home') - (b.kind === 'home') || Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y))[0] || OBJ[0];
     return { o: c, stay: objIn(u, c) };
   }
@@ -8616,7 +8641,10 @@ function aiMove(u) {
   const byModels = aiCan(u);
   const LK = ai2(u) && AI2.look ? aiLookGoal(u, foes) : null;
   if (LK && LK.stay && !LK.t) { u.stayed = true; log(`${u.name} holds position.`, 'ai'); return; }
-  if (LK ? !!LK.t : u.role === 'assault') {
+  const CG = inexMission() && (u.kw || []).includes('terminator') && !tcfg(u) ? { x: BW / 2, y: BH / 2 } : null;   /* Inexorable Conquest: a non-Transport unit within 3" of the centre scores */
+  if (CG && Math.hypot(u.x - CG.x, u.y - CG.y) <= 2.4) { u.stayed = true; log(`${u.name} holds the centre of the battlefield.`, 'ai'); return; }
+  if (CG) { gx = CG.x; gy = CG.y; stop = 1.2; label = 'toward the centre of the battlefield'; }
+  else if (LK ? !!LK.t : (u.role === 'assault' && !sanctHold(u))) {
     const t = LK ? LK.t : ai2(u) && AI2.assault ? aiPickAssault(u, foes) : foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
     gu = t; gx = t.x; gy = t.y; stop = byModels ? 0.2 : t.r + u.r + ENG + 0.3; label = `toward ${t.name}`;
     if (Math.hypot(gx - u.x, gy - u.y) - stop > moveOf(u) + 9 && !stinkNear(u)) {
@@ -8894,7 +8922,7 @@ async function runAI() {
   const stop = () => G.stage !== 'battle' || G.gen !== gen;
   G.busy = true;
   setPhase('command'); await dgStorm('ai'); doCommand('ai'); aiCommandDecisions(); aliveSide('ai').forEach(u => cpAiStrats(u, 'command')); doReanimation('ai'); await feedTheSwarm('ai'); await neuroloids('ai'); aiShadow(); render(); await offerShadow(); dgEndCommand('ai'); smEndCommand('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'command')); scorePrimary('ai'); render(); await sleep(800); if (stop()) return;
-  setPhase('movement'); G.claims = new Set(); aiDisembark(); render();
+  completeLateActions('ai'); setPhase('movement'); G.claims = new Set(); aiDisembark(); render();
   for (const u of aliveSide('ai')) { aiMove(u); render(); await sleep(380); if (stop()) return; if (u.aiFB) { const fb = u.aiFB.map(id => G.units.find(x => x.id === id)).filter(Boolean); u.aiFB = null; await aiFellBack(u, fb); if (stop()) return; } if (u.movedDist > 0.1 && !isAircraft(u)) { await dgInfluencePlayer(u); if (stop()) return; await reactMoves('oppmove', u); if (stop()) return; } }
   for (const u of reserves('ai')) { if (!canArriveNow(u)) continue; if (aiArrive(u)) { render(); await sleep(450); } }
   aiDisembarkCoached();
@@ -9758,7 +9786,7 @@ function aiDisembark() {
   const foes = aliveSide('player'); if (!foes.length) return;
   for (const t of aliveSide('ai').filter(x => tcfg(x))) {
     const cargo = cargoOf(t); if (!cargo.length) continue;
-    if (ai2(t) && AI2.coach && !isEngaged(t)) continue;   /* coached: ride forward first, drop the cargo after the move */
+    if (coachOn(t) && !isEngaged(t)) continue;   /* coached: ride forward first, drop the cargo after the move */
     const near = Math.min(...foes.map(e => edge(t, e)));
     if (!(G.round >= 2 || near <= 24 || isEngaged(t))) continue;
     if (t.advanced && !hasFx(t, 'transport-adv') && t.cfTurn !== G.turnNo) continue;
@@ -9773,7 +9801,7 @@ function aiDisembark() {
 /* coached transports drop their cargo once they have driven up to an objective (or when the battle is well under way) */
 function aiDisembarkCoached() {
   const foes = aliveSide('player'); if (!foes.length) return;
-  for (const t of aliveSide('ai').filter(x => tcfg(x) && ai2(x) && AI2.coach)) {
+  for (const t of aliveSide('ai').filter(x => tcfg(x) && coachOn(x))) {
     const cargo = cargoOf(t); if (!cargo.length) continue;
     const objs = OBJ.filter(o => o.kind !== 'home' || controller(o) !== 'ai'), nearO = objs.length ? objs.slice().sort((a, b) => Math.hypot(t.x - a.x, t.y - a.y) - Math.hypot(t.x - b.x, t.y - b.y))[0] : null;
     const d = nearO ? Math.hypot(t.x - nearO.x, t.y - nearO.y) - OBJ_R : 99, near = Math.min(...foes.map(e => edge(t, e)));
@@ -14207,7 +14235,7 @@ Object.assign(PRIMARIES, {
   'Honour the Chapter': { c: cp2('5 VP if you control one or more objectives and at least as many as your opponent, and 10 VP if you control two or more objectives other than your home objective.', c => (c.held.length >= 1 && c.held.length >= c.oppHeld.length ? 5 : 0) + (c.nonHome.length >= 2 ? 10 : 0)) },
   "Duff 'Em Up!": { c: [...cp2('5 VP if you control one or more objectives other than your home objective, and 5 VP if you control your opponent\'s home objective.', c => (c.nonHome.length ? 5 : 0) + (c.oppHome && c.held.includes(c.oppHome) ? 5 : 0)), K('eot', 1, 9, 'End of your turn, any round: 5 VP if an enemy unit was destroyed this turn or the previous turn.', c => (c.kills.length || (G.lostLast && G.lostLast[other(c.side)]) ? 5 : 0))] },
   'Outflank and Encircle': { c: [K('eot', 1, 9, 'End of your turn: 5 VP if a friendly unit that is not battle-shocked is within your opponent\'s territory.', c => aliveSide(c.side).some(u => u.placed && !u.reserve && u.x >= 0 && !u.shocked && !secInOwnTerr(u, c.side)) ? 5 : 0), K('eot', 1, 9, 'End of your turn: 5 VP for each expansion objective you control.', c => c.expansion.length * 5)] },
-  'Purification': { c: [K('end', 1, 9, 'End of the battle: 5 VP for each objective you control. (The sanctify action, worth 10 VP per sanctified objective, is not simulated.)', c => c.held.length * 5)] },
+  'Purification': { c: [K('end', 1, 9, 'End of the battle: 5 VP for each objective you control, and 10 VP for each objective your army sanctified (Sanctification: one CROWE\'S SANCTIFIERS unit in range of an objective starts it at the start of your Shooting phase, once a turn, and it completes at the end of your next Command phase if the unit is not battle-shocked).', c => c.held.length * 5 + ((c.st.sanct || []).length) * 10)] },
   'Cult Ritual': { c: [K('end', 1, 9, 'End of the battle: 5 VP for each objective you control. (Binding objectives with a Warp Charge 7+ Ritual, 10 VP each, is not simulated.)', c => c.held.length * 5)] },
   'Expansionary Campaign': { c: [K('eot', 1, 2, 'End of your turn, rounds 1-2: 15 VP if you control two or more expansion objectives, otherwise 10 VP if you control one or more.', c => c.expansion.length >= 2 ? 15 : c.expansion.length ? 10 : 0), K('eot', 3, 9, 'End of your turn, round 3+: 10 VP if you control two or more expansion objectives, otherwise 5 VP if you control one or more.', c => c.expansion.length >= 2 ? 10 : c.expansion.length ? 5 : 0)] },
   'For Cadia!': { c: [...cp2('5 VP if you control one or more objectives, and a further 5 VP if you control two or more.', c => (c.held.length >= 1 ? 5 : 0) + (c.held.length >= 2 ? 5 : 0)), K('eot', 1, 9, 'End of your turn: 5 VP if there are no enemy units (excluding battle-shocked units) within your territory.', c => aliveSide(other(c.side)).some(u => u.placed && !u.reserve && u.x >= 0 && !u.shocked && secInOwnTerr(u, c.side)) ? 0 : 5)] },
