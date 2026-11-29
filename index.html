@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.27-1802';
+  const VERSION = '2026.11.29-1747';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -3061,7 +3061,7 @@ function sndInit() {
   for (const [fq, g] of [[55, .05], [55.6, .04], [82.4, .018]]) { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = fq; og.gain.value = g; o.connect(og); og.connect(master); o.start(); }
   Snd.ctx = ctx; Snd.master = master; Snd.noise = buf;
 }
-function boom(vol) {
+function sfxBoom(vol) {
   const ctx = Snd.ctx; if (!ctx || !soundOn) return;
   const src = ctx.createBufferSource(); src.buffer = Snd.noise;
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 140 + Math.random() * 120;
@@ -3085,7 +3085,7 @@ function setSound(on) {
   const b = $('#snd-toggle'); if (b && b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
   try { localStorage.setItem('battleDrill.sound', on ? 'on' : 'off'); } catch (e) { }
   if (on) { sndInit(); if (!Snd.ctx) return; Snd.ctx.resume(); Snd.master.gain.setTargetAtTime(.35, Snd.ctx.currentTime, .8);
-    clearInterval(Snd.timer); Snd.timer = setInterval(() => { if (Math.random() < .45) boom(); }, 7000); }
+    clearInterval(Snd.timer); Snd.timer = setInterval(() => { if (Math.random() < .45) sfxBoom(); }, 7000); }
   else if (Snd.ctx) { Snd.master.gain.setTargetAtTime(0, Snd.ctx.currentTime, .3); clearInterval(Snd.timer); }
 }
 
@@ -3802,7 +3802,7 @@ function destroyed(u) {
   GREC.died(u);
   u.alive = false; u.diedPh = G ? G.phaseNo : 0; if (G && has(u, 'vehicle')) for (const v of G.units) if (v.alive && v.side === u.side && v !== u && v.placed && !v.reserve && hasFx(v, 'vengeance') && edge(u, v) <= 12 && (has(u, 'adeptus mechanicus') || has(u, 'astra militarum'))) v.vengeful = true; noteKill(u); if (G && G.curAtt) G.curAtt.killPh = G.phaseNo; if (G && G.curAtt && G.phase === 'fight' && has(u, 'character') && hasFx(G.curAtt, 'exemplar') && G.curAtt.side !== u.side) { G.cp[G.curAtt.side]++; G.curAtt.exemplarA = (G.curAtt.exemplarA || 0) + 1; log(`Inspiring Exemplar: ${G.curAtt.name} destroys ${u.name}: ${G.curAtt.side === 'player' ? 'you gain' : 'the AI gains'} 1 CP and its Nemesis force weapon gets +1 Attacks for the rest of the battle.`, G.curAtt.side); } tsOnDestroyed(u); execShock(u); if (G && G.curAtt && has(u, 'character') && hasFx(G.curAtt, 'feeder-cp')) { G.cp[G.curAtt.side]++; log(`Feeder Tendrils: ${G.curAtt.side === 'player' ? 'you gain' : 'the AI gains'} 1 CP for destroying ${u.name}.`, G.curAtt.side); } if (typeof campKill === 'function') campKill(u); log(`${u.name} is destroyed.`, u.side);
   asOnDestroyed(u); asQuarryLost(u); asFinalRedemptionQ(u, asFR); if (G.curAtt && asIs(u)) { const L = (G.asKilledBy[u.side] = G.asKilledBy[u.side] || []); if (!L.includes(G.curAtt.id)) L.push(G.curAtt.id); }
-  boom(.45);
+  try { sfxBoom(.45); } catch (e) { }
   emergencyDisembark(u);
   if (!u.leader) queueRevenant(u, 'unit');
   queueReclaim(u);
