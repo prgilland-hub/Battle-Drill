@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-1747';
+  const VERSION = '2026.11.29-1849';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -3935,6 +3935,7 @@ function modCond(c, ctx, x) {
     case 'in-matrix': return zoneHas(zoneOf(u.side), u.x, u.y, u.r);
     case 'not-monster': return !has(u, 'monster'); case 'not-character': return !has(u, 'character');
     case 'if-riled': return isRiled(u); case 'vs-not-mv': return !isMV(t);
+    case 'lethalw': return wKw(w).includes('lethal hits') || u.pactKind === 'lethal';
     case 'within-12': return edge(u, t) <= 12; case 'beyond-12': return edge(u, t) > 12; case 'vs-cmv': return has(t, 'character') || has(t, 'monster') || has(t, 'vehicle'); case 'tgt-below-start': return belowStart(t); case 'vs-character': return has(t, 'character'); case 'w-assault': return !!w.assault || (w.xkw || []).some(k => /^assault/i.test(k));
     case 'within-6': return edge(u, t) <= 6; case 'torrent': return !!w.torrent; case 'self': return x && x.src === 'leader' ? (!!w.leader && (x.lid || 0) === (w.lid || 0)) : !w.leader; case 'if-priest': return leaderUp(u) && /ministorum priest/i.test(u.leader.name || ''); case 'near-flyinf': return aliveSide(u.side).some(v => v !== u && ntIs(v, 'infantry') && has(v, 'fly') && edge(v, t) <= 9); case 'tgt-obj': return OBJ.some(o => objIn(t, o)); case 'vs-fly': return has(t, 'fly');
     case 'near-obj': return OBJ.some(o => objIn(u, o) || objIn(t, o)); case 'within-9': return edge(u, t) <= 9;
@@ -6033,6 +6034,8 @@ function profile(u, w, t, shooting, cover) {
   let antiN = antis.length ? Math.min(...antis.map(a => a.n)) : 0;
   if (antiMV4 && isMV(t) && (has(t, 'monster') || has(t, 'vehicle'))) antiN = antiN ? Math.min(antiN, 4) : 4;
   if (typeof G !== 'undefined' && G && u.forgeTurn !== undefined && G.turnNo - u.forgeTurn <= 1) ignoreMods = true;
+  if (!shooting && t.blessT && G && G.turnNo === t.blessT + 1) { hitMod -= 1; note('Blessed Aura'); }
+  if (shooting && t.veilPh && G && t.veilPh === G.phaseNo) { hitMod -= 1; note('Noisome Veil (Stealth)'); }
   if (ignoreMods || ignoreHit) hitMod = Math.max(hitMod, 0);
   const dgOn = inG && typeof t.alive === 'boolean';
   const tT = Math.max(1, ((t.models > 0 || !t.leader) ? unitT(t) : t.leader.T) + (dgOn ? dgToughMod(t) : 0) + (t.relicT || 0) - ((t.dg && t.dg.tm) || 0));
@@ -6053,7 +6056,7 @@ function profile(u, w, t, shooting, cover) {
     allWoundCrit: !shooting && hasFx(u, 'swallow-whole') && /gaping maw/i.test(w.name) && (has(t, 'infantry') || has(t, 'mounted') || has(t, 'beast')), afU: (inG && u && u.placed && asIs(u)) ? u : null, cleave: (() => { const m = wKw(w).map(k => /^cleave\s*(\d+)/.exec(k)).find(Boolean); const base = m ? +m[1] : 0; return (!shooting || true) && (base || cleaveAdd) ? base + cleaveAdd : 0; })(), torrent: !!w.torrent, lethal, useLethal: true, dev, twin: !!w.twin, blast: !!w.blast, sustained: Math.max(w.sustained || 0, grantSus, susMod), susD3: (w.xkw || []).some(k => /sustained hits d3/i.test(k)) && Math.max(grantSus, susMod) <= 2,
     rrHit, rrWound, hitMod, woundMod, cover: shooting && (cover || indirectCover) && !w.ignoresCover && !noCover && !ignoreMods, notes,
     rrDmg, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), oneRR(u, t, shooting)), forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
-    T: tT, Sv: t.Sv + (dgOn ? dgSvWorse(t) : 0), inv: (G && t.rampartPh && t.rampartPh === G.phaseNo && (!t.inv || t.inv > 2)) ? 2 : (G && ((t.barrierPh && t.barrierPh === G.phaseNo) || t.omniInv) && (!t.inv || t.inv > 4)) ? 4 : t.inv, W: t.W, fnp: t.fnp };
+    T: tT, Sv: t.Sv + (dgOn ? dgSvWorse(t) : 0), inv: (G && t.rampartPh && t.rampartPh === G.phaseNo && (!t.inv || t.inv > 2)) ? 2 : (G && ((t.barrierPh && t.barrierPh === G.phaseNo) || t.omniInv || (t.divPh && t.divPh === G.phaseNo)) && (!t.inv || t.inv > 4)) ? 4 : t.inv, W: t.W, fnp: t.fnp };
 }
 
 function expDmg(u, ws, t, shooting, cover, rangeCheck, snap) {
@@ -6271,6 +6274,10 @@ async function attack(u, w, t, shooting, cover, snap) {
   if (!t.alive) return;
   G.curAtt = u; t.hitFrom = { x: u.x, y: u.y }; schAtt(u, w, t, shooting); if (shooting) t.shotAt = { by: u.id, turn: G.turnNo || 0 }; if (shooting) u.rngTurn = G.turnNo || 0;
   await tsPreAttack(u, w, t, shooting);
+  if (t.cpEnh && t.cpEnh.length) {   /* once-per-battle patrol enhancements wake up the first time the bearer's unit is targeted */
+    if (t.cpEnh.includes('Divine Protection') && !t.divUsed) { t.divUsed = true; t.divPh = G.phaseNo; log(`Divine Protection: ${t.name} gains a 4+ invulnerable save until the end of the phase.`, t.side); }
+    if (shooting && t.cpEnh.includes('Noisome Veil') && !t.veilUsed) { t.veilUsed = true; t.veilPh = G.phaseNo; log(`Noisome Veil: ${t.name} gains Stealth until the end of the phase.`, t.side); }
+  }
   const p = profile(u, w, t, shooting, cover);
   if (!p.models) { if (MODELS.on && u.placed && t.placed) log(`${u.name}: no model with ${w.name} ${shooting ? 'is in range of and can see' : 'is engaged with'} ${t.name}, so it makes no attacks.`, u.side); return; }
   if (snap) { p.snap = true; p.rrHit = 'none'; p.snapAt = hasFx(u, 'snap-at') ? +fxGet(u, 'snap-at')[0].t[1] : 6; }
@@ -8160,10 +8167,11 @@ function chargeWhy(u, roll) {
 async function rollCharge() {
   const u = G.sel; if (!u) return;
   let a = d6(), b = d6(); { const afV = asChargeSub(u, aliveSide(other(u.side))); if (afV !== null) a = asUse(u, afV, 'a Charge roll'); }
-  const roll = Math.min(12, a + b + chargeBonus(u));
+  const roll0 = Math.min(12, a + b + chargeBonus(u));
   u.chargeTried = true; GREC.charge(u, false);
-  log(`${u.name} rolls ${a}+${b}=${roll}" to charge.`, u.side);
-  const tg = aliveSide(other(u.side)).filter(e => chargeSpot(u, e, roll));
+  log(`${u.name} rolls ${a}+${b}=${roll0}" to charge.`, u.side);
+  let roll = roll0, tg = aliveSide(other(u.side)).filter(e => chargeSpot(u, e, roll));
+  if (!tg.length) { const ct = cptaTargets(u.side, u, roll); if (ct.length && await askStrat({ slug: 'come-to-their-aid', name: 'Come to Their Aid', cost: 1 }, `${u.name} rolled ${roll}" and cannot reach anything. Use Come to Their Aid (1 CP) to add 2 to the Charge roll? It can only charge ${ct.map(e => e.name).join(' or ')}.`, false) && useStrat(u.side, 'come-to-their-aid', 1, u)) { roll = Math.min(12, roll + 2); log(`Come to Their Aid: ${u.name} adds 2 to its Charge roll (now ${roll}").`, u.side); tg = ct; } }
   if (!tg.length) { const why = chargeWhy(u, roll); log(`Nothing is within ${roll}".${why ? ' ' + why : ''}`, u.side); G.chargeWhy = why; } else G.chargeWhy = '';
   await confirmRoll(`${u.name}: charge roll`, [a, b], tg.length ? `${roll}": ${plural(tg.length, 'enemy unit')} in reach` : `${roll}": nothing in reach`, u);
   G.mode = { type: 'charge', roll, targets: tg.map(t => t.id), rerolled: false };
@@ -8741,6 +8749,7 @@ async function aiCharge(u) {
     log(`Re-rolled: ${a}+${b}=${roll}".`, 'ai');
     tg = foes.filter(e => chargeSpot(u, e, roll));
   }
+  if (!tg.length) { const ct = cptaTargets('ai', u, roll); if (ct.length && G.cp.ai >= 2 && useStrat('ai', 'come-to-their-aid', 1, u)) { roll = Math.min(12, roll + 2); log(`The AI uses Come to Their Aid: ${u.name} adds 2 to its Charge roll (now ${roll}").`, 'ai'); tg = ct; } }
   tg.sort((x, y) => expDmg(u, u.melee, y, false, false) - expDmg(u, u.melee, x, false, false));
   await confirmRoll(`AI ${u.name}: charge roll`, [a, b], tg.length ? `${roll}": charging ${tg[0].name}` : `${roll}": the charge fails`, u, tg[0] || null);
   if (tg.length) tg = await eceAiCharge(u, tg);
@@ -8757,7 +8766,7 @@ async function runAI() {
   const gen = G.gen;
   const stop = () => G.stage !== 'battle' || G.gen !== gen;
   G.busy = true;
-  setPhase('command'); await dgStorm('ai'); doCommand('ai'); aiCommandDecisions(); doReanimation('ai'); await feedTheSwarm('ai'); await neuroloids('ai'); aiShadow(); render(); await offerShadow(); dgEndCommand('ai'); smEndCommand('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'command')); scorePrimary('ai'); render(); await sleep(800); if (stop()) return;
+  setPhase('command'); await dgStorm('ai'); doCommand('ai'); aiCommandDecisions(); aliveSide('ai').forEach(u => cpAiStrats(u, 'command')); doReanimation('ai'); await feedTheSwarm('ai'); await neuroloids('ai'); aiShadow(); render(); await offerShadow(); dgEndCommand('ai'); smEndCommand('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'command')); scorePrimary('ai'); render(); await sleep(800); if (stop()) return;
   setPhase('movement'); G.claims = new Set(); aiDisembark(); render();
   for (const u of aliveSide('ai')) { aiMove(u); render(); await sleep(380); if (stop()) return; if (u.aiFB) { const fb = u.aiFB.map(id => G.units.find(x => x.id === id)).filter(Boolean); u.aiFB = null; await aiFellBack(u, fb); if (stop()) return; } if (u.movedDist > 0.1 && !isAircraft(u)) { await dgInfluencePlayer(u); if (stop()) return; await reactMoves('oppmove', u); if (stop()) return; } }
   for (const u of reserves('ai')) { if (!canArriveNow(u)) continue; if (aiArrive(u)) { render(); await sleep(450); } }
@@ -10677,6 +10686,7 @@ const freeAdvReroll = u => !!((u.cfTurn && G && u.cfTurn === G.turnNo) || (u.sud
 /* the AI spends Command Points on a few of these */
 /* The AI uses simple unit-targeted detachment stratagems of its own army (the ones that set a flag on one unit for the phase). */
 function aiGenericStrats(u, phase) {
+  cpAiStrats(u, phase);
   if (!G || G.stage !== 'battle' || !u.alive || u.side !== 'ai' || G.cp.ai < 3) return;
   const inFight = phase === 'fight' || phase === 'fightstart';
   for (const x of ((G.ab.detachment && G.ab.detachment.strats) || [])) {
@@ -10693,6 +10703,7 @@ function aiGenericStrats(u, phase) {
   }
 }
 function dgAiStrats(u, phase) {
+  cpAiStrats(u, phase);
   if (!dgFaction('ai')) { aiGenericStrats(u, phase); return; }
   if (G.stage !== 'battle' || !u.alive) return;
   if (phase === 'shooting' && abIn(u, /^eater plague/i) && !(u.dg && u.dg.eater)) dgEaterPlague(u);
@@ -12252,8 +12263,40 @@ const GS = {
   'know-no-fear': { ph: 'command', who: u => u.shocked && (isAA(u) || true), set: u => { u.shocked = false; log(`${u.name} is no longer battle-shocked.`, u.side); }, txt: 'is no longer battle-shocked.', shockedOk: true },
   'duty-and-honour': { ph: 'move', who: u => isAA(u), set: u => secureObjFor(u), txt: 'the objective it stands on stays yours until the opponent controls it.' },
   'dubious-restraint': { ph: 'move', who: u => u.faction === 'Orks', set: u => secureObjFor(u), txt: 'the objective it controls is secured.' },
+  /* Combat Patrol: Maggot Lords and Vow-Sworn of Vedrenn stratagems */
+  'vomitous-salvoes': { ph: 'shoot', who: u => /plague marines/i.test(u.name), mods: ['mod rapid+1 ranged lethalw'], txt: 'ranged weapons with Lethal Hits gain Rapid Fire 1 this phase.', cpAi: (u, ph) => ph === 'shooting' && aliveSide(other(u.side)).some(e => e.placed && visible(u, e) && edge(u, e) <= 14) },
+  'heavy-strikes': { ph: 'fight', who: u => /sword brethren|bladeguard/i.test(u.name), mods: ['mod d+1 melee vs-mv'], txt: 'melee attacks against Monsters and Vehicles have +1 Damage this phase.', cpAi: (u, ph) => (ph === 'fightstart' || ph === 'fight') && engagedWith(u).some(isMV) },
+  'sickening-horror': { ph: 'fight', who: u => has(u, 'infantry') && has(u, 'maggot lords') && engagedWith(u).length > 0, mods: [], set: u => cpHorror(u), txt: 'makes an enemy unit in combat with it take a Battle-shock test.', cpAi: (u, ph) => (ph === 'fightstart') && engagedWith(u).some(e => !e.shocked) },
+  'blessed-aura': { ph: 'command', who: u => has(u, 'vow-sworn of vedrenn') && !u.shocked && belowHalf(u), mods: [], set: u => { u.blessT = G.turnNo; }, txt: 'melee attacks that target it have -1 to Hit until the start of your next turn.', cpAi: (u, ph) => ph === 'command' && !u.shocked && belowHalf(u) },
   'tyrannoformed': { ph: 'command', who: u => u.faction === 'Tyranids', set: u => secureObjFor(u), txt: 'the objective it stands on stays yours until the opponent controls it.' }
 };
+function cpHorror(u) {
+  const e = engagedWith(u).filter(x => !x.shocked).sort((a, b) => totalModels(b) * b.W - totalModels(a) * a.W)[0]; if (!e) return;
+  const sr = shockRoll(e, 0);
+  if (sr.r >= ldOf(e)) log(`Sickening Horror: ${e.name} passes its Battle-shock test (${sr.txt} vs ${ldOf(e)}+).`, u.side);
+  else { e.shocked = true; log(`Sickening Horror: ${e.name} fails its Battle-shock test (${sr.txt} vs ${ldOf(e)}+) and is battle-shocked.`, u.side); }
+}
+/* Combat Patrol stratagems the AI can play: each GS entry names when it is worth a CP */
+function cpAiStrats(u, phase) {
+  if (!G || G.stage !== 'battle' || !G.cpMode || !u.alive || u.side !== 'ai' || !G.ab || !G.ab.detachment) return false;
+  for (const x of (G.ab.detachment.strats || [])) {
+    const slug = slugOf(x.name), c = GS[slug]; if (!c || !c.cpAi || !DET_SIM.includes(slug)) continue;
+    const cost = parseInt(x.cp, 10) || 1;
+    if (G.cp.ai < cost + 1 || !canStrat('ai', slug, cost, u) || !c.who(u) || !c.cpAi(u, phase)) continue;
+    SNAME[slug] = x.name; if (!useStrat('ai', slug, cost, u)) continue;
+    u.dg = u.dg || {}; if (c.set) c.set(u);
+    const m = typeof c.mods === 'function' ? c.mods(u) : (c.mods || []); u.dg.mods = (u.dg.mods || []).concat(m.map(fx => ({ fx, name: x.name })));
+    log(`The AI uses ${x.name}: ${u.name} ${c.txt}`, 'ai'); return true;
+  }
+  return false;
+}
+/* Come to Their Aid (Vow-Sworn): +2 to a Charge roll, only against enemies already engaged with a friendly Vow-Sworn unit */
+function cptaTargets(side, u, roll) {
+  SNAME['come-to-their-aid'] = 'Come to Their Aid';
+  const key = 'come-to-their-aid', b = side === 'player' ? G.pb : G.ab;
+  if (!G.cpMode || !b || !b.detachment || !(b.detachment.strats || []).some(x => slugOf(x.name) === key) || !has(u, 'vow-sworn of vedrenn') || !canStrat(side, key, 1, u)) return [];
+  return aliveSide(other(side)).filter(e => aliveSide(side).some(v => v !== u && has(v, 'vow-sworn of vedrenn') && engagedWith(v).includes(e)) && chargeSpot(u, e, Math.min(12, roll + 2)));
+}
 function secureObjFor(u) { let n = 0; for (const o of OBJ) if (objIn(u, o) && controller(o) === u.side && o.sticky !== u.side) { o.sticky = u.side; n++; } if (n) log(`${u.name}: ${plural(n, 'objective')} stay${n === 1 ? 's' : ''} under your control until the opponent takes ${n === 1 ? 'it' : 'them'}.`, u.side); }
 Object.assign(DET_UNIT, Object.fromEntries(Object.entries(GS).filter(([slug]) => !DET_UNIT[slug]).map(([slug, c]) => [slug, {
   dg: true, flag: 'gs_' + slug,
@@ -14595,8 +14638,17 @@ const CP_PATROLS = [
 const CP_DS = { 'Septimol Fulg, Maggot Lords Tallyman': 'Tallyman', 'Sholgor the Putrid': 'Lord of Virulence', 'Chaos Rhino': 'Rhino' };
 const cpDs = (n, patrol) => { let d = String(n || '').replace(new RegExp('^' + String(patrol || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+', 'i'), ''); d = d.replace(/\s*\(\d\)$/, ''); return CP_DS[n] || CP_DS[d] || d; };
 /* turn each patrol into an army the battle screen can pick (read-only, never saved to the user's armies) */
+/* patrol rules and enhancements that are simulated: the detachment rule becomes an ability on every unit, and enhancements are tagged on their bearer */
+function cpPatrolFx(p, c) {
+  if (p.id === 'cp-vow-sworn-of-vedrenn') {
+    c.abilities = (c.abilities || []).concat([{ name: 'Close-range Destruction', text: 'Attacks that target a unit within 12" can ignore any or all modifiers to BS, WS and Hit rolls.', fx: ['mod ignore-hit-mods within-12'] }]);
+    if (/emperor.s champion/i.test(c.name)) for (const a of c.abilities) if (/^deft riposte/i.test(a.name)) a.fx = ['illusion-haz'];
+  }
+  const en = (p.enh || []).filter(e => e.who && (c.name.includes(e.who) || (c.leader && c.leader.name && c.leader.name.includes(e.who)))).map(e => e.name);
+  if (en.length) c.cpEnh = en;
+}
 const CP_BUILDS = CP_PATROLS.map(p => {
-  const units = p.units.map(u => { const c = JSON.parse(JSON.stringify(u)); c.ds = c.ds || cpDs(c.name, p.name); if (c.leader) { c.leader.ds = c.leader.ds || cpDs(c.leader.name, p.name); const lw = c.leaderWeapons || { ranged: [], melee: [] }; c.ranged = c.ranged.concat(lw.ranged); c.melee = c.melee.concat(lw.melee); delete c.leaderWeapons; c.leader.scouts = c.leader.scouts || 0; } return c; });
+  const units = p.units.map(u => { const c = JSON.parse(JSON.stringify(u)); c.ds = c.ds || cpDs(c.name, p.name); cpPatrolFx(p, c); if (c.leader) { c.leader.ds = c.leader.ds || cpDs(c.leader.name, p.name); const lw = c.leaderWeapons || { ranged: [], melee: [] }; c.ranged = c.ranged.concat(lw.ranged); c.melee = c.melee.concat(lw.melee); delete c.leaderWeapons; c.leader.scouts = c.leader.scouts || 0; } return c; });
   return { id: p.id, scheme: p.scheme, faction: p.faction, name: `${p.name}`, cp: true, builtin: true, units, limit: 500, rules: (p.rules || []).slice(), primary: p.primary, enhancements: p.enh,
     detachment: { name: p.det.name, rule: p.det.rule, ruleText: p.det.ruleText, strats: p.det.strats, dispositions: ['combat patrol'], effects: [], dp: 1 } };
 });
