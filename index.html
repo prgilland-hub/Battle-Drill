@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-2151';
+  const VERSION = '2026.11.29-2210';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -8490,7 +8490,7 @@ function aiPickFight(pool) {
   return best || { u: pool[0], t: null };
 }
 /* ---------- AI v2: it reads what its own mission actually scores ---------- */
-const AI2 = { on: false, move: true, assault: true, hold: true, focus: true, look: true, cp: true };
+const AI2 = { on: false, move: true, assault: true, hold: true, focus: true, look: true, cp: true, coach: true };
 const ai2 = u => AI2.on && u.ai2 !== false;
 /* tunable AI weights (defaults = hand-set values; the self-play tuner overrides them in tests) */
 const AIW = { fKill: .15, fObj: .3, fFinish: 1.5, aReach: 2.2, aDmg: 1.5, aKill: .12, aObj: 1, hBase: .6, hHeldFight: .9, hHeldQuiet: .35, hDist: .45, hCovered: 1.6, hHere: .25, hThreat: .8 };
@@ -8595,6 +8595,10 @@ function aiLookGoal(u, foes) {
   if (c.t) return { t: c.t }; return { stay: true, o: OBJ.find(o => objIn(u, o)) || OBJ[0] };
 }
 function pickHoldObjective(u) {
+  if (ai2(u) && AI2.coach && tcfg(u) && cargoOf(u).length) {   /* a loaded transport drives to the nearest objective the army does not hold yet, expansions first */
+    const c = OBJ.filter(o => controller(o) !== 'ai').sort((a, b) => (a.kind === 'home') - (b.kind === 'home') || Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y))[0] || OBJ[0];
+    return { o: c, stay: objIn(u, c) };
+  }
   if (ai2(u) && AI2.hold) return aiPickHold(u);
   for (const o of OBJ) if (objIn(u, o) && !aliveSide('ai').some(v => v !== u && objIn(v, o))) return { o, stay: true };
   const byDist = OBJ.slice().sort((a, b) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y));
@@ -8893,6 +8897,7 @@ async function runAI() {
   setPhase('movement'); G.claims = new Set(); aiDisembark(); render();
   for (const u of aliveSide('ai')) { aiMove(u); render(); await sleep(380); if (stop()) return; if (u.aiFB) { const fb = u.aiFB.map(id => G.units.find(x => x.id === id)).filter(Boolean); u.aiFB = null; await aiFellBack(u, fb); if (stop()) return; } if (u.movedDist > 0.1 && !isAircraft(u)) { await dgInfluencePlayer(u); if (stop()) return; await reactMoves('oppmove', u); if (stop()) return; } }
   for (const u of reserves('ai')) { if (!canArriveNow(u)) continue; if (aiArrive(u)) { render(); await sleep(450); } }
+  aiDisembarkCoached();
   dgEndMovement('ai'); tsEndMovement('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'movement'));
   await playerEndOfMovementReactions(); if (stop()) return;
   await btHeresy(); if (stop()) return;
@@ -9753,6 +9758,7 @@ function aiDisembark() {
   const foes = aliveSide('player'); if (!foes.length) return;
   for (const t of aliveSide('ai').filter(x => tcfg(x))) {
     const cargo = cargoOf(t); if (!cargo.length) continue;
+    if (ai2(t) && AI2.coach && !isEngaged(t)) continue;   /* coached: ride forward first, drop the cargo after the move */
     const near = Math.min(...foes.map(e => edge(t, e)));
     if (!(G.round >= 2 || near <= 24 || isEngaged(t))) continue;
     if (t.advanced && !hasFx(t, 'transport-adv') && t.cfTurn !== G.turnNo) continue;
@@ -9761,6 +9767,22 @@ function aiDisembark() {
       const tg = foes.slice().sort((a, b) => edge(t, a) - edge(t, b))[0];
       const best = spots.sort((p, q) => Math.hypot(p.x - tg.x, p.y - tg.y) - Math.hypot(q.x - tg.x, q.y - tg.y))[0];
       doDisembark(t, u, eng ? 'combat' : (t.moved ? 'rapid' : 'tactical'), best);
+    }
+  }
+}
+/* coached transports drop their cargo once they have driven up to an objective (or when the battle is well under way) */
+function aiDisembarkCoached() {
+  const foes = aliveSide('player'); if (!foes.length) return;
+  for (const t of aliveSide('ai').filter(x => tcfg(x) && ai2(x) && AI2.coach)) {
+    const cargo = cargoOf(t); if (!cargo.length) continue;
+    const objs = OBJ.filter(o => o.kind !== 'home' || controller(o) !== 'ai'), nearO = objs.length ? objs.slice().sort((a, b) => Math.hypot(t.x - a.x, t.y - a.y) - Math.hypot(t.x - b.x, t.y - b.y))[0] : null;
+    const d = nearO ? Math.hypot(t.x - nearO.x, t.y - nearO.y) - OBJ_R : 99, near = Math.min(...foes.map(e => edge(t, e)));
+    if (!(d <= 7 || near <= 14 || G.round >= 4)) continue;
+    if (t.advanced && !hasFx(t, 'transport-adv') && t.cfTurn !== G.turnNo) continue;
+    for (const u of cargo) {
+      const spots = landingSpots(t, u, 3, false); if (!spots.length) continue;
+      const tg = nearO || foes[0], best = spots.sort((p, q) => Math.hypot(p.x - tg.x, p.y - tg.y) - Math.hypot(q.x - tg.x, q.y - tg.y))[0];
+      doDisembark(t, u, t.moved ? 'rapid' : 'tactical', best);
     }
   }
 }
