@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-1849';
+  const VERSION = '2026.11.29-1926';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -8487,7 +8487,54 @@ function aiPickFight(pool) {
   }
   return best || { u: pool[0], t: null };
 }
+/* ---------- AI v2: it reads what its own mission actually scores ---------- */
+const AI2 = { on: false, move: true, assault: true, hold: true, focus: true };
+const ai2 = u => AI2.on && u.ai2 !== false;
+/* VP the side's primary mission would give in a hypothetical situation: the mission's own scoring rules are run on an edited copy of the scoring context */
+function priVal(side, mut) {
+  try {
+    const m = G.pri && G.pri[side]; if (!m || !PRIMARIES[m]) return 0;
+    const c = priCtx(side); if (mut) mut(c);
+    return PRIMARIES[m].c.reduce((a, k) => a + Math.max(0, Math.floor(k.fn(c) || 0)), 0);
+  } catch (e) { return 0; }
+}
+function aiCache() { if (!G._ai2 || G._ai2.ph !== G.phaseNo || G._ai2.t !== G.turnNo) G._ai2 = { ph: G.phaseNo, t: G.turnNo, obj: new Map(), kill: new Map(), base: new Map() }; return G._ai2; }
+function aiObjVal(side, o) {
+  const C = aiCache(), key = side + o.name; if (C.obj.has(key)) return C.obj.get(key);
+  const base = priVal(side), v = priVal(side, c => { if (!c.held.includes(o)) c.held = c.held.concat([o]); c.oppHeld = c.oppHeld.filter(x => x !== o); c.nonHome = c.held.filter(x => x !== c.myHome); c.expansion = c.held.filter(x => x !== c.myHome && x !== c.oppHome && x.kind !== 'central'); }) - base;
+  const r = Math.max(0, v); C.obj.set(key, r); return r;
+}
+function aiKillVal(side, e) {
+  const C = aiCache(), key = side + e.id; if (C.kill.has(key)) return C.kill.get(key);
+  const base = priVal(side), v = priVal(side, c => { c.kills = (c.kills || []).concat([e]); c.killsAtObj = OBJ.some(o => objIn(e, o)) ? (c.killsAtObj || []).concat([e]) : (c.killsAtObj || []); }) - base;
+  const r = Math.max(0, v); C.kill.set(key, r); return r;
+}
+const wLeft = e => Math.max(1, (totalModels(e) - 1) * (+e.W || 1) + (e.cur || e.W || 1));
+/* an attacker picks the enemy unit that is worth most to its mission: on an objective, worth VP to kill, close and killable */
+function aiPickAssault(u, foes) {
+  const mv = moveOf(u) + 12; let best = null;
+  for (const e of foes) {
+    const d = edge(u, e), reach = Math.max(0, 1 - Math.max(0, d - mv) / 24), kv = aiKillVal('ai', e), onObj = OBJ.some(o => objIn(e, o)) ? 1 : 0;
+    const dmg = expDmg(u, u.melee, e, false, false), s = 2.2 * reach + 1.5 * Math.min(1, dmg / wLeft(e)) + kv * .12 + onObj;
+    if (!best || s > best.s) best = { e, s };
+  }
+  return best ? best.e : foes[0];
+}
+/* a holder picks the objective the mission pays most for, spreading out so each one gets enough Objective Control */
+function aiPickHold(u) {
+  const oc = ocOf(u, u.OC) || 1, claims = (G.claims.oc = G.claims.oc || new Map()); let best = null;
+  for (const o of OBJ) {
+    let mine = 0, enemy = 0; for (const v of alive()) { if (v === u || !objIn(v, o) || v.shocked) continue; const c = ocOf(v, v.OC) || 0; if (v.side === 'ai') mine += c; else enemy += c; }
+    const here = objIn(u, o), cl = claims.get(o) || 0, need = enemy + 1, covered = mine + cl >= need + (enemy ? 2 : 0);
+    const d = Math.max(0, Math.hypot(u.x - o.x, u.y - o.y) - OBJ_R), val = aiObjVal('ai', o) + .6;
+    let sc = val * (controller(o) === 'ai' ? (enemy ? .9 : .35) : 1) - .45 * d / (moveOf(u) + 3) - (covered ? 1.6 : 0) + (here ? .25 : 0) - (enemy > oc * 3 && d > moveOf(u) ? .8 : 0);
+    if (!best || sc > best.sc) best = { o, sc };
+  }
+  const o = best ? best.o : OBJ[0]; claims.set(o, (claims.get(o) || 0) + oc);
+  return { o, stay: objIn(u, o) && !alive().some(v => v !== u && v.side === 'ai' && objIn(v, o) && (ocOf(v, v.OC) || 0) >= oc && v.id < u.id && false) };
+}
 function pickHoldObjective(u) {
+  if (ai2(u) && AI2.hold) return aiPickHold(u);
   for (const o of OBJ) if (objIn(u, o) && !aliveSide('ai').some(v => v !== u && objIn(v, o))) return { o, stay: true };
   const byDist = OBJ.slice().sort((a, b) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y));
   const o = byDist.find(o => controller(o) !== 'ai' && !G.claims.has(o)) || byDist[0];
@@ -8503,7 +8550,7 @@ function aiMove(u) {
   let gx, gy, stop, label, allow = Math.max(0, moveOf(u) - elevOf(u)), gu = null, goalObj = null;
   const byModels = aiCan(u);
   if (u.role === 'assault') {
-    const t = foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
+    const t = ai2(u) && AI2.assault ? aiPickAssault(u, foes) : foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
     gu = t; gx = t.x; gy = t.y; stop = byModels ? 0.2 : t.r + u.r + ENG + 0.3; label = `toward ${t.name}`;
     if (Math.hypot(gx - u.x, gy - u.y) - stop > moveOf(u) + 9 && !stinkNear(u)) {
       if (!minefieldNear(u)) {
@@ -8708,8 +8755,21 @@ async function aiShoot0(u) {
   dgAiStrats(u, 'shooting');
   const plan = new Map(), altBest = {};
   const picks = [];
+  let focus = null;
+  if (ai2(u) && AI2.focus) {   /* focus fire: pick the one target the whole unit's guns do the most for, counting missions' kill points */
+    const ws = usableRanged(u), reach = (w, t) => !(edge(u, t) > w.range || (w.blast && isEngaged(t)) || (!visible(u, t) && !wIsIndirect(w) && !engagedWith(u).includes(t)));
+    for (const t of ts) {
+      const alt = {}; let sum = 0;
+      for (const w of ws) { if (!reach(w, t)) continue; const v = expDmg(u, [w], t, true, coverFor(t), true); if (w.alt) alt[w.alt] = Math.max(alt[w.alt] || 0, v); else sum += v; }
+      for (const k in alt) sum += alt[k];
+      const rem = wLeft(t), sc = Math.min(sum, rem) * (1 + .15 * aiKillVal('ai', t) + (OBJ.some(o => objIn(t, o)) ? .3 : 0)) + (sum >= rem ? 1.5 : 0);
+      if (sum > 0 && (!focus || sc > focus.sc)) focus = { t, sc };
+    }
+  }
   for (const w of usableRanged(u)) {
     let best = null;
+    if (focus && !(edge(u, focus.t) > w.range || (w.blast && isEngaged(focus.t)) || (!visible(u, focus.t) && !wIsIndirect(w) && !engagedWith(u).includes(focus.t)))) { const v = expDmg(u, [w], focus.t, true, coverFor(focus.t), true); best = { t: focus.t, v }; }
+    else
     for (const t of ts) { if (edge(u, t) > w.range || (w.blast && isEngaged(t)) || (!visible(u, t) && !wIsIndirect(w) && !engagedWith(u).includes(t))) continue; const v = expDmg(u, [w], t, true, coverFor(t), true); if (!best || v > best.v) best = { t, v }; }
     if (!best) continue;
     if (w.alt) { if (!altBest[w.alt] || best.v > altBest[w.alt].v) altBest[w.alt] = { w, t: best.t, v: best.v }; }
