@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-2003';
+  const VERSION = '2026.11.29-2110';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -8490,7 +8490,7 @@ function aiPickFight(pool) {
   return best || { u: pool[0], t: null };
 }
 /* ---------- AI v2: it reads what its own mission actually scores ---------- */
-const AI2 = { on: false, move: true, assault: true, hold: true, focus: true };
+const AI2 = { on: false, move: true, assault: true, hold: true, focus: true, look: true };
 const ai2 = u => AI2.on && u.ai2 !== false;
 /* tunable AI weights (defaults = hand-set values; the self-play tuner overrides them in tests) */
 const AIW = { fKill: .15, fObj: .3, fFinish: 1.5, aReach: 2.2, aDmg: 1.5, aKill: .12, aObj: 1, hBase: .6, hHeldFight: .9, hHeldQuiet: .35, hDist: .45, hCovered: 1.6, hHere: .25, hThreat: .8 };
@@ -8537,6 +8537,63 @@ function aiPickHold(u) {
   const o = best ? best.o : OBJ[0]; claims.set(o, (claims.get(o) || 0) + oc);
   return { o, stay: objIn(u, o) };
 }
+/* ---- position evaluation: side-relative features of the board, used to predict the final VP margin ---- */
+const unitFrac = u => { const st = Math.max(1, (u.start || u.models || 1) + (leaderUp(u) ? liveLeaders(u).length : 0)), W = +u.W || 1; return Math.min(1, Math.max(0, (totalModels(u) - 1) * W + (u.cur || W)) / (st * W)); };
+const unitDur = u => { const st = (u.start || u.models || 1), W = +u.W || 1, sv = Math.min(7, +u.Sv || 6), T = +u.T || 4; return unitFrac(u) * st * W * (1 + (7 - Math.min(sv, u.inv || 7)) / 6) * (T / 4) / 20; };
+const unitOff = u => { const c = G._off || (G._off = {}); if (c[u.id] === undefined) { let v = 0; try { const foes = aliveSide(other(u.side)); const t = foes[0]; if (t) v = (u.ranged.length ? expDmg(u, u.ranged, t, true, false) : 0) + (u.melee.length ? expDmg(u, u.melee, t, false, false) : 0); } catch (e) { } c[u.id] = v / 5; } return unitFrac(u) * c[u.id]; };
+function evalFeat(side) {
+  const opp = other(side), f = {};
+  const sideF = s => {
+    const us = aliveSide(s), r = { vp: vpTotal(s), cp: (G.cp && G.cp[s]) || 0, dur: 0, off: 0, units: us.length, ctl: 0, oc: 0, ocNear: 0, pow: 0 };
+    for (const u of us) { r.dur += unitDur(u); r.off += unitOff(u); if (u.shocked || !u.placed) continue; const oc = ocOf(u, u.OC) || 0; let near = false; for (const o of OBJ) { if (objIn(u, o)) { r.oc += oc; near = true; } else if (Math.hypot(u.x - o.x, u.y - o.y) - OBJ_R < moveOf(u) + 6) near = true; } if (near) r.ocNear += oc; }
+    for (const o of OBJ) if (controller(o) === s) r.ctl++;
+    return r;
+  };
+  const a = sideF(side), b = sideF(opp), rl = Math.max(0, 5 - (G.round || 1)) / 4;
+  for (const k of Object.keys(a)) f[k] = a[k] - b[k];
+  f.rl = rl; return f;
+}
+const EVW = {"c": 0, "dur": 0.328, "off": 0.863, "ctl": -0.123, "oc": 0.361, "cp": -0.78, "units": 0.054, "ocNear": -0.023, "rl_dur": -1.128, "rl_off": -1.895, "rl_ctl": 2.715, "rl_oc": -0.882, "rl_cp": 2.909, "rl_units": 5.386, "rl_ocNear": -1.419, "vp": 1};   /* fitted on self-play snapshots: predicts the final VP margin from position features */
+function evalPos(side, f) { f = f || evalFeat(side); const rl = f.rl; return EVW.c + EVW.vp * f.vp + EVW.cp * f.cp + EVW.dur * f.dur + EVW.off * f.off + EVW.units * f.units + EVW.ctl * f.ctl + EVW.oc * f.oc + EVW.ocNear * f.ocNear + rl * (EVW.rl_dur * f.dur + EVW.rl_off * f.off + EVW.rl_ctl * f.ctl + EVW.rl_oc * f.oc + EVW.rl_ocNear * f.ocNear + EVW.rl_cp * f.cp + EVW.rl_units * f.units); }
+/* ---- one-turn lookahead for movement: score the spot each candidate goal leads to by what the unit holds, what it can hit next turn and what could hit it ---- */
+AIW.lDist = .6; AIW.lObj = 1; AIW.lOff = 1; AIW.lThr = 1; AIW.lStay = 0;
+const lookWorth = u => { const rl = Math.max(0, 5 - (G.round || 1)) / 4; return Math.max(.05, (EVW.dur + rl * EVW.rl_dur) * unitDur(u) + (EVW.off + rl * EVW.rl_off) * unitOff(u)); };
+function lookDmg(a, b, shooting) { const C = aiCache(); C.dmg = C.dmg || new Map(); const k = a.id + '>' + b.id + (shooting ? 's' : 'm'); if (!C.dmg.has(k)) { let v = 0; try { v = shooting ? (a.ranged.length ? expDmg(a, a.ranged, b, true, false) : 0) : (a.melee.length ? expDmg(a, a.melee, b, false, false) : 0); } catch (e) { } C.dmg.set(k, v); } return C.dmg.get(k); }
+const maxRng = u => u.ranged.reduce((m, w) => Math.max(m, w.range || 0), 0);
+function lookScore(u, E, foes, claims, goal) {
+  const oc = ocOf(u, u.OC) || 1; let sc = 0;
+  for (const o of OBJ) {
+    if (Math.hypot(E.x - o.x, E.y - o.y) - OBJ_R - u.r > 0) continue;
+    let mine = 0, enemy = 0; for (const v of alive()) { if (v === u || !objIn(v, o) || v.shocked) continue; const c = ocOf(v, v.OC) || 0; if (v.side === 'ai') mine += c; else enemy += c; }
+    mine += (claims.get(o) || 0) + oc;
+    const val = aiObjVal('ai', o) + AIW.hBase; sc += AIW.lObj * val * (mine > enemy ? 1 : mine === enemy ? .3 : -.2);
+  }
+  let off = 0, thr = 0;
+  for (const e of foes) {
+    const d = Math.hypot(E.x - e.x, E.y - e.y) - u.r - e.r, we = wLeft(e);
+    if (u.ranged.length && d <= maxRng(u)) off += Math.min(1, lookDmg(u, e, true) / we) * lookWorth(e);
+    else if (u.melee.length && d <= 12 + (u.advanced ? 0 : 0)) off += .6 * Math.min(1, lookDmg(u, e, false) / we) * lookWorth(e);
+    let t = 0; const mvE = moveOf(e);
+    if (e.ranged.length && d <= maxRng(e) + mvE * .6) t += lookDmg(e, u, true);
+    if (e.melee.length && d <= mvE + 8) t += lookDmg(e, u, false);
+    thr += t;
+  }
+  if (goal) { const rem = Math.max(0, Math.hypot(E.x - goal.x, E.y - goal.y) - (goal.o ? OBJ_R : goal.r + u.r + ENG)); sc -= AIW.lDist * rem / (moveOf(u) + 3); }
+  sc += AIW.lOff * off - AIW.lThr * Math.min(1, thr / wLeft(u)) * lookWorth(u);
+  return sc;
+}
+/* chooses where the unit heads: an objective, an enemy unit, or to stay put. Returns { o, stay } or { t } */
+function aiLookGoal(u, foes) {
+  const claims = (G.claims.oc = G.claims.oc || new Map()), allow = Math.max(0, moveOf(u) - elevOf(u)), cands = [];
+  const reach = (px, py, stop) => { const d = Math.hypot(px - u.x, py - u.y), len = Math.min(allow + 3, Math.max(0, d - stop)); return d > 0 ? { x: u.x + (px - u.x) / d * len, y: u.y + (py - u.y) / d * len } : { x: u.x, y: u.y }; };
+  for (const o of OBJ) cands.push({ o, E: reach(o.x, o.y, Math.max(0.2, OBJ_R * .6)), goal: o, bias: 0 });
+  foes.slice().sort((a, b) => edge(u, a) - edge(u, b)).slice(0, 3).forEach(t => cands.push({ t, E: reach(t.x, t.y, t.r + u.r + ENG + .3), goal: t, bias: u.role === 'assault' ? .4 : 0 }));
+  if (!isEngaged(u)) cands.push({ stay: true, E: { x: u.x, y: u.y }, bias: AIW.lStay });
+  let best = null;
+  for (const c of cands) { const s = lookScore(u, c.E, foes, claims, c.goal) + c.bias; if (!best || s > best.s) best = { c, s }; }
+  const c = best.c; if (c.o) { claims.set(c.o, (claims.get(c.o) || 0) + (ocOf(u, u.OC) || 1)); return { o: c.o, stay: objIn(u, c.o) }; }
+  if (c.t) return { t: c.t }; return { stay: true, o: OBJ.find(o => objIn(u, o)) || OBJ[0] };
+}
 function pickHoldObjective(u) {
   if (ai2(u) && AI2.hold) return aiPickHold(u);
   for (const o of OBJ) if (objIn(u, o) && !aliveSide('ai').some(v => v !== u && objIn(v, o))) return { o, stay: true };
@@ -8553,8 +8610,10 @@ function aiMove(u) {
   const foes = aliveSide('player').filter(e => !isAircraft(e) || canFly(u)); if (!foes.length) return;
   let gx, gy, stop, label, allow = Math.max(0, moveOf(u) - elevOf(u)), gu = null, goalObj = null;
   const byModels = aiCan(u);
-  if (u.role === 'assault') {
-    const t = ai2(u) && AI2.assault ? aiPickAssault(u, foes) : foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
+  const LK = ai2(u) && AI2.look ? aiLookGoal(u, foes) : null;
+  if (LK && LK.stay && !LK.t) { u.stayed = true; log(`${u.name} holds position.`, 'ai'); return; }
+  if (LK ? !!LK.t : u.role === 'assault') {
+    const t = LK ? LK.t : ai2(u) && AI2.assault ? aiPickAssault(u, foes) : foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
     gu = t; gx = t.x; gy = t.y; stop = byModels ? 0.2 : t.r + u.r + ENG + 0.3; label = `toward ${t.name}`;
     if (Math.hypot(gx - u.x, gy - u.y) - stop > moveOf(u) + 9 && !stinkNear(u)) {
       if (!minefieldNear(u)) {
@@ -8564,7 +8623,7 @@ function aiMove(u) {
       }
     }
   } else {
-    const { o, stay } = pickHoldObjective(u);
+    const { o, stay } = LK ? LK : pickHoldObjective(u);
     if (stay) { u.stayed = true; log(`${u.name} holds the ${o.name} objective.`, 'ai'); return; }
     gx = o.x; gy = o.y; stop = Math.max(0.2, (o.poly ? Math.min(o.R, 1.2) : OBJ_R) + u.r - 0.8); label = `toward the ${o.name} objective`; goalObj = o;
   }
