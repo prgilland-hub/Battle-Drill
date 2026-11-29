@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-1926';
+  const VERSION = '2026.11.29-1946';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -2598,7 +2598,9 @@ Unit: Big Walker | models 1 | M 8 | T 10 | Sv 2 | Inv 5 | W 12 | Ld 6 | OC 4 | s
 /* ---------- shared helpers ---------- */
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const d6 = () => 1 + Math.floor(Math.random() * 6);
+/* game-logic random stream: tests may replace GR with a seeded generator for paired A/B runs; normal play uses Math.random */
+let GR = () => Math.random();
+const d6 = () => 1 + Math.floor(GR() * 6);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -3574,7 +3576,7 @@ function sightCover(a, t) {
 const coverFor = (t, a) => !(t.dg && t.dg.noCover) && !(typeof G !== 'undefined' && G && t.tsNoCover === G.turnNo) && (inCover(t) || (!!a && sightCover(a, t)) || tsGlamour(t) || has(t, 'stealth') || ledFx(t, 'grant-stealth').length > 0 || (typeof G !== 'undefined' && G && t.side && t.placed && auraFor(t).some(x => x.t[3] === 'stealth')) || !!t.smoked || (hasFx(t, 'cadia-cover') && OBJ.some(o => objIn(t, o) && controller(o) === t.side)));
 const sideName = s => s === 'player' ? 'You' : 'The AI';
 const nearEnemy = (u, x, y, d) => aliveSide(other(u.side)).some(e => Math.hypot(e.x - x, e.y - y) - e.r - u.r <= d);
-function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(GR() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 function controller(o) {
   if (o.secured) { if (rawControl(o) === other(o.secured)) { o.secured = null; o.worldblight = null; } else return o.secured; }
@@ -3878,7 +3880,7 @@ const ledFx = (u, k) => fxGet(u, k).filter(x => x.src === 'leader');
 const permHas = (u, k) => fxGet(u, 'perm').some(x => x.t.includes(k)) || (k === 'charge-adv' && ((typeof isRiled === 'function' && isRiled(u)) || (G && u.advChargeTurn === G.turnNo)));
 const cqEligible = u => isMV(u) || !!(u.dg && u.dg.cq) || u.ranged.some(w => wIsCQ(w) && (!w.leader || wLeadUp(u, w)));
 const cqExcl = u => !isMV(u) && !isEngaged(u);
-function rollDmg(p) { let d = rollExpr(p.Dexpr); if (p.rrDmg && p.Dexpr && d < avgDice(p.Dexpr)) d = rollExpr(p.Dexpr); return d + (p.melta && (p.meltaP === undefined || Math.random() < p.meltaP) ? p.melta : 0); }
+function rollDmg(p) { let d = rollExpr(p.Dexpr); if (p.rrDmg && p.Dexpr && d < avgDice(p.Dexpr)) d = rollExpr(p.Dexpr); return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
 function isClosest(u, t, shooting) {
   if (!shooting) return true;
   const foes = aliveSide(other(u.side)).filter(e => visible(u, e) && !isEngaged(e));
@@ -4534,7 +4536,7 @@ function tsAfterAttack(u, w, t, shooting, st, killed, before) {
       if (step >= 0.5) { const dx = u.x - t.x, dy = u.y - t.y, dd = Math.hypot(dx, dy) || 1, nx = t.x + dx / dd * step, ny = t.y + dy / dd * step; if (typeof posOk !== 'function' || posOk(t, nx, ny, false)) { t.x = nx; t.y = ny; t.movedDist = (t.movedDist || 0) + step; log(`${sg.a.name}: ${t.name} makes a surge move of ${step.toFixed(1)}" toward ${u.name} (rolled ${roll}${sg.t[2] > 0 ? '+' + sg.t[2] : ''}).`, t.side); } }
     } }
   if (shooting && hasFx(u, 'concussive') && st.hits > 0 && t.alive) {
-    [t, ...aliveSide(t.side).filter(e => e !== t && e.placed && !e.reserve && edge(e, t) <= 3)].forEach(e => { if (d6() >= 5) { const n = 1 + Math.floor(Math.random() * 3); log(`Concussive Wave: ${e.name} suffers ${plural(n, 'mortal wound')}.`, u.side); applyMortal(e, n); } });
+    [t, ...aliveSide(t.side).filter(e => e !== t && e.placed && !e.reserve && edge(e, t) <= 3)].forEach(e => { if (d6() >= 5) { const n = 1 + Math.floor(GR() * 3); log(`Concussive Wave: ${e.name} suffers ${plural(n, 'mortal wound')}.`, u.side); applyMortal(e, n); } });
   }
   if (shooting && hasFx(u, 'stagger') && /storm eagle rockets/i.test(w.name || '') && st.hits > 0 && t.alive && !isMV(t)) { t.staggerT = G.turnNo + 2; log(`Furious Barrage: ${t.name} is staggered (-1 OC) until the start of your next Shooting phase.`, u.side); }
   if (shooting && hasFx(u, 'pin-doomweaver') && /doomweaver/i.test(w.name || '') && st.hits > 0 && t.alive) { t.pinnedUntil = G.turnNo + 1; log(`Monofilament Web: ${t.name} is pinned (-2" Move and -2 to Charge rolls) until the start of your next turn.`, u.side); }
@@ -6496,7 +6498,7 @@ const SECONDARIES = [
       if (mode === 'fixed') return ch.reduce((a, u) => a + 3 + (u.W >= 4 ? 1 : 0), 0);
       const all = G.units.filter(u => u.side !== s && has(u, 'character')); return ch.length || (all.length && all.every(u => !u.alive)) ? 5 : 0; } },
   { id: 'target', name: 'A Tempting Target', when: 'own', text: 'When drawn: your opponent picks a non-home objective in No Man\'s Land as your tempting target. End of your turn: 5 VP if you control it.',
-    onDraw: (s, S, c) => { const list = SEC_NML_OBJ(); const o = list.find(x => controller(x) === other(s)) || list[Math.floor(Math.random() * list.length)]; c.target = o ? o.name : null; if (o) log(`${other(s) === 'player' ? 'You pick' : 'The AI picks'} ${o.name} as ${s === 'player' ? 'your' : 'the AI\'s'} tempting target.`, s); return ''; },
+    onDraw: (s, S, c) => { const list = SEC_NML_OBJ(); const o = list.find(x => controller(x) === other(s)) || list[Math.floor(GR() * list.length)]; c.target = o ? o.name : null; if (o) log(`${other(s) === 'player' ? 'You pick' : 'The AI picks'} ${o.name} as ${s === 'player' ? 'your' : 'the AI\'s'} tempting target.`, s); return ''; },
     score: (s, c, card) => { const o = OBJ.find(x => x.name === card.target); return o && controller(o) === s ? 5 : 0; } },
   { id: 'behind', name: 'Behind Enemy Lines', when: 'own', text: 'End of your turn: 3 VP per qualifying unit of yours wholly within your opponent\'s deployment zone (max 5 VP). When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
@@ -6578,7 +6580,7 @@ const ACT = {
   decoy: { name: 'Decoy', opts: (u, s) => objOpts(u, s, 'decoy', o => !stOf(s).decoyed.includes(o.name)),
     done: (a, u, s, d, o) => { stOf(s).decoyed.push(o.name); addMarker(s, 'decoy', o.name, o.x + (s === 'player' ? -2 : 2), o.y + 1.4); return true; } },
   sweep: { name: 'Sensor Sweep', opts: (u, s) => actDone(s, 'sweep') || (G.mk || []).length <= 1 || !mkOf(other(s)).length ? [] : OBJ.filter(o => o.kind === 'central' && objIn(u, o)).map(o => ({ kind: 'sweep', obj: o.name })),
-    done: (a, u, s, d, o) => { if ((G.mk || []).length <= 1) return false; const opp = mkOf(other(s)), pool = opp.length ? opp : mkOf(s); if (!pool.length) return false; const m = pool[Math.floor(Math.random() * pool.length)]; removeMarker(m); log(`${sideName(s)}: a sensor sweep removes ${m.side === s ? 'one of its own' : 'an enemy'} operation marker.`, s); d.swept = (d.swept || 0) + 1; return true; } },
+    done: (a, u, s, d, o) => { if ((G.mk || []).length <= 1) return false; const opp = mkOf(other(s)), pool = opp.length ? opp : mkOf(s); if (!pool.length) return false; const m = pool[Math.floor(GR() * pool.length)]; removeMarker(m); log(`${sideName(s)}: a sensor sweep removes ${m.side === s ? 'one of its own' : 'an enemy'} operation marker.`, s); d.swept = (d.swept || 0) + 1; return true; } },
   triangulate: { name: 'Triangulate', opts: (u, s) => G.round < 2 || actDone(s, 'triangulate') ? [] : objOpts(u, s, 'triangulate', o => !stOf(s).triang.includes(o.name)),
     done: (a, u, s, d, o) => { stOf(s).triang.push(o.name); addMarker(s, 'triangulate', o.name, o.x + (s === 'player' ? -2 : 2), o.y + 1.4); return true; } },
   surveil: { name: 'Surveil the Foe', imm: true, opts: (u, s) => aliveSide(other(s)).filter(e => secOk(e) && !(G.surv || []).includes(e.id) && edge(u, e) <= 18 && visible(u, e)).sort((x, y) => edge(u, x) - edge(u, y)).slice(0, 4).map(e => ({ kind: 'surveil', target: e.id, label: `Surveil ${e.name}` })),
@@ -6646,7 +6648,7 @@ function priTurnStart(side) {   /* start-of-turn mission steps: Punishment conde
   const m = G.pri && G.pri[side]; if (!m) return;
   if (m === 'Punishment') {
     const foes = aliveSide(other(side)).filter(secOk), near = foes.filter(u => OBJ.some(o => objIn(u, o)));
-    const pick = (near.length ? near : foes.slice().sort(() => Math.random() - .5)).slice(0, near.length ? 3 : 1);
+    const pick = (near.length ? near : foes.slice().sort(() => GR() - .5)).slice(0, near.length ? 3 : 1);
     (G.cond = G.cond || {})[side] = pick.map(u => u.id);
     if (pick.length) log(`${sideName(side)} condemn${side === 'player' ? '' : 's'} ${pick.map(u => u.name).join(', ')} (Punishment).`, side);
   }
@@ -7524,7 +7526,7 @@ async function continueDeploy() {
 function aiPlace(u) {
   let pref;
   const inf = infil(u);
-  const fr = G.map.front.ai, jit = Math.random() * 24 - 12;
+  const fr = G.map.front.ai, jit = GR() * 24 - 12;
   const spreadPt = p => p.spread === 'x' ? { x: p.x + jit, y: p.y } : p.spread === 'y' ? { x: p.x, y: p.y + jit } : { x: p.x + jit * .6, y: p.y + jit * .6 };
   if (inf) pref = { x: (OBJ[0].x + fr.x) / 2 + jit * .5, y: (OBJ[0].y + fr.y) / 2 + jit * .3 };
   else if (u.role === 'hold') { const o = pick([OBJ[1], OBJ[1], OBJ[3], OBJ[4]].filter(Boolean).concat(OBJ[0] ? [OBJ[0]] : [])); pref = { x: o.x, y: o.y }; }
@@ -8815,7 +8817,7 @@ async function aiCharge(u) {
   if (tg.length) tg = await eceAiCharge(u, tg);
   if (tg.length) await reactMoves('oppcharge', u);
   if (!tg.length) { log(`Nothing is within ${roll}". The charge fails.`, 'ai'); return true; }
-  if (doCharge(u, tg[0], roll) && u.alive && tg[0].alive) { G.lastCharge = { u, t: tg[0] }; dgAiStrats(u, 'charge'); if (isMV(u) && G.cp.ai >= 2 && canStrat('ai', 'crush', 1, u) && u.T >= 6 && Math.random() < .8) await crushingImpact(u, tg[0]); }
+  if (doCharge(u, tg[0], roll) && u.alive && tg[0].alive) { G.lastCharge = { u, t: tg[0] }; dgAiStrats(u, 'charge'); if (isMV(u) && G.cp.ai >= 2 && canStrat('ai', 'crush', 1, u) && u.T >= 6 && GR() < .8) await crushingImpact(u, tg[0]); }
   await btDread(u, tg[0]);
   await chargeEffects(u, tg[0]);
   if (G.lastCharge && G.lastCharge.u === u) G.lastCharge = null;
@@ -10751,7 +10753,7 @@ function aiGenericStrats(u, phase) {
   const inFight = phase === 'fight' || phase === 'fightstart';
   for (const x of ((G.ab.detachment && G.ab.detachment.strats) || [])) {
     const s = Object.assign({}, x, { slug: slugOf(x.name), cost: parseInt(x.cp, 10) || 1 }), d = DET_UNIT[s.slug];
-    if (!d || d.dg || !DET_SIM.includes(s.slug) || G.cp.ai < s.cost + 2 || !d.pred || Math.random() > .5) continue;
+    if (!d || d.dg || !DET_SIM.includes(s.slug) || G.cp.ai < s.cost + 2 || !d.pred || GR() > .5) continue;
     const sl = s.slug, ctx = d.ctx ? d.ctx(true, inFight) : sl === 'protocol-of-the-sudden-storm' ? G.phase === 'movement' : sl === 'protocol-of-the-conquering-tyrant' ? G.phase === 'shooting' : (sl === 'protocol-of-the-hungry-void' || sl === 'secure-biomass') ? inFight : (inFight || G.phase === 'shooting');
     if (!ctx || G.phase === 'command' || !canStrat('ai', sl, s.cost, u) || !d.pred(u, inFight)) continue;
     if (inFight && !isEngaged(u) && !u.charged) continue;
