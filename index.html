@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-1946';
+  const VERSION = '2026.11.29-2003';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -8492,6 +8492,8 @@ function aiPickFight(pool) {
 /* ---------- AI v2: it reads what its own mission actually scores ---------- */
 const AI2 = { on: false, move: true, assault: true, hold: true, focus: true };
 const ai2 = u => AI2.on && u.ai2 !== false;
+/* tunable AI weights (defaults = hand-set values; the self-play tuner overrides them in tests) */
+const AIW = { fKill: .15, fObj: .3, fFinish: 1.5, aReach: 2.2, aDmg: 1.5, aKill: .12, aObj: 1, hBase: .6, hHeldFight: .9, hHeldQuiet: .35, hDist: .45, hCovered: 1.6, hHere: .25, hThreat: .8 };
 /* VP the side's primary mission would give in a hypothetical situation: the mission's own scoring rules are run on an edited copy of the scoring context */
 function priVal(side, mut) {
   try {
@@ -8517,7 +8519,7 @@ function aiPickAssault(u, foes) {
   const mv = moveOf(u) + 12; let best = null;
   for (const e of foes) {
     const d = edge(u, e), reach = Math.max(0, 1 - Math.max(0, d - mv) / 24), kv = aiKillVal('ai', e), onObj = OBJ.some(o => objIn(e, o)) ? 1 : 0;
-    const dmg = expDmg(u, u.melee, e, false, false), s = 2.2 * reach + 1.5 * Math.min(1, dmg / wLeft(e)) + kv * .12 + onObj;
+    const dmg = expDmg(u, u.melee, e, false, false), s = AIW.aReach * reach + AIW.aDmg * Math.min(1, dmg / wLeft(e)) + kv * AIW.aKill + onObj * AIW.aObj;
     if (!best || s > best.s) best = { e, s };
   }
   return best ? best.e : foes[0];
@@ -8528,12 +8530,12 @@ function aiPickHold(u) {
   for (const o of OBJ) {
     let mine = 0, enemy = 0; for (const v of alive()) { if (v === u || !objIn(v, o) || v.shocked) continue; const c = ocOf(v, v.OC) || 0; if (v.side === 'ai') mine += c; else enemy += c; }
     const here = objIn(u, o), cl = claims.get(o) || 0, need = enemy + 1, covered = mine + cl >= need + (enemy ? 2 : 0);
-    const d = Math.max(0, Math.hypot(u.x - o.x, u.y - o.y) - OBJ_R), val = aiObjVal('ai', o) + .6;
-    let sc = val * (controller(o) === 'ai' ? (enemy ? .9 : .35) : 1) - .45 * d / (moveOf(u) + 3) - (covered ? 1.6 : 0) + (here ? .25 : 0) - (enemy > oc * 3 && d > moveOf(u) ? .8 : 0);
+    const d = Math.max(0, Math.hypot(u.x - o.x, u.y - o.y) - OBJ_R), val = aiObjVal('ai', o) + AIW.hBase;
+    let sc = val * (controller(o) === 'ai' ? (enemy ? AIW.hHeldFight : AIW.hHeldQuiet) : 1) - AIW.hDist * d / (moveOf(u) + 3) - (covered ? AIW.hCovered : 0) + (here ? AIW.hHere : 0) - (enemy > oc * 3 && d > moveOf(u) ? AIW.hThreat : 0);
     if (!best || sc > best.sc) best = { o, sc };
   }
   const o = best ? best.o : OBJ[0]; claims.set(o, (claims.get(o) || 0) + oc);
-  return { o, stay: objIn(u, o) && !alive().some(v => v !== u && v.side === 'ai' && objIn(v, o) && (ocOf(v, v.OC) || 0) >= oc && v.id < u.id && false) };
+  return { o, stay: objIn(u, o) };
 }
 function pickHoldObjective(u) {
   if (ai2(u) && AI2.hold) return aiPickHold(u);
@@ -8764,7 +8766,7 @@ async function aiShoot0(u) {
       const alt = {}; let sum = 0;
       for (const w of ws) { if (!reach(w, t)) continue; const v = expDmg(u, [w], t, true, coverFor(t), true); if (w.alt) alt[w.alt] = Math.max(alt[w.alt] || 0, v); else sum += v; }
       for (const k in alt) sum += alt[k];
-      const rem = wLeft(t), sc = Math.min(sum, rem) * (1 + .15 * aiKillVal('ai', t) + (OBJ.some(o => objIn(t, o)) ? .3 : 0)) + (sum >= rem ? 1.5 : 0);
+      const rem = wLeft(t), sc = Math.min(sum, rem) * (1 + AIW.fKill * aiKillVal('ai', t) + (OBJ.some(o => objIn(t, o)) ? AIW.fObj : 0)) + (sum >= rem ? AIW.fFinish : 0);
       if (sum > 0 && (!focus || sc > focus.sc)) focus = { t, sc };
     }
   }
