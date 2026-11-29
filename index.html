@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-2110';
+  const VERSION = '2026.11.29-2119';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -8490,7 +8490,7 @@ function aiPickFight(pool) {
   return best || { u: pool[0], t: null };
 }
 /* ---------- AI v2: it reads what its own mission actually scores ---------- */
-const AI2 = { on: false, move: true, assault: true, hold: true, focus: true, look: true };
+const AI2 = { on: false, move: true, assault: true, hold: true, focus: true, look: true, cp: true };
 const ai2 = u => AI2.on && u.ai2 !== false;
 /* tunable AI weights (defaults = hand-set values; the self-play tuner overrides them in tests) */
 const AIW = { fKill: .15, fObj: .3, fFinish: 1.5, aReach: 2.2, aDmg: 1.5, aKill: .12, aObj: 1, hBase: .6, hHeldFight: .9, hHeldQuiet: .35, hDist: .45, hCovered: 1.6, hHere: .25, hThreat: .8 };
@@ -10808,13 +10808,15 @@ const freeAdvReroll = u => !!((u.cfTurn && G && u.cfTurn === G.turnNo) || (u.sud
 
 /* the AI spends Command Points on a few of these */
 /* The AI uses simple unit-targeted detachment stratagems of its own army (the ones that set a flag on one unit for the phase). */
+/* CP spend-down: unspent CP is worth nothing when the battle ends, so the reserve shrinks round by round and the 50% coin-flip goes away */
+const cpRes = u => ai2(u) && AI2.cp ? Math.max(0, 3 - (G.round || 1)) * (G.round >= 5 ? 0 : 1) : 2;
 function aiGenericStrats(u, phase) {
   cpAiStrats(u, phase);
-  if (!G || G.stage !== 'battle' || !u.alive || u.side !== 'ai' || G.cp.ai < 3) return;
+  if (!G || G.stage !== 'battle' || !u.alive || u.side !== 'ai' || G.cp.ai < (ai2(u) && AI2.cp ? 1 : 3)) return;
   const inFight = phase === 'fight' || phase === 'fightstart';
   for (const x of ((G.ab.detachment && G.ab.detachment.strats) || [])) {
     const s = Object.assign({}, x, { slug: slugOf(x.name), cost: parseInt(x.cp, 10) || 1 }), d = DET_UNIT[s.slug];
-    if (!d || d.dg || !DET_SIM.includes(s.slug) || G.cp.ai < s.cost + 2 || !d.pred || GR() > .5) continue;
+    if (!d || d.dg || !DET_SIM.includes(s.slug) || G.cp.ai < s.cost + cpRes(u) || !d.pred || GR() > (ai2(u) && AI2.cp ? .95 : .5)) continue;
     const sl = s.slug, ctx = d.ctx ? d.ctx(true, inFight) : sl === 'protocol-of-the-sudden-storm' ? G.phase === 'movement' : sl === 'protocol-of-the-conquering-tyrant' ? G.phase === 'shooting' : (sl === 'protocol-of-the-hungry-void' || sl === 'secure-biomass') ? inFight : (inFight || G.phase === 'shooting');
     if (!ctx || G.phase === 'command' || !canStrat('ai', sl, s.cost, u) || !d.pred(u, inFight)) continue;
     if (inFight && !isEngaged(u) && !u.charged) continue;
