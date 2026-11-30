@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const { INIT, DRIVER } = require('./
   const [a, c, n, def] = process.argv.slice(2);
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 800, height: 600 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 300)));
-  await p.addInitScript(INIT); await p.goto('file:///home/claude/w2/app.html'); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
+  await p.addInitScript(INIT); await p.goto('file://' + (process.env.APP || require('path').resolve(__dirname, '../../app.html'))); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
   const pats = ['Berserk Resilience', 'Duellist', 'Rabid Response', 'Shatter Strike', 'Profane Desecration', 'Horrifying Butchery', 'Martial Perfection', 'Invigorating Agonies', 'Blood Surge', 'Direct the Slaughter', 'is secured by', 'Icon of Excess', 'Berzerker Charge', 'Devastating Assault', 'Worthy Skull', 'Excessive Assault', 'Peerless Killer'];
   const tot = {}; let games = 0, errsAll = [];
   for (let i = 0; i < +n; i++) {

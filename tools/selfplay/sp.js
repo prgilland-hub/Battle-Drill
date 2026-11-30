@@ -11,8 +11,7 @@ window.SP = (() => {
   S.errs = []; window.addEventListener('unhandledrejection', e => S.errs.push('UR:' + String(e.reason && (e.reason.stack || e.reason)).slice(0, 400))); window.addEventListener('error', e => S.errs.push('ER:' + e.message + ' @' + e.lineno));
   try { soundOn = false; Mus.on = false; } catch (e) { }
   const swap = () => { const old = G.hot; G.hot = { names: ['A', 'B'], flip: S.flipped }; try { hotSwapState(); } finally { G.hot = old; delete G.hot; }
-    S.flipped = !S.flipped;
-    for (const o of OBJ) { if (o.name === 'AI home') o.name = 'Your home'; else if (o.name === 'Your home') o.name = 'AI home'; } };
+    S.flipped = !S.flipped; };   /* hotSwapState flips the 'AI home' / 'Your home' names itself since the PR #2 fix */
   window.render = () => {}; window.flash = () => {}; window.hotView = () => {};
   window.askPlayer = p => Promise.resolve(p.kind === 'yesno' ? 'no' : p.kind === 'choice' ? (p.options[0] && p.options[0].value) : (p.kind === 'overwatch' || p.kind === 'counter') ? 'skip' : null);
   window.rollOffShow = async () => {}; diceMode = 'off';
@@ -75,7 +74,7 @@ if (require.main === module) (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1000, height: 700 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 200)));
   await p.addInitScript(INIT);
-  await p.goto('file:///home/claude/w2/app.html'); await p.waitForTimeout(1500);
+  await p.goto('file://' + (process.env.APP || require('path').resolve(__dirname, '../../app.html'))); await p.waitForTimeout(1500);
   await p.evaluate(DRIVER);
   const r = await p.evaluate(async ([a, c, d]) => { try { return await SP.play(a, c, d, 120000); } catch (e) { return { err: String(e.stack || e).slice(0, 600) }; } }, [pid, aid, role || 'attacker']);
   console.log(JSON.stringify(r)); console.log('errs', errs.slice(0, 5)); await b.close();

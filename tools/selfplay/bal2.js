@@ -2,7 +2,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const { IN
 const [w, W, R, out, lo, hi] = process.argv.slice(2); const OPPS = (process.env.OPPS || '').split(',').filter(Boolean); const DEF = process.env.DEF || '0';
 (async () => {
   const b = await chromium.launch(); let p = null, used = 0;
-  const fresh = async () => { if (p) await p.close(); p = await b.newPage({ viewport: { width: 800, height: 600 } }); await p.addInitScript(INIT); await p.goto('file://' + (process.env.APP || '/home/claude/w2/app.html') + ''); await p.waitForTimeout(1000); await p.evaluate(DRIVER); used = 0; };
+  const fresh = async () => { if (p) await p.close(); p = await b.newPage({ viewport: { width: 800, height: 600 } }); await p.addInitScript(INIT); await p.goto('file://' + (process.env.APP || require('path').resolve(__dirname, '../../app.html')) + ''); await p.waitForTimeout(1000); await p.evaluate(DRIVER); used = 0; };
   await fresh(); const ids = (await p.evaluate(() => CP_BUILDS.map(b => b.id))).filter(i => i !== 'cp-maggot-lords' && (!OPPS.length || OPPS.includes(i))).slice(+lo, +hi);
   const ws = fs.createWriteStream(out, { flags: 'a' });
   for (const opp of ids.filter((_, i) => i % +W === +w)) for (let k = 0; k < +R; k++) for (const seat of ['p', 'a']) for (const role of ['attacker', 'defender']) {

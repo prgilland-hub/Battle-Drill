@@ -1,7 +1,7 @@
 const { chromium } = require('playwright'); const { INIT, DRIVER } = require('./sp.js'); const fs=require('fs');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 800, height: 600 } });
-  await p.addInitScript(INIT); await p.goto('file:///home/claude/w2/app.html'); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
+  await p.addInitScript(INIT); await p.goto('file://' + (process.env.APP || require('path').resolve(__dirname, '../../app.html'))); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
   const r = await p.evaluate(() => CP_BUILDS.filter(b => !/maggot|callous|frenzied/.test(b.id)).map(b => ({ id: b.id,
     strats: (b.detachment.strats || []).filter(x => !DET_SIM.includes(slugOf(x.name))).map(x => x.name + ' [' + x.cp + 'CP; ' + x.when + ']: ' + x.text),
     enh: (b.enhancements || []).map(e => e.name + ' (' + e.who + '): ' + e.text),

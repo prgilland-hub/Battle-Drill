@@ -1,5 +1,5 @@
 #!/bin/bash
-cd /tmp/sp
-for w in 0 1; do DEF=1 node bal2.js $w 2 20 cpf_N_$w.jsonl 0 30 > cpf_N_$w.log 2>&1 & done; wait
-for w in 0 1; do APP=/tmp/app.pre-cp2.html DEF=1 node bal2.js $w 2 20 cpf_O_$w.jsonl 0 30 > cpf_O_$w.log 2>&1 & done; wait
-echo done > cpf_done
+# Maggot Lords vs every patrol, 80 games each, defenders react. Run from tools/selfplay; results in cpf_<TAG>_*.jsonl.
+TAG=${TAG:-N}; W=${W:-4}
+for w in $(seq 0 $((W-1))); do DEF=1 node bal2.js $w $W 20 cpf_${TAG}_$w.jsonl 0 30 > cpf_${TAG}_$w.log 2>&1 & done; wait
+python3 balan2.py cpf_$TAG

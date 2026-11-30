@@ -1,5 +1,5 @@
 import json,glob,collections,math
-rows=[json.loads(l) for f in glob.glob('/tmp/sp/'+__import__('sys').argv[1]+'_*.jsonl') for l in open(f)]
+rows=[json.loads(l) for f in glob.glob(__import__('sys').argv[1]+'_*.jsonl') for l in open(f)]
 bad=[r for r in rows if r.get('err') or r.get('stall') or not r.get('over')]
 D=collections.defaultdict(lambda:[0,0.0,0.0,[]])
 for r in rows:

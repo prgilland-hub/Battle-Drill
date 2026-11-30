@@ -2,7 +2,7 @@ const { chromium } = require('playwright'); const { INIT, DRIVER } = require('./
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 800, height: 600 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 300)));
-  await p.addInitScript(INIT); await p.goto('file:///home/claude/w2/app.html'); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
+  await p.addInitScript(INIT); await p.goto('file://' + (process.env.APP || require('path').resolve(__dirname, '../../app.html'))); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
   const r = await p.evaluate(() => { NEXT_B = { p: CP_BUILDS.find(b => b.id === 'cp-frenzied-reavers'), a: CP_BUILDS.find(b => b.id === 'cp-callous-blades') }; NEXT_CP = {}; NEXT_FD = null; try { newGame(); } finally { NEXT_B = null; NEXT_CP = null; }
     const out = []; const fr = G.units.filter(u => u.side === 'player'), cb = G.units.filter(u => u.side === 'ai');
     const tgt = cb[0]; 

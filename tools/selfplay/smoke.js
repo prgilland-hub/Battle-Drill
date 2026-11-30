@@ -2,7 +2,7 @@ const { chromium } = require('playwright'); const { INIT, DRIVER } = require('./
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 800, height: 600 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 300)));
-  await p.addInitScript(INIT); await p.goto('file:///home/claude/w2/app.html'); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
+  await p.addInitScript(INIT); await p.goto('file://' + (process.env.APP || require('path').resolve(__dirname, '../../app.html'))); await p.waitForTimeout(1200); await p.evaluate(DRIVER);
   const sec = await p.evaluate(() => CP_BUILDS.map(b => [b.id, b.units.filter(u => (u.abilities || []).some(a => (a.fx || []).includes('cp-secure'))).map(u => u.name)]).filter(x => x[1].length));
   console.log('cp-secure:', JSON.stringify(sec));
   const ids = await p.evaluate(() => CP_BUILDS.map(b => b.id)); const bad = [];
