@@ -12,7 +12,7 @@
   beginTurn = function () { if (SP.live && G.active === 'player') swap(); return origBegin.apply(this, arguments); };
   function answerPrompt(P) {
     if (P.kind === 'choice') { const o = (P.options || []).find(x => x.primary) || (P.options || [])[0]; return P.resolve(o ? o.value : null); }
-    if (P.kind === 'yesno') return P.resolve('no');
+    if (P.kind === 'yesno') return P.resolve(SP.defReact && P.strat && !(typeof REACT_MV !== 'undefined' && REACT_MV[P.strat]) && G.cp.player >= 2 ? 'yes' : 'no');   /* defReact: the defender uses its reactions while it has 2+ CP */
     if (P.kind === 'pickunit' || P.kind === 'pickspot') return P.resolve(null);
     return P.resolve('skip');
   }
@@ -58,7 +58,7 @@
       const seed = (opts.seed !== undefined ? opts.seed : SP.seed) >>> 0;
       GR = rng(seed); Math.random = rng(seed ^ 0x9E3779B9);
       diceMode = 'off'; MODELS.manualClose = false;
-      flipped = false; SP.err = null; SP.roleP = roleP || null; SP.live = true;
+      flipped = false; SP.err = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact;
       window.onerror = (m, s, l, c, e) => { SP.err = SP.err || String(e && e.stack || m); };
       const pb = CP_BUILDS.find(b => b.id === pid), ab = CP_BUILDS.find(b => b.id === aid);
       NEXT_B = { p: pb, a: ab }; NEXT_CP = {}; NEXT_FD = null;
