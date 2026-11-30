@@ -3805,7 +3805,7 @@ function destroyed(u) {
   if (G && G.phase === 'fight' && G.curAtt && G.curAtt.side !== u.side && G.curAtt.leader && (G.curAtt.leader.abilities || []).some(a => (a.fx || []).some(f => /feast/.test(f)))) G.curAtt.fnp = G.curAtt.fnp ? Math.min(G.curAtt.fnp, 5) : 5;
   GREC.died(u);
   u.alive = false; u.diedPh = G ? G.phaseNo : 0; if (G && has(u, 'vehicle')) for (const v of G.units) if (v.alive && v.side === u.side && v !== u && v.placed && !v.reserve && hasFx(v, 'vengeance') && edge(u, v) <= 12 && (has(u, 'adeptus mechanicus') || has(u, 'astra militarum'))) v.vengeful = true; noteKill(u); if (G && G.curAtt) G.curAtt.killPh = G.phaseNo; if (G && G.curAtt && G.phase === 'fight' && has(u, 'character') && hasFx(G.curAtt, 'exemplar') && G.curAtt.side !== u.side) { G.cp[G.curAtt.side]++; G.curAtt.exemplarA = (G.curAtt.exemplarA || 0) + 1; log(`Inspiring Exemplar: ${G.curAtt.name} destroys ${u.name}: ${G.curAtt.side === 'player' ? 'you gain' : 'the AI gains'} 1 CP and its Nemesis force weapon gets +1 Attacks for the rest of the battle.`, G.curAtt.side); } tsOnDestroyed(u); execShock(u); if (G && G.curAtt && has(u, 'character') && hasFx(G.curAtt, 'feeder-cp')) { G.cp[G.curAtt.side]++; log(`Feeder Tendrils: ${G.curAtt.side === 'player' ? 'you gain' : 'the AI gains'} 1 CP for destroying ${u.name}.`, G.curAtt.side); } if (typeof campKill === 'function') campKill(u); log(`${u.name} is destroyed.`, u.side);
-  asOnDestroyed(u); asQuarryLost(u); asFinalRedemptionQ(u, asFR); if (G.curAtt && asIs(u)) { const L = (G.asKilledBy[u.side] = G.asKilledBy[u.side] || []); if (!L.includes(G.curAtt.id)) L.push(G.curAtt.id); }
+  asOnDestroyed(u); try { caOnDestroyed(u); } catch (e) { } asQuarryLost(u); asFinalRedemptionQ(u, asFR); if (G.curAtt && asIs(u)) { const L = (G.asKilledBy[u.side] = G.asKilledBy[u.side] || []); if (!L.includes(G.curAtt.id)) L.push(G.curAtt.id); }
   try { sfxBoom(.45); } catch (e) { }
   emergencyDisembark(u);
   if (!u.leader) queueRevenant(u, 'unit');
@@ -3872,7 +3872,7 @@ const auraKwOk = (u, spec) => spec === 'slaanesh-daemon' ? (has(u, 'slaanesh') &
 const auraFor = u => aliveSide(u.side).filter(v => v !== u).flatMap(v => fxGet(v, 'aura').filter(x => auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1]));
 const freeChargeReroll = u => hasFx(u, 'reroll-charge') || (typeof btVow === 'function' && btVow(u, 'abhor') && aliveSide(other(u.side)).some(e => has(e, 'psyker') && edge(u, e) <= 12)) || auraFor(u).some(x => x.t[3] === 'reroll-charge') || !!(typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i) && (u.arrived || u.disembarked)) || !!(typeof dgFaction === 'function' && dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u));
 const ntAuraCharge = u => (!G || !u.side) ? 0 : (aliveSide(u.side).some(v => v !== u && fxGet(v, 'aura-charge').some(x => edge(u, v) <= +x.t[1] && ntIs(u, x.t.slice(2).join(' ')))) ? 1 : 0);
-const chargeBonus = u => -((typeof G !== 'undefined' && G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) - (tsSnared(u) ? 2 : 0) - (isShaken(u) ? 2 : 0) + fxGet(u, 'charge+1').length + ledFx(u, 'charge+1-led').length + ntSurging(u) + ntAuraCharge(u) + auraAC(u) + (asRelic(u, 'fiery-heart') ? 1 : 0);
+const chargeBonus = u => -((typeof G !== 'undefined' && G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) - (tsSnared(u) ? 2 : 0) - (isShaken(u) ? 2 : 0) + fxGet(u, 'charge+1').length + ledFx(u, 'charge+1-led').length + ntSurging(u) + ntAuraCharge(u) + auraAC(u) + (asRelic(u, 'fiery-heart') ? 1 : 0) + (typeof caCharge === 'function' ? caCharge(u) : 0);
 const auraAC = u => (!G || !u.side) ? 0 : (aliveSide(u.side).some(v => v !== u && fxGet(v, 'aura-ac').some(x => edge(u, v) <= +x.t[1] && auraKwOk(u, x.t[2]))) ? 1 : 0);
 const chargePen = t => fxGet(t, 'charge-penalty').reduce((m, x) => Math.max(m, +x.t[1] || 2), 0);
 const advBonus = u => -(isShaken(u) ? 2 : 0) + fxGet(u, 'advance+1').length + ledFx(u, 'advance+1-led').length + ntSurging(u) + ((u.dg && u.dg.advPlus) || 0) + (orkBonusAdv(u)) + auraAC(u);
@@ -4280,7 +4280,8 @@ const TS_RIT = [
   { key: 'doom', name: 'Doombolt', wc: 7, txt: 'An enemy unit within 24" suffers D3 mortal wounds (D3+3 on an 11+).' },
   { key: 'ruin', name: "Destiny's Ruin", wc: 5, txt: 'Until the end of the phase, your attacks against an enemy unit within 24" re-roll Hit rolls of 1 (all Hit rolls on a 10+).' },
   { key: 'fate', name: 'Twist of Fate', wc: 9, txt: 'Until the end of the phase, your attacks against an enemy unit within 24" have +1 AP (+2 AP on a 12+).' },
-  { key: 'surge', name: 'Temporal Surge', wc: 6, txt: 'A friendly unit within 24" that is not engaged makes a Normal move of up to D6" (6" on a 10+) and cannot charge.' }
+  { key: 'surge', name: 'Temporal Surge', wc: 6, txt: 'A friendly unit within 24" that is not engaged makes a Normal move of up to D6" (6" on a 10+) and cannot charge.' },
+  { key: 'bind', name: 'Binding Ritual', wc: 7, txt: 'Cult Ritual mission, round 2+: bind an objective this model is in range of (10 VP). Uses up Doombolt this turn.' }
 ];
 function tsRitState(side) {
   G.tsRit = G.tsRit || {};
@@ -4299,13 +4300,14 @@ function tsRitMods(u, channelled) {
 const tsDoubles = v => v.some((x, i) => v.indexOf(x) !== i);
 function tsRitTargets(u, key) {
   const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && edge(u, e) <= 24 && visible(u, e));
+  if (key === 'bind') return (u.kw || []).includes('prism of zadophon') ? OBJ.filter(o => objIn(u, o) && !caBound(u.side).includes(o.name)) : [];
   if (key === 'doom') return foes.filter(e => !(isLone(e) && edge(u, e) > 12));
   if (key === 'surge') return aliveSide(u.side).filter(v => v.placed && !v.reserve && !isEngaged(v) && edge(u, v) <= 24 && (v === u || visible(u, v)) && !isAircraft(v));
   return foes;
 }
 async function tsRitual(u, key, auto) {
   const side = u.side, R = TS_RIT.find(r => r.key === key), st = tsRitState(side), isP = side === 'player' && !auto;
-  st.used.push(key); st.tried[u.id] = (st.tried[u.id] || 0) + 1; u.tsTriedTurn = G.turnNo || 0;
+  st.used.push(key); if (key === 'bind') st.used.push('doom'); if (key === 'doom') st.used.push('bind'); st.tried[u.id] = (st.tried[u.id] || 0) + 1; u.tsTriedTurn = G.turnNo || 0;
   const mod0 = tsRitMods(u, false);
   log(`${u.name} attempts the Ritual <b>${R.name}</b> (Warp Charge ${R.wc}).`, side);
   const r2 = isP ? (await specialRoll({ title: `${u.name}: Psychic test for ${R.name}`, expr: '2D6', unit: u, note: `Warp Charge ${R.wc}+${mod0.b ? ', +' + mod0.b + ' (' + mod0.n.join(', ') + ')' : ''}. You may Channel the Warp after you see the roll.` })).vals : [d6(), d6()];
@@ -4333,6 +4335,7 @@ async function tsRitual(u, key, auto) {
   return true;
 }
 async function tsRitEffect(u, key, total, isP) {
+  if (key === 'bind') { caBind(u); return; }
   const side = u.side, R = TS_RIT.find(r => r.key === key), cands = tsRitTargets(u, key);
   if (!cands.length) { log(`${R.name}: no valid target.`, side); return; }
   const score = e => e.W * Math.max(1, totalModels(e)) + (isMV(e) ? 6 : 0);
@@ -4356,14 +4359,14 @@ async function tsRitEffect(u, key, total, isP) {
     if (spot) { const d = Math.hypot(spot.x - t.x, spot.y - t.y); t.x = spot.x; t.y = spot.y; t.moved = true; t.stayed = false; t.movedDist = (t.movedDist || 0) + d; t.chargeTried = true; }
   }
 }
-const tsRitAvail = side => { const st = tsRitState(side); return TS_RIT.filter(r => !st.used.includes(r.key)); };
+const tsRitAvail = side => { const st = tsRitState(side); return TS_RIT.filter(r => !st.used.includes(r.key) && (r.key !== 'bind' || caBindOk(side))); };
 function tsCanRitual(u) {
   if (!G || G.stage !== 'battle' || !tsCabal(u)) return false;
   const st = tsRitState(u.side);
   return (st.tried[u.id] || 0) < tsRitLimit(u) && tsRitAvail(u.side).some(r => tsRitTargets(u, r.key).length);
 }
 function tsRitualAI(u) {
-  const order = ['doom', 'ruin', 'fate'];
+  const order = ['bind', 'doom', 'ruin', 'fate'];
   return order.find(k => tsRitAvail(u.side).some(r => r.key === k) && tsRitTargets(u, k).length) || null;
 }
 async function tsShootStart(side) {
@@ -4449,6 +4452,7 @@ function tsMods(u, w, t, shooting) {
     if (t.tsRuin && t.tsRuin.ph === ph) { r.rrHit = better(r.rrHit, t.tsRuin.all ? 'all' : '1s'); N("Destiny's Ruin"); }
     if (t.tsFate && t.tsFate.ph === ph) { r.ap += t.tsFate.ap; N('Twist of Fate'); }
   }
+  try { caMods(u, w, t, shooting, r, N); } catch (e) { }
   if (shooting && tsIsSL(u) && u.placed && aliveSide(u.side).some(v => v !== u && hasFx(v, 'ts-lord-aura') && v.placed && edge(u, v) <= 6)) { r.s += 1; N('Daemon Lord of Tzeentch'); }
   if (hasFx(t, 'ts-rites') && tsPsyker(t)) { r.wound -= 1; N('Rites of Coalescence'); }
   return r;
@@ -4530,6 +4534,7 @@ function tsAfterAttack(u, w, t, shooting, st, killed, before) {
   const ph = G.phaseNo, psy = tsPsyW(w);
   if (tsIs(u) && psy && (st.hits || 0) > 0 && tsPsyker(u)) t.tsPsy = G.turnNo || 0;
   if (tsIs(t) && killed > 0) tsSplit(t, killed);
+  try { caAfterAttack(u, w, t, shooting, st); } catch (e) { }
   if (st.forgedUsed && tsIs(u) && hasFx(u, 'ts-glimpse')) { u.forgedTurn = G.turnNo || 0; log(`Glimpse of Eternity: ${u.name} changes a failed roll to an unmodified 6 (once per turn).`, u.side); }
   if (tsIs(u) && u.alive && hasFx(u, 'ts-hunter-heal') && t.models <= 0 && !leaderUp(t) && has(t, 'character') && u.models > 0) { const g = has(t, 'psyker') ? 3 : Math.ceil(d6() / 2), h = Math.min(g, mW(u) - u.cur); if (h > 0) { u.cur += h; log(`Hunter of Souls: ${u.name} regains ${plural(h, 'wound')}.`, u.side); } }
   { const sg = fxGet(t, 'ts-surge')[0];
@@ -5010,7 +5015,7 @@ amRule(/^once per battle, in your movement phase, before this model makes a norm
 amRule(/^once per phase, when this model is selected to shoot or fight, it can use this ability\. if it does, this model.s unit suffers 1 mortal wound and, until the end of the phase, each time this model makes a psychic attack, add 1 to the hit roll and add 1 to the wound roll/, ['dagger']);
 const isPsyW = w => (w.xkw || []).some(k => /psychic/i.test(String(k).replace(/^[^A-Za-z]+/, '')));
 /* ---- Dark Pacts (Heretic Astartes faction rule): Leadership test, D3 mortal wounds on a fail, then Lethal Hits or Sustained Hits 1 ---- */
-const hasPacts = u => !!u && /^(chaos space marines|thousand sons|death guard|world eaters)$/i.test(u.faction || '') && !has(u, 'daemon') && !has(u, 'titanic');
+const hasPacts = u => !!u && /^(chaos space marines|heretic astartes)$/i.test(u.faction || '') && !has(u, 'daemon') && !has(u, 'titanic');
 function darkPact(u, shooting) {
   if (!hasPacts(u) || u.pactPh === G.phaseNo || !u.alive || u.models <= 0) return;
   const ws = shooting ? (u.ranged || []) : (u.melee || []);
@@ -6000,7 +6005,7 @@ function profile(u, w, t, shooting, cover) {
     const tm = tsMods(u, w, t, shooting);
     hitMod += tm.hit; woundMod += tm.wound; sAdd += tm.s; apAdd += tm.ap; aAdd += tm.a;
     if (tm.rrHit !== 'none') rrHit = better(rrHit, tm.rrHit); if (tm.rrWound !== 'none') rrWound = better(rrWound, tm.rrWound);
-    if (tm.noCover) noCover = true; if (tm.lethal) lethal = true; if (tm.sus) susMod = Math.max(susMod, tm.sus); if (tm.rrDmg) rrDmg = true; if (tm.forged) dgForged = true; if (tm.dev) dev = true;
+    if (tm.noCover) noCover = true; if (tm.lethal) lethal = true; if (tm.sus) susMod = Math.max(susMod, tm.sus); if (tm.rrDmg) rrDmg = true; if (tm.forged) dgForged = true; if (tm.dev) dev = true; skillAdj += tm.skill || 0; dAdd += tm.d || 0;
     tm.notes.forEach(note);
   }
   /* text-driven ability effects */
@@ -6390,7 +6395,7 @@ function iconExcessEnd() {
     if (ok) G.cp[u.side]++;
   }
 }
-function setPhase(ph) { try { iconExcessEnd(); } catch (e) { } dgPhaseEnd(); try { celMiracle(); } catch (e) { } materializeRevenants(); G.phaseNo = (G.phaseNo || 0) + 1; G.phase = ph; G.strat = freshStrat(); G.crStance = null; G.declined = new Set(); G.units.forEach(u => { u.smoked = false; u.tyrant = false; u.spoor = false; u.hungry = false; u.pitiless = false; u.masked = false; u.ablative = 0; u.secure = false; u.dg = {}; }); G.regen = {}; G.fed = {}; G.sel = null; G.mode = null; G.msg = ''; G.lastCharge = null; secPhaseStart(ph); try { cpPhaseStart(ph); } catch (e) { } dgPhaseStart(ph); dgPhaseStart2(ph); smPhaseStart(ph); btPhaseStart(ph); if (ph === 'fight') { paroxysmAll(); fightStartAll(); } if (ph === 'shooting') { flickerEnd(); shootStartAll(); } if (ph === 'movement') G.units.forEach(u => { if (u.hex && u.hexSide === G.active) u.hex = false; }); }
+function setPhase(ph) { try { iconExcessEnd(); } catch (e) { } dgPhaseEnd(); try { celMiracle(); } catch (e) { } materializeRevenants(); G.phaseNo = (G.phaseNo || 0) + 1; G.phase = ph; G.strat = freshStrat(); G.crStance = null; G.declined = new Set(); G.units.forEach(u => { u.smoked = false; u.tyrant = false; u.spoor = false; u.hungry = false; u.pitiless = false; u.masked = false; u.ablative = 0; u.secure = false; u.dg = {}; }); G.regen = {}; G.fed = {}; G.sel = null; G.mode = null; G.msg = ''; G.lastCharge = null; secPhaseStart(ph); try { cpPhaseStart(ph); } catch (e) { } try { caPhaseStart(ph); } catch (e) { } dgPhaseStart(ph); dgPhaseStart2(ph); smPhaseStart(ph); btPhaseStart(ph); if (ph === 'fight') { paroxysmAll(); fightStartAll(); } if (ph === 'shooting') { flickerEnd(); shootStartAll(); } if (ph === 'movement') G.units.forEach(u => { if (u.hex && u.hexSide === G.active) u.hex = false; }); }
 function discountBy(side, cost, u, key) {
   const out = [];
   if (u && cost > 0 && G.cpMode && has(u, 'frenzied reavers')) { const v = aliveSide(side).find(x => x.placed && !x.reserve && abIn(x, /^direct the slaughter/i) && x.dtsRound !== G.round && edge(u, x) <= 12); if (v) out.push({ why: 'Direct the Slaughter', dts: v }); }
@@ -8149,6 +8154,7 @@ async function doShoot(u, t, weapons) {
   await dgReprisalAfter(u, t);
   t.masked = false;
   btAfterShot(u, t, used, before);
+  try { caAfterShot(u, t); } catch (e) { }
   if (u.dg && u.dg.hazAfter && u.alive) { u.dg.hazAfter = false; await hazardRolls(u, Math.max(1, totalModels(u))); }
   if (byAI && G.stage === 'battle') { await reactAfterAttack(u, t, before, 'shooting'); await flushOffers(); }
   else if (G.hot && !ONL.on && G.stage === 'battle' && t.side === 'ai') { await hotDefend(u, t, async () => { await reactAfterAttack(u, t, before, 'shooting'); await flushOffers(); }); await flushHazards(); }
@@ -8257,7 +8263,7 @@ function pileIn(u, t) {
   if (!t) { const es = engagedWith(u).sort((a, b) => edge(u, a) - edge(u, b)); t = es[0]; if (!t) return; }
   const gap = edge(u, t);
   if (gap <= 0.6) return;
-  moveToward(u, t.x, t.y, Math.min((u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6')) ? 6 : 3, gap - 0.5), 0, true, null, { free: true });
+  moveToward(u, t.x, t.y, Math.min((u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3, gap - 0.5), 0, true, null, { free: true });
 }
 async function selfDestructStep() {
   for (const s of [G.active, other(G.active)]) for (const u of aliveSide(s)) {
@@ -8397,7 +8403,7 @@ async function finishFight() {
     if (s === 'player' && MODELS.on && MODELS.manualClose && !G.closeAuto && unitHasMods(u)) { await manualClose(u, 'consolidate', sub); if (G.stage !== 'battle') return; }
     else if (sub === 'ongoing') pileIn(u);
     else if (sub === 'engaging') { const t = engagingTargets(u)[0]; if (t) { pileIn(u, t); log(`${u.name} consolidates to engage ${t.name}.`, s); } }
-    else { const o = OBJ.find(o => !objIn(u, o) && Math.hypot(u.x - o.x, u.y - o.y) - u.r <= (o.R || OBJ_R) + ((u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6')) ? 6 : 3)); if (o && moveToward(u, o.x, o.y, (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6')) ? 6 : 3, Math.max(0.2, (o.R || OBJ_R) + u.r - 0.8), false, null, { free: true }) > 0) log(`${u.name} consolidates onto an objective.`, s); }
+    else { const o = OBJ.find(o => !objIn(u, o) && Math.hypot(u.x - o.x, u.y - o.y) - u.r <= (o.R || OBJ_R) + ((u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3)); if (o && moveToward(u, o.x, o.y, (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3, Math.max(0.2, (o.R || OBJ_R) + u.r - 0.8), false, null, { free: true }) > 0) log(`${u.name} consolidates onto an objective.`, s); }
     // enemy units now engaged that have not fought become eligible to fight (Core 12.08)
     for (const e of engagedWith(u)) if (e.alive && !e.fought && !F.elig.has(e.id)) { F.elig.add(e.id); F.newFoes = true; }
   }
@@ -10405,6 +10411,7 @@ function moveOf(u) {
   if (isShaken(u)) m -= 2;
   if (orderOf(u) === 'move') m += 3;
   if (tsSnared(u)) m -= 2;
+  m += caMove(u);
   if (tsFlux(u)) m += 2;
   if (G && u.side) { m += ledFx(u, 'move+1-led').length; if (u.faction === 'Necrons' && aliveSide(u.side).some(v => v !== u && hasFx(v, 'nc-march') && edge(u, v) <= 6)) m += 2; }
   { const ms = G && ledFx(u, 'move-set-led')[0]; if (ms) m = Math.max(m, +ms.t[1]); }
@@ -12422,6 +12429,7 @@ function fightOnSpec(t) {
   const take = (thr, bonus, src) => { const v = thr - (bonus || 0); if (!best || v < best.thr - (best.bonus || 0)) best = { thr, bonus: bonus || 0, src }; };
   for (const x of fxGet(t, 'fight-on')) take(+x.t[1] || 4, x.t.includes('riled') && isRiled(t) ? 1 : 0, x.a.name);
   if (t.dg && t.dg.fightOn) take(t.dg.fightOn.thr, t.dg.fightOn.bonus, t.dg.fightOn.src);
+  if (caCarnage(t)) take(4, 0, 'Total Carnage');
   if (asIs(t) && has(t, 'penitent') && asVow(t.side, 'death')) take(2, 0, 'Death Before Disgrace');
   return best;
 }
@@ -13446,7 +13454,7 @@ function mmSolve(movable) {
   mmSolveCore(movable);
   for (let r = 0; r < 3; r++) { if (!mmRouteFix(movable)) break; mmSolveCore(movable, 40); }
 }
-const closeAllow = u => (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6')) ? 6 : 3;
+const closeAllow = u => (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3;
 function closeSetup(u, kind, sub, pick) {
   const foes = aliveSide(other(u.side)).filter(e => e.placed && (!isAircraft(e) || canFly(u)));
   let targets = [], obj = null;
@@ -14394,7 +14402,7 @@ Object.assign(PRIMARIES, {
   "Duff 'Em Up!": { c: [...cp2('5 VP if you control one or more objectives other than your home objective, and 5 VP if you control your opponent\'s home objective.', c => (c.nonHome.length ? 5 : 0) + (c.oppHome && c.held.includes(c.oppHome) ? 5 : 0)), K('eot', 1, 9, 'End of your turn, any round: 5 VP if an enemy unit was destroyed this turn or the previous turn.', c => (c.kills.length || (G.lostLast && G.lostLast[other(c.side)]) ? 5 : 0))] },
   'Outflank and Encircle': { c: [K('eot', 1, 9, 'End of your turn: 5 VP if a friendly unit that is not battle-shocked is within your opponent\'s territory.', c => aliveSide(c.side).some(u => u.placed && !u.reserve && u.x >= 0 && !u.shocked && !secInOwnTerr(u, c.side)) ? 5 : 0), K('eot', 1, 9, 'End of your turn: 5 VP for each expansion objective you control.', c => c.expansion.length * 5)] },
   'Purification': { c: [K('end', 1, 9, 'End of the battle: 5 VP for each objective you control, and 10 VP for each objective your army sanctified (Sanctification: one CROWE\'S SANCTIFIERS unit in range of an objective starts it at the start of your Shooting phase, once a turn, and it completes at the end of your next Command phase if the unit is not battle-shocked).', c => c.held.length * 5 + ((c.st.sanct || []).length) * 10)] },
-  'Cult Ritual': { c: [K('end', 1, 9, 'End of the battle: 5 VP for each objective you control. (Binding objectives with a Warp Charge 7+ Ritual, 10 VP each, is not simulated.)', c => c.held.length * 5)] },
+  'Cult Ritual': { c: [K('eot', 2, 9, 'Round 2+, once per turn: a PRISM OF ZADOPHON model in range of an objective you have not bound manifests a Warp Charge 7+ Ritual (Binding Ritual, at the start of your Shooting phase) to bind it: 10 VP.', c => { const st = stOf(c.side); return st.bindTurn === G.turnNo ? 10 * (st.bindN || 0) : 0; }), K('end', 1, 9, 'End of the battle: 5 VP for each objective you control.', c => c.held.length * 5)] },
   'Expansionary Campaign': { c: [K('eot', 1, 2, 'End of your turn, rounds 1-2: 15 VP if you control two or more expansion objectives, otherwise 10 VP if you control one or more.', c => c.expansion.length >= 2 ? 15 : c.expansion.length ? 10 : 0), K('eot', 3, 9, 'End of your turn, round 3+: 10 VP if you control two or more expansion objectives, otherwise 5 VP if you control one or more.', c => c.expansion.length >= 2 ? 10 : c.expansion.length ? 5 : 0)] },
   'For Cadia!': { c: [...cp2('5 VP if you control one or more objectives, and a further 5 VP if you control two or more.', c => (c.held.length >= 1 ? 5 : 0) + (c.held.length >= 2 ? 5 : 0)), K('eot', 1, 9, 'End of your turn: 5 VP if there are no enemy units (excluding battle-shocked units) within your territory.', c => aliveSide(other(c.side)).some(u => u.placed && !u.reserve && u.x >= 0 && !u.shocked && secInOwnTerr(u, c.side)) ? 0 : 5)] },
   'Complete Annihilation': { c: cp2('5 VP if you control one or more objectives, and a further 5 VP if you control two or more. (The start-of-battle target selection and its 15 VP end-of-battle score are not simulated.)', c => (c.held.length >= 1 ? 5 : 0) + (c.held.length >= 2 ? 5 : 0)) },
@@ -15031,6 +15039,201 @@ const cpBuildOptions = (selected, withRandom) => {
   return (withRandom ? `<option value="cp-random"${selected === 'cp-random' ? ' selected' : ''}>Random patrol</option>` : '') + Object.keys(groups).map(f => `<optgroup label="${escH(f)}">${groups[f].map(b => `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${escH(b.name)}</option>`).join('')}</optgroup>`).join('');
 };
 const findBuild = id => allBuilds().find(b => b.id === id) || CP_BUILDS.find(b => b.id === id) || (allBuilds().length ? null : SAMPLES.find(b => b.id === id));
+/* ============ COMBAT PATROL ARMY RULES (11th edition Combat Patrol pages, Nov 2026) ============
+   Blessings of Khorne + Bloodshed points (World Eaters), Thrill Seekers (Emperor's Children), Dark Pacts gating (Heretic Astartes only),
+   Binding Ritual for the Cult Ritual mission (Thousand Sons), Power from Pain (Drukhari), For the Greater Good (T'au), Battle Focus (Aeldari),
+   Cult Ambush (Genestealer Cults). Both sides spend tokens automatically (the log says when), so the rules also work in the player's army. */
+const CA_RULES = {
+  'Blessings of Khorne': { text: 'Army rule: at the start of each battle round roll 8D6 (plus 1D6 per Bloodshed Point, then lose them) and activate up to two Blessings until the end of the round: Unbridled Bloodlust (double 1+, +1 to charge rolls), Rage-Fuelled Invigoration (double 2+, 6" pile-in and consolidation), Martial Excellence (double 3+, melee [SUSTAINED HITS 1]), Total Carnage (double 4+, a model destroyed in melee before it fought fights on a 4+), Warp Blades (double 5+, melee [LETHAL HITS]), Decapitating Strikes (triple 1+, melee attacks against INFANTRY have [DEVASTATING WOUNDS]). Simulated; the dice needed for every Blessing except Warp Blades are assumed.', fx: ['ca-khorne'] },
+  'Icon of Khorne': { fx: ['ca-icon-khorne'] },
+  'Pact of Excess / Thrill Seekers': { text: 'Army rule (Thrill Seekers): this unit can shoot and declare a charge in a turn in which it Advanced or Fell Back. Simulated (the targeting limits after an Advance or Fall Back are not).', fx: ['perm shoot-adv shoot-fb charge-adv charge-fb'] },
+  'Dark Pacts': { text: 'Army rule: when selected to shoot or fight, take a Leadership test (D3 mortal wounds on a fail), then the weapons gain [LETHAL HITS] or [SUSTAINED HITS 1] until the end of the phase. Simulated.' },
+  'Chaos Icon': { fx: ['dp-reroll'] },
+  'Unholy Bloodshed': { fx: ['dp-bloodshed'] },
+  'Pain tokens': { text: 'Army rule (Power from Pain): gain 1 Pain token at the start of your Command phase, each time an enemy unit is destroyed and each time an enemy unit fails a Battle-shock test; spend them to Empower units. Simulated (tokens are spent automatically).', fx: ['ca-pain'] },
+  'Pain Adept': { fx: ['ca-pain-adept'] },
+  'Vile Weaponry': { fx: ['ca-pain-vile'] },
+  'Experimental Enhancements': { fx: ['ca-pain-wracks'] },
+  'Empowered Engines': { fx: ['ca-pain-engines'] },
+  'Pain Engine': { fx: ['ca-pain-engine-aura'] },
+  'Mindless Killing Machines': { fx: ['ca-pain-talos'] },
+  'Torture Device': { fx: ['ca-pain-torture'] },
+  'For the Greater Good': { text: 'Army rule: at the start of your Shooting phase one unit becomes an Observer and Spots a visible enemy unit; your other units get +1 BS against it ([IGNORES COVER] too if the Observer has MARKERLIGHT). Simulated.', fx: ['ca-fftgg'] },
+  'Battle Focus': { text: 'Army rule: 2 Battle Focus tokens each battle round in Combat Patrol, spent on Agile Manoeuvres. Simulated: Swift as the Wind (+2" Move), Sudden Strike (6" pile-in and consolidation) and Fade Back (D6+1" move after being shot).', fx: ['ca-focus'] },
+  'Cult Ambush': { text: 'Army rule: 2 Resurgence points. When a 5-model Hybrid Metamorphs or Atalan Jackals unit is destroyed, spend 2 to put an identical unit into Cult Ambush; it arrives at the end of your opponent\'s next Movement phase more than 9" from every enemy unit. Simulated.', fx: ['ca-ambush'] }
+};
+const caSide = side => { G.ca = G.ca || {}; return G.ca[side] = G.ca[side] || { pain: 0, bloodshed: 0, focus: 0, focusRound: 0, resurg: 2, bless: null, shockSeen: [] }; };
+const caOn = () => !!(G && G.stage === 'battle' && G.cpMode);
+const caArmy = (side, k) => aliveSide(side).some(u => hasFx(u, k));
+/* turn the army-rule abilities on (the text no longer says "not simulated") */
+for (const b of CP_BUILDS) for (const u of b.units) for (const list of [u.abilities || [], (u.leader && u.leader.abilities) || []]) for (const a of list) {
+  const R = CA_RULES[a.name]; if (!R) continue;
+  if (R.text) a.text = R.text;
+  if (R.fx && !(a.fx && a.fx.length)) a.fx = R.fx.slice();
+}
+/* ---- Blessings of Khorne ---- */
+const CA_BLESS = [
+  { k: 'bloodlust', name: 'Unbridled Bloodlust', n: 2, min: 1 }, { k: 'rage', name: 'Rage-Fuelled Invigoration', n: 2, min: 2 },
+  { k: 'martial', name: 'Martial Excellence', n: 2, min: 3 }, { k: 'carnage', name: 'Total Carnage', n: 2, min: 4 },
+  { k: 'blades', name: 'Warp Blades', n: 2, min: 5 }, { k: 'decap', name: 'Decapitating Strikes', n: 3, min: 1 }
+];
+const caBless = (u, k) => !!(u && G && G.ca && hasFx(u, 'ca-khorne') && (() => { const b = caSide(u.side).bless; return b && b.round === G.round && b.list.includes(k); })());
+function caKhorneRound(side) {
+  const S = caSide(side), extra = S.bloodshed; S.bloodshed = 0;
+  const dice = Array.from({ length: 8 + extra }, () => d6()).sort((a, b) => b - a);
+  const order = G.round <= 1 ? ['bloodlust', 'blades', 'decap', 'martial', 'carnage', 'rage'] : ['blades', 'decap', 'martial', 'bloodlust', 'carnage', 'rage'];
+  const pool = dice.slice(), got = [];
+  for (const k of order) {
+    if (got.length >= 2) break;
+    const B = CA_BLESS.find(x => x.k === k), cnt = {};
+    for (const v of pool) if (v >= B.min) cnt[v] = (cnt[v] || 0) + 1;
+    const val = Object.keys(cnt).map(Number).filter(v => cnt[v] >= B.n).sort((a, b) => a - b)[0];
+    if (val === undefined) continue;
+    for (let i = 0; i < B.n; i++) pool.splice(pool.indexOf(val), 1);
+    got.push(k);
+  }
+  S.bless = { round: G.round, list: got };
+  log(`Blessings of Khorne: ${sideName(side) === 'You' ? 'you roll' : 'the AI rolls'} ${dice.length}D6${extra ? ` (${plural(extra, 'Bloodshed Point')})` : ''}: ${dice.join(' ')}. ${got.length ? 'Active this round: <b>' + got.map(k => CA_BLESS.find(x => x.k === k).name).join('</b> and <b>') + '</b>.' : 'No Blessing can be activated.'}`, side);
+}
+/* ---- Power from Pain ---- */
+function caPainGain(side, n, why) { if (!caArmy(side, 'ca-pain')) return; const S = caSide(side); S.pain += n; log(`Power from Pain: ${side === 'player' ? 'you gain' : 'the AI gains'} ${plural(n, 'Pain token')} (${why}); ${S.pain} in the pool.`, side); }
+function caPainSpend(u, why) {
+  const S = caSide(u.side); if (S.pain < 1) return false;
+  S.pain -= 1; log(`Power from Pain: ${u.name} is Empowered (${why}); ${S.pain} Pain left.`, u.side);
+  const eng = aliveSide(u.side).find(v => hasFx(v, 'ca-pain-engine-aura') && v.placed && !v.reserve && edge(u, v) <= 9);
+  if (eng) { const r = d6() + ((eng.ranged || []).some(w => /spirit vortex/i.test(w.name)) ? 0 : 1); if (r >= 5) { S.pain += 1; log(`Pain Engine: ${eng.name} rolls ${r} and the pool regains 1 Pain token.`, u.side); } }
+  return true;
+}
+function caShockScan() {
+  for (const side of ['player', 'ai']) {
+    const S = caSide(side), foes = G.units.filter(e => e.side !== side && e.alive);
+    for (const e of foes) { const seen = S.shockSeen.includes(e.id); if (e.shocked && !seen) { S.shockSeen.push(e.id); caPainGain(side, 1, `${e.name} failed a Battle-shock test`); } else if (!e.shocked && seen) S.shockSeen = S.shockSeen.filter(x => x !== e.id); }
+  }
+}
+/* ---- For the Greater Good ---- */
+function caGreaterGood(side) {
+  const mine = aliveSide(side).filter(u => hasFx(u, 'ca-fftgg') && u.placed && !u.reserve && !u.embarkedIn && !u.shocked && !isEngaged(u) && usableRanged(u).length);
+  if (mine.length < 2) return;
+  const foes = aliveSide(other(side)).filter(e => e.placed && !e.reserve);
+  const reach = (u, e) => visible(u, e) && usableRanged(u).some(w => edge(u, e) <= (+w.range || 0));
+  const cands = [];
+  for (const o of mine) for (const e of foes) if (visible(o, e)) {
+    const shooters = mine.filter(v => v !== o && reach(v, e));
+    if (shooters.length) cands.push({ o, e, s: shooters.reduce((a, v) => a + expDmg(v, usableRanged(v), e, true, false), 0) - expDmg(o, usableRanged(o), e, true, false) * 0.5 + (has(o, 'markerlight') ? 0.5 : 0) });
+  }
+  const best = cands.sort((a, b) => b.s - a.s)[0]; if (!best) return;
+  best.e.spotPh = G.phaseNo; best.e.spotSide = side; best.e.spotMl = has(best.o, 'markerlight'); best.e.spotBy = best.o.id;
+  log(`For the Greater Good: ${best.o.name} is the Observer and Spots ${best.e.name}; your other units get +1 BS against it${best.e.spotMl ? ' and [IGNORES COVER] (Markerlight)' : ''} this phase.`, side);
+}
+/* ---- Battle Focus ---- */
+function caFocusTok(side) { const S = caSide(side); if (S.focusRound !== G.round) { S.focusRound = G.round; S.focus = caArmy(side, 'ca-focus') ? 2 : 0; } return S; }
+function caFocusSpend(u, what) { const S = caFocusTok(u.side); if (S.focus < 1 || u.focusPh === G.phaseNo) return false; S.focus -= 1; u.focusPh = G.phaseNo; log(`Battle Focus: ${u.name} performs ${what} (${S.focus} token${S.focus === 1 ? '' : 's'} left this round).`, u.side); return true; }
+/* ---- Cult Ambush ---- */
+function caAmbushArrive(side) {
+  for (const u of G.units.filter(x => x.side === side && x.alive && x.caAmbush && !x.placed)) {
+    const foes = aliveSide(other(side)).filter(e => e.placed && !e.reserve);
+    let best = null;
+    for (let x = u.r + .5; x <= BW - u.r - .5; x += 1.5) for (let y = u.r + .5; y <= BH - u.r - .5; y += 1.5) {
+      if (foes.some(e => Math.hypot(e.x - x, e.y - y) - e.r - u.r <= 9)) continue;
+      if (!posOk(u, x, y, false)) continue;
+      const s = Math.min(...OBJ.filter(o => controller(o) !== side).concat([OBJ[0]]).map(o => Math.hypot(o.x - x, o.y - y)));
+      if (!best || s < best.s) best = { x, y, s };
+    }
+    if (!best) continue;
+    Object.assign(u, { x: best.x, y: best.y, placed: true, reserve: false, arrived: true, everArrived: true, caAmbush: false });
+    log(`Cult Ambush: ${u.name} springs from hiding more than 9" from every enemy unit.`, side);
+  }
+}
+function caAmbushDestroyed(u) {
+  if (!hasFx(u, 'ca-ambush') || u.start !== 5 || !/hybrid metamorphs|atalan jackals/i.test(u.name)) return;
+  const S = caSide(u.side); if (S.resurg < 2) return;
+  S.resurg -= 2;
+  Object.assign(u, { alive: true, models: u.start, cur: mW(u), placed: false, reserve: true, caAmbush: true, shocked: false, embarkedIn: null });
+  log(`Cult Ambush: ${sideName(u.side) === 'You' ? 'you spend' : 'the AI spends'} 2 Resurgence points; a fresh ${u.name} lurks in Cult Ambush (it can attack again from the end of the opponent's next Movement phase).`, u.side);
+}
+/* ---- hooks, called from the engine ---- */
+function caPhaseStart(ph) {
+  if (!caOn() || !G.active) return;
+  const side = G.active;
+  for (const id of (G.caPend || []).splice(0)) { const u = G.units.find(x => x.id === id); if (u && !u.alive) caAmbushDestroyed(u); }
+  caShockScan();
+  if (ph === 'command') {
+    if (G.caRound !== G.round) { G.caRound = G.round; for (const s of ['player', 'ai']) if (caArmy(s, 'ca-khorne')) caKhorneRound(s); }
+    if (caArmy(side, 'ca-pain')) {
+      caPainGain(side, 1, 'Command phase');
+      for (const u of aliveSide(side)) if (hasFx(u, 'ca-pain-adept') && u.placed && !u.reserve) { const r = d6(); if (r >= 4) caPainGain(side, 1, `Pain Adept rolled ${r}`); }
+    }
+  }
+  if (ph === 'movement') {
+    for (const u of aliveSide(side).filter(u => hasFx(u, 'ca-pain-engines') && u.placed && !u.reserve && !u.embarkedIn)) if (caSide(side).pain >= 2 && caPainSpend(u, 'Empowered Engines: +2" Move')) u.caMvPh = G.phaseNo;
+    if (caArmy(side, 'ca-focus')) {
+      const S = caFocusTok(side), keep = 1;
+      const movers = aliveSide(side).filter(u => hasFx(u, 'ca-focus') && u.placed && !u.reserve && !u.embarkedIn && !isEngaged(u))
+        .map(u => ({ u, d: Math.min(...aliveSide(other(side)).filter(e => e.placed && !e.reserve).map(e => edge(u, e)).concat([99])) }))
+        .sort((a, b) => (b.u.melee.length > b.u.ranged.length) - (a.u.melee.length > a.u.ranged.length) || a.d - b.d);
+      for (const m of movers) { if (S.focus <= keep) break; if (caFocusSpend(m.u, 'Swift as the Wind (+2" Move)')) m.u.caMvPh = G.phaseNo; }
+    }
+  }
+  if (ph === 'shooting') {
+    if (caArmy(side, 'ca-fftgg')) caGreaterGood(side);
+    caAmbushArrive(other(side));      /* end of the opponent's Movement phase */
+  }
+  if (ph === 'fight') {
+    for (const s of [side, other(side)]) for (const u of aliveSide(s).filter(u => u.placed && !u.reserve && isEngaged(u))) {
+      if (hasFx(u, 'ca-pain-talos') && caPainSpend(u, 'Mindless Killing Machines: destroyed models fight on a 2+')) { u.dg = u.dg || {}; u.dg.fightOn = { thr: 2, bonus: 0, src: 'Mindless Killing Machines' }; }
+      if (hasFx(u, 'ca-pain-wracks') && caPainSpend(u, 'Experimental Enhancements: 3 melee Attacks')) u.caWrackPh = G.phaseNo;
+      if (hasFx(u, 'ca-pain-vile') && leaderUp(u) && caPainSpend(u, 'Vile Weaponry: the Haemonculus deals more Damage')) u.caVilePh = G.phaseNo;
+      if (hasFx(u, 'ca-focus') && caSide(s).focus > 0 && caFocusSpend(u, 'Sudden Strike (6" pile-in and consolidation)')) u.caPilePh = G.phaseNo;
+    }
+  }
+}
+function caOnDestroyed(u) {
+  if (!caOn()) return;
+  const k = G.curAtt;
+  if (k && k.side !== u.side) {
+    if (hasFx(k, 'ca-icon-khorne')) { caSide(k.side).bloodshed++; log(`Icon of Khorne: ${k.name} destroyed ${u.name}; ${k.side === 'player' ? 'you gain' : 'the AI gains'} 1 Bloodshed Point.`, k.side); }
+    if (hasFx(k, 'ca-pain-torture')) caPainGain(k.side, 1, `Torture Device: ${k.name} destroyed a unit`);
+  }
+  caPainGain(other(u.side), 1, `${u.name} destroyed`);
+  if (hasFx(u, 'ca-pain')) caPainGain(u.side, 1, `Pain Enlivens: ${u.name} destroyed`);
+  if (hasFx(u, 'ca-ambush')) (G.caPend = G.caPend || []).push(u.id);
+}
+function caMods(u, w, t, shooting, r, N) {
+  if (!caOn()) return;
+  const ph = G.phaseNo;
+  if (!shooting) {
+    if (caBless(u, 'blades')) { r.lethal = true; N('Warp Blades'); }
+    if (caBless(u, 'martial')) { r.sus = Math.max(r.sus, 1); N('Martial Excellence'); }
+    if (caBless(u, 'decap') && has(t, 'infantry')) { r.dev = true; N('Decapitating Strikes'); }
+    if (u.caWrackPh === ph && !w.leader && (+w.A || 0) < 3) { r.a += 3 - (+w.A || 0); N('Experimental Enhancements'); }
+    if (u.caVilePh === ph && w.leader) { r.d = (r.d || 0) + 1; N('Vile Weaponry'); }
+  }
+  if (shooting && t.spotPh === ph && t.spotSide === u.side && t.spotBy !== u.id && hasFx(u, 'ca-fftgg')) { r.skill = (r.skill || 0) - 1; N('Guided (+1 BS)'); if (t.spotMl) { r.noCover = true; N('Markerlight'); } }
+}
+function caAfterAttack(u, w, t, shooting, st) {
+  if (caOn() && shooting && t && (st.hits || 0) > 0) t.caHit = { ph: G.phaseNo, by: u.id };
+}
+/* Fade Back: just after an enemy unit has shot, a unit it hit moves D6+1" away */
+function caAfterShot(u, t) {
+  if (!caOn() || !t || !t.alive || t.models <= 0 || !t.placed || t.reserve || G.active === t.side || !hasFx(t, 'ca-focus') || isEngaged(t) || isAircraft(t)) return;
+  if (!t.caHit || t.caHit.ph !== G.phaseNo || t.caHit.by !== u.id || t.caFadePh === G.phaseNo) return;
+  if (!caFocusSpend(t, 'Fade Back')) return;
+  t.caFadePh = G.phaseNo;
+  const n = d6() + 1, dx = t.x - u.x, dy = t.y - u.y, dd = Math.hypot(dx, dy) || 1;
+  for (let s = n; s >= 0.5; s -= 0.5) { const nx = t.x + dx / dd * s, ny = t.y + dy / dd * s; if (nx > t.r && ny > t.r && nx < BW - t.r && ny < BH - t.r && posOk(t, nx, ny, false)) { t.x = nx; t.y = ny; t.movedDist = (t.movedDist || 0) + s; log(`Fade Back: ${t.name} moves ${s.toFixed(1)}" away from ${u.name} (rolled D6+1 = ${n}).`, t.side); return; } }
+}
+const caMove = u => (G && u.caMvPh === G.phaseNo) ? 2 : 0;
+const caCharge = u => caBless(u, 'bloodlust') ? 1 : 0;
+const caPile6 = u => caBless(u, 'rage') || (G && u.caPilePh === G.phaseNo);
+const caCarnage = t => caBless(t, 'carnage') && !t.fought;
+/* ---- Binding Ritual (Cult Ritual mission): a Warp Charge 7+ Ritual near an unbound objective binds it for 10 VP (once per turn, round 2+) ---- */
+const caBindOk = side => !!(G && G.cpMode && G.pri && G.pri[side] === 'Cult Ritual' && G.round >= 2);
+const caBound = side => { const st = stOf(side); return st.bound = st.bound || []; };
+function caBind(u) {
+  const side = u.side, o = OBJ.find(x => objIn(u, x) && !caBound(side).includes(x.name)); if (!o) { log('Binding Ritual: no unbound objective in range.', side); return; }
+  caBound(side).push(o.name); const st = stOf(side); st.bindN = (st.bindTurn === G.turnNo ? (st.bindN || 0) : 0) + 1; st.bindTurn = G.turnNo;
+  log(`Binding Ritual: ${u.name} binds ${o.name} (10 VP at the end of the turn).`, side);
+}
 /* ============ PROCEDURAL MINIATURES: a tiny software 3D renderer ============
    Figures are built from smooth, bevelled primitives (lathes, rounded boxes, tubes, swept blades), rasterised once into a G-buffer
    (depth, normal, position, material), then lit per pixel with a metal / enamel / cloth material model, a crevice (screen-space)
