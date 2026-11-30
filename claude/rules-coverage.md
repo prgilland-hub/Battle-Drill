@@ -6,12 +6,12 @@ Checked 2026-11-30 against the code (`CP_ABFX`/`CP_ABFX2`, `GS`, `CP_REACT`, `FO
 
 Combat Patrol, all 24 patrols, 307 rules (detachment rules, stratagems, enhancements, army rules, datasheet abilities):
 
-| | Before this pass | After |
-|---|---|---|
-| Simulated | 158 | 242 |
-| Partly (approximation, or one side only) | – | 24 |
-| Not simulated | 136 | 27 |
-| No game effect here (already in the profile, list building, transport capacity) | 13 | 14 |
+| | Before pass 1 | After pass 1 | After pass 2 |
+|---|---|---|---|
+| Simulated | 158 | 242 | 262 |
+| Partly (approximation, or one side only) | – | 24 | 28 |
+| Not simulated | 136 | 27 | 3 |
+| No game effect here (already in the profile, list building, transport capacity) | 13 | 14 | 14 |
 
 "Before" is a strict count (a rule counts only if some code is attached to it). The biggest single cause of the gap: about 40 datasheet abilities had no effect because the patrol text is paraphrased and the text parser (`autoMods`) did not recognise it, even though the engine already had the effect (Plasmacyte, Zealot, Psychic Guidance, Melta Mine, Defend the Divine Work, Nuncio-Aquila and others). They are now mapped by name.
 
@@ -31,22 +31,43 @@ Code: `tools/rules-gaps/rg.js` (module, names prefixed `rg`) and `tools/rules-ga
   - Assigned Agents (Inquisitor's Hand) only governs list building (Agents allied into other Imperium armies), so it has no effect in a game.
 - **Engine fixes found on the way:** the AI never took Desperate Escape tests when falling back, so Bane of the Craven and Savage Frenzy did nothing against it. It now does. Self-play can now let the defender use its reactions (`run.js --defreact 1`); before, reactions only ever fired for the AI.
 
-## Still not simulated (27)
+## Pass 2 (2026-11-30, second PR)
+
+Pass 2 is written straight into `app.html` (the source now lives in the repo). Search for `rules coverage pass 2` and `rgThru`.
+
+- **Now simulated:** Master of War (a free counter-charge, roll capped at 6), Sentinel Storm (shoots again once per battle), Daemonic Patrons (Critical Wounds on 3+, and a model is lost if nothing dies; the AI only uses it when it wounds on 4+ or worse), and Fearless and Unrelenting (one Battle-shock re-roll per turn).
+- **Moving through models:** Inexorable Executioners is offered only when a target can be reached just by moving through enemy models. Nimble Strikes covers Normal, Advance and Charge moves through enemy models. Monsters and Vehicles still block both.
+- **Moving after shooting:** Preservation Imperatives and Master Outrider. You are asked. The AI moves toward an objective when it isn't about to charge.
+- **Transports:** Rapid Disembark (6" set-up) and Proximity Scanners (+1 Attack after disembarking).
+- **Attacks re-rolls:** Psychoclastic Overload, Superior Soulcraft, Experienced Veterans and Empowered Mechanisms.
+- **Small rules:**
+  - Sanctified Auspexes: re-roll one Hit roll.
+  - Drayden's Drill: snap shooting hits on 4+.
+  - Dutiful Defenders: Heroic Intervention discount.
+  - Divine Endurance: Desperate Escape Hazard rolls auto-pass.
+  - Point-Blank Fusillade: lets an engaged unit shoot.
+  - Spiritseer and Lord of Murder: Lone Operative.
+- **Reactive Normal moves for your units:** Born Hunters, Veteran Skirmishers, Alert to Danger, Skulking Horrors and Foresight of the Changer. These are "partly", like the other reactive moves: the AI never makes reactive moves.
+- **Maggot Lords AI for Inexorable Conquest:**
+  - The Deathshroud deploy and scout toward the centre, and run when they are still far from it.
+  - The one unit scoring the centre doesn't charge off it. Neither does the only unit holding the enemy home objective. This also applies to the AI in Strike From On High and Defenders of the Golden Throne.
+  - Before this, the Deathshroud reached the centre in round 4 or 5 and then usually charged away from it before the last scoring.
+
+## Still not simulated (3)
 
 | Patrol | Rule | Why |
 |---|---|---|
-| Assault Force | Master of War | counter-charge at the end of the enemy Charge phase |
-| Maggot Lords | Inexorable Executioners | charging through models |
-| Callous Blades | Nimble Strikes (detachment rule) | moving through models |
-| Callous Blades | Daemonic Patrons | Critical Wound on 3+ needs engine work |
-| Askar's Wolfpack, Drayden's Lance, Zarkan's Daemonkin, Vardenghast Swarm | Born Hunters, Veteran Skirmishers, Alert to Danger, Skulking Horrors | reactive Normal moves in the opponent's Movement phase |
-| Purge Corps, Claw of Ascension | Preservation Imperatives, Master Outrider | moving after shooting |
-| Gilded Blades | Sentinel Storm, Fearless and Unrelenting | shooting twice; Battle-shock re-roll |
-| 'Ardmob | Grot Infestation | returning a destroyed unit to reserves |
-| Sudden Dawn Cadre | Swift Embarkation, Proximity Scanners, Rapid Disembark | transport timing |
-| Several | Dutiful Defenders, Divine Endurance, Sanctified Auspexes, Foresight of the Changer, Drayden's Drill, Psychoclastic Overload, Superior Soulcraft, Spiritseer, Lord of Murder, Warrior Elite, Point-Blank Fusillade | small effects (Attacks re-rolls, one re-roll, Lone Operative, snap shooting) |
+| 'Ardmob | Grot Infestation | returning a destroyed unit to reserves with its models restored |
+| Sudden Dawn Cadre | Swift Embarkation | embarking at the end of the Fight phase |
+| Drayden's Lance | Warrior Elite | a second Order on the same unit |
 
-Approximations worth knowing: D3+3" consolidations are 6"; Engulfing Flames' [ANTI-INFANTRY 3+] is +1 to Wound against Infantry; Bladeguard always takes the attack option; Show No Mercy/Daemonic Frenzy are spent automatically (AI, or you when you have 2+ CP); Skulking Hunters, Bestial Dominance and Brute Speed work for one side only (see the table).
+Approximations worth knowing:
+- D3+3" consolidations are 6".
+- Engulfing Flames' [ANTI-INFANTRY 3+] is +1 to Wound against Infantry.
+- Bladeguard always takes the attack option.
+- Show No Mercy and Daemonic Frenzy are spent automatically (by the AI, or for you when you have 2+ CP).
+- Skulking Hunters, Bestial Dominance, Brute Speed and the reactive Normal moves work for one side only (see the table).
+- Sentinel Storm picks its second target for you.
 
 ## Balance check
 
@@ -67,7 +88,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Enhancement | Blade Masters | yes |  |
 | Enhancement | Battle-line Veterans | yes | profile |
 | Ability | Relic Shield | n/a | in the profile |
-| Ability | Master of War | **no** | counter-charge at the end of the enemy Charge phase needs engine work |
+| Ability | Master of War | yes | free counter-charge, roll capped at 6; you are asked |
 | Ability | Stalwart Defenders | yes |  |
 | Ability | Empyric Insight | yes |  |
 | Ability | Rapid Reactions | yes |  |
@@ -77,7 +98,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
 | Detachment rule | Creeping Rot | yes | Scouts in profiles |
-| Stratagem | Inexorable Executioners | **no** | charging through models |
+| Stratagem | Inexorable Executioners | yes | offered when a target is only reachable through enemy models |
 | Stratagem | Vomitous Salvoes | yes | AI uses it |
 | Stratagem | Sickening Horror | yes | AI uses it |
 | Enhancement | Noisome Veil | yes |  |
@@ -110,7 +131,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | For the Lion | yes | AI uses it |
 | Stratagem | Mission Focus | yes | AI uses it |
 | Stratagem | Determined to the Last | yes |  |
-| Enhancement | Dutiful Defenders | **no** | Heroic Intervention discount |
+| Enhancement | Dutiful Defenders | yes | Heroic Intervention discount |
 | Enhancement | Supreme Combatant | yes |  |
 | Ability | Gravis Protection | yes |  |
 | Ability | Bladeguard | partly | always takes the attack option |
@@ -122,7 +143,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
 | Detachment rule | Hidden Hunters | yes | -3" detection range |
-| Stratagem | Born Hunters | **no** | reactive Normal move |
+| Stratagem | Born Hunters | partly | you are asked; the AI makes no reactive moves |
 | Stratagem | Bestial Dominance | partly | AI only |
 | Stratagem | Bring It Down | yes | AI uses it |
 | Enhancement | Aggressive Response | yes |  |
@@ -142,7 +163,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Heavy Strikes | yes | AI uses it |
 | Stratagem | Blessed Aura | yes | AI uses it |
 | Enhancement | Divine Protection | yes |  |
-| Enhancement | Divine Endurance | **no** | auto-pass Desperate Escape |
+| Enhancement | Divine Endurance | yes | the unit near the Champion that needs it |
 | Ability | Deft Riposte | yes |  |
 | Ability | Bladeguard | partly | always takes the attack option |
 | Ability | Righteous Zeal | yes |  |
@@ -170,7 +191,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
-| Detachment rule | Fearless and Unrelenting | **no** | Battle-shock re-roll; reserves timing is simulated |
+| Detachment rule | Fearless and Unrelenting | yes | one Battle-shock re-roll per turn; reserves timing too |
 | Stratagem | Gilded Spear | partly | 6" consolidation instead of D3+3" |
 | Stratagem | Inevitable Wrath | yes |  |
 | Stratagem | Never Outmatched | yes | AI uses it |
@@ -180,7 +201,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Slayers of Tyrants | yes |  |
 | Ability | From Golden Light | partly | engine reserve-end rule |
 | Ability | Praesidium Shield | n/a | in the profile |
-| Ability | Sentinel Storm | **no** | shoot twice once per battle |
+| Ability | Sentinel Storm | yes | shoots again once per battle (same target if it can, otherwise the nearest); you are asked |
 | Ability | Stand Vigil | yes |  |
 | Ability | Divine Protection | yes |  |
 
@@ -215,7 +236,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Psychic Guidance | yes |  |
 | Ability | Forceshield | n/a | in the profile |
 | Ability | Malevolent Souls | yes |  |
-| Ability | Spiritseer | **no** | Lone Operative near Wraith Constructs |
+| Ability | Spiritseer | yes | Lone Operative when on its own near a Wraith Construct |
 | Ability | Spirit Mark | partly | Sustained Hits 1 on the Wraithblades every fight |
 | Ability | Tears of Isha | partly | heals 2 wounds each Command phase |
 | Ability | Aspect Shrine Token | yes |  |
@@ -232,7 +253,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Exigent Assignments | partly | 6" consolidation instead of D3+3" |
 | Stratagem | Psi-Reactive Ammunition | n/a | Psychic keyword has no effect against these patrols |
 | Enhancement | Purifying Force | yes |  |
-| Enhancement | Sanctified Auspexes | **no** | re-roll one Hit roll |
+| Enhancement | Sanctified Auspexes | yes |  |
 | Army rule | Gate of Infinity | partly | units arrive from reserves; ingress options are not |
 | Ability | Sanctifying Ritual | yes |  |
 | Ability | Combat Squad | n/a | list building |
@@ -248,7 +269,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Twist of Fate | yes |  |
 | Stratagem | Spell-Warded Armour | yes |  |
 | Stratagem | Embroiling Energies | yes | AI uses it |
-| Enhancement | Foresight of the Changer | **no** | reactive move |
+| Enhancement | Foresight of the Changer | partly | you are asked; the AI makes no reactive moves |
 | Enhancement | Warp-tainted Shells | n/a | Psychic keyword added; no effect against these patrols |
 | Army rule | Cabal of Sorcerers | yes | Rituals simulated by the Thousand Sons engine |
 | Ability | Prophesied Doom | yes |  |
@@ -267,7 +288,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Suppressing Fire | yes |  |
 | Stratagem | Rapid Acquisition | yes | AI uses it |
 | Stratagem | Swift Embarkation | **no** | embark at end of Fight phase |
-| Enhancement | Proximity Scanners | **no** | +1 A after disembarking |
+| Enhancement | Proximity Scanners | yes | +1 A after disembarking |
 | Enhancement | Earth Caste Modifications | yes |  |
 | Army rule | For the Greater Good | yes |  |
 | Ability | Shield Drone | n/a | in the profile |
@@ -275,18 +296,18 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Breach and Clear | yes |  |
 | Ability | Grav-inhibitor Drone | yes |  |
 | Ability | Target Uploaded | yes | part of For the Greater Good (Markerlight) |
-| Ability | Rapid Disembark | **no** | 6" disembark distance |
+| Ability | Rapid Disembark | yes | 6" set-up distance |
 | Ability | Transport | n/a | transports are simulated |
 
 ### Drayden's Lance (Astra Militarum)
 
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
-| Detachment rule | Experienced Veterans | partly | Damage re-rolls; Attacks re-rolls not |
+| Detachment rule | Experienced Veterans | yes | Damage and Attacks re-rolls |
 | Stratagem | Focus Attacks | yes | AI uses it |
 | Stratagem | First Wave | yes | AI uses it |
-| Stratagem | Veteran Skirmishers | **no** | reactive Normal move |
-| Enhancement | Drayden's Drill | **no** | snap shooting |
+| Stratagem | Veteran Skirmishers | partly | you are asked; the AI makes no reactive moves |
+| Enhancement | Drayden's Drill | yes | snap shooting hits on 4+ |
 | Enhancement | Call Up the Reserves | yes | most damaged unit, 4+ wounds lost |
 | Army rule | Orders | partly | Astra Militarum Orders engine; Master Vox and Warrior Elite only partly |
 | Ability | Medi-pack | yes | profile (FNP 6+) |
@@ -304,10 +325,10 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 |---|---|---|---|
 | Detachment rule | Imperative Overload | yes | unit closest to the fight |
 | Stratagem | Lockdown Protocols | yes |  |
-| Stratagem | Preservation Imperatives | **no** | move after shooting |
+| Stratagem | Preservation Imperatives | yes | you are asked; the AI moves toward an objective |
 | Stratagem | Optimised Targeting | yes | AI uses it |
 | Enhancement | Miniaturised Autosimulacra | yes | most damaged unit, 4+ wounds lost |
-| Enhancement | Empowered Mechanisms | partly | [ANTI-INFANTRY 4+]; Attacks re-roll not |
+| Enhancement | Empowered Mechanisms | yes | [ANTI-INFANTRY 4+] and Attacks re-rolls |
 | Army rule | Doctrina Imperatives | yes | picked automatically each round for both sides (Conqueror once most units are within 9" of the enemy) |
 | Ability | Omnispex | yes |  |
 | Ability | Rad-saturation | yes |  |
@@ -341,10 +362,10 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Swarm-marked | yes | AI uses it |
 | Stratagem | Skulking Hunters | partly | AI uses it; not offered to the player |
 | Stratagem | Brute Speed | partly | player card only; the AI does not use it |
-| Enhancement | Psychoclastic Overload | **no** | Attacks re-roll |
+| Enhancement | Psychoclastic Overload | yes |  |
 | Enhancement | Adapted Organism | yes |  |
 | Army rule | Shadow in the Warp / Synapse | partly | Synapse simulated by the Tyranid engine; Shadow in the Warp is not |
-| Ability | Skulking Horrors | **no** | reactive Normal move |
+| Ability | Skulking Horrors | partly | you are asked; the AI makes no reactive moves |
 | Ability | Death Blow | yes |  |
 | Ability | Bio-Reserves | yes |  |
 | Ability | Disruption Bombardment | yes |  |
@@ -361,7 +382,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Powerful Creations | yes | AI uses it |
 | Stratagem | Agonising Onslaught | yes | AI uses it |
 | Enhancement | Toxin-laced Blades | yes |  |
-| Enhancement | Superior Soulcraft | **no** | Attacks re-roll |
+| Enhancement | Superior Soulcraft | yes |  |
 | Army rule | Pain tokens | yes |  |
 | Ability | Torturer's Craft | yes |  |
 | Ability | Experimental Enhancements | yes |  |
@@ -379,7 +400,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 |---|---|---|---|
 | Detachment rule | Secure Resources | yes |  |
 | Stratagem | Opportune Advance | yes |  |
-| Stratagem | Point-Blank Fusillade | **no** | [CLOSE-QUARTERS] for all ranged weapons |
+| Stratagem | Point-Blank Fusillade | yes | lets an engaged unit shoot |
 | Stratagem | Claimed for the Kindred | yes | AI uses it |
 | Enhancement | Indomitable Exemplar | yes |  |
 | Enhancement | Brôkhyr Barrage | yes |  |
@@ -397,7 +418,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Detachment rule | Abject Fear | yes |  |
 | Stratagem | Vindictive Strategy | yes | AI uses it |
 | Stratagem | Daemonic Frenzy | partly | AI uses it automatically; the player version is automatic too when you have 2+ CP |
-| Stratagem | Alert to Danger | **no** | reactive Normal move |
+| Stratagem | Alert to Danger | partly | you are asked; the AI makes no reactive moves |
 | Enhancement | Infernal Infusion | yes |  |
 | Enhancement | Prey on the Weak | yes | profile |
 | Army rule | Dark Pacts | yes | army-rules module |
@@ -413,7 +434,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
-| Detachment rule | Nimble Strikes | **no** | moving through models |
+| Detachment rule | Nimble Strikes | partly | through enemy models (not Monsters/Vehicles); friendly models still block |
 | Stratagem | Duellist's Death | yes |  |
 | Stratagem | Shatter Strike | yes | AI uses it |
 | Stratagem | Profane Desecration | yes | AI uses it |
@@ -424,7 +445,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Excessive Assault | yes |  |
 | Ability | Invigorating Agonies | yes |  |
 | Ability | Peerless Killer | yes |  |
-| Ability | Daemonic Patrons | **no** | Critical Wound on 3+ needs engine work |
+| Ability | Daemonic Patrons | yes | Critical Wounds on 3+, loses a model if nothing dies; AI uses it when it wounds on 4+ |
 
 ### Frenzied Reavers (World Eaters)
 
@@ -442,7 +463,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Bane of the Craven | yes |  |
 | Ability | A Worthy Skull | yes |  |
 | Ability | Objective Ravaged | yes |  |
-| Ability | Lord of Murder | **no** | Lone Operative aura for other units |
+| Ability | Lord of Murder | yes | Lone Operative near Frenzied Reavers Infantry |
 | Ability | Direct the Slaughter | yes |  |
 | Ability | Devastating Assault | yes |  |
 
@@ -459,7 +480,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Army rule | Cult Ambush | yes |  |
 | Ability | Adaptable Fighters | yes |  |
 | Ability | Priority Target | yes |  |
-| Ability | Master Outrider | **no** | move after shooting |
+| Ability | Master Outrider | yes | you are asked; the AI moves toward an objective |
 | Ability | Brood Claim | yes |  |
 | Ability | Survey Augur | yes |  |
 | Ability | Crossfire | yes |  |

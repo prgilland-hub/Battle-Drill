@@ -27,7 +27,7 @@
     aiRes0.forEach(u => u.reserve = true); aiLoadTransports();
   }
   function aiScouts() {
-    for (const u of scoutUnits('ai')) { const o = OBJ.filter(o => controller(o) !== 'ai').sort((a, b) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y))[0] || OBJ[0]; moveToward(u, o.x, o.y, u.scouts, (o.R || OBJ_R) + u.r - 1, false, (x, y) => !nearEnemy(u, x, y, 8), { free: true }); u.scouted = true; }
+    for (const u of scoutUnits('ai')) { const o = (typeof aiCentreGoal === 'function' && aiCentreGoal(u)) ? { x: BW / 2, y: BH / 2, R: 1.2 } : OBJ.filter(o => controller(o) !== 'ai').sort((a, b) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y))[0] || OBJ[0]; moveToward(u, o.x, o.y, u.scouts, (o.R || OBJ_R) + u.r - 1, false, (x, y) => !nearEnemy(u, x, y, 8), { free: true }); u.scouted = true; }
   }
   let busyStep = false;
   async function tick() {
