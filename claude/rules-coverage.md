@@ -71,6 +71,8 @@ Approximations worth knowing:
 
 ## Balance check
 
+### Pass 2
+
 Maggot Lords (Death Guard) against each patrol: 40 self-play games per pairing, seed 2001, `run.js --defreact 1`. Old is main at 00f66e5 (build 2026.11.30-0215). New is this PR. Win % counts a draw as half a win.
 
 | Opponent | Old DG win % | New DG win % |
@@ -113,6 +115,38 @@ Why Maggot Lords lost before:
 - DG averaged about 6-11 VP per game. With the change, DG's average VP rises in 20 of 23 pairings.
 
 Purge Corps and Drayden's Lance were re-run on the final build, which adds Attacks re-rolls to Empowered Mechanisms and Experienced Veterans.
+
+### Pass 1 (PR #4)
+
+Death Guard (Maggot Lords) win % against each patrol, 40 games each on the same seeds, defenders use reactions (`run.js --defreact 1`). "Old" is main before this pass, "new" is this branch.
+
+| Patrol | Old | New | Change |
+|---|---|---|---|
+| Purge Corps Deltic-9 | 29% | 8% | -21 (with Doctrina Imperatives; -11 before) |
+| Coven of Agonies | 38% | 26% | -11 |
+| Vardenghast Swarm | 52% | 42% | -10 |
+| Assault Force | 22% | 15% | -8 |
+| Sanguinary Spearhead | 32% | 26% | -6 |
+| 'Ardmob | 36% | 31% | -5 |
+| Prism of Zadophon | 32% | 28% | -5 |
+| Kygharil's Protectors | 18% | 14% | -4 |
+| Claw of Ascension | 66% | 62% | -4 |
+| Vengeful Brethren | 1% | 0% | -1 |
+| Drayden's Lance | 9% | 8% | -1 |
+| Amonhotekh's Guard | 18% | 16% | -1 |
+| Gilded Blades | 30% | 30% | 0 |
+| Callous Blades | 42% | 42% | 0 |
+| Frenzied Reavers | 45% | 45% | 0 |
+| Bane-slayer's Bulwark | 52% | 55% | +3 (with Prioritised Efficiency) |
+| Sanctuary Guardians | 11% | 14% | +2 |
+| Inquisitor's Hand | 11% | 14% | +2 |
+| Sudden Dawn Cadre | 32% | 36% | +4 |
+| Crowe's Sanctifiers | 6% | 11% | +5 |
+| Askar's Wolfpack | 51% | 58% | +6 |
+| Zarkan's Daemonkin | 12% | 25% | +12 |
+| Vow-Sworn of Vedrenn | 12% | 28% | +15 |
+
+No errors or timeouts in 1,920 games. With 40 games a single result moves about ±7 points by chance, so only the Purge Corps, Vow-Sworn and Zarkan swings are clearly real. Nothing new hits 0% or 100% (Vengeful Brethren was already at 0-1%). Purge Corps' drop is the Protector Imperative working as written (+1 BS and [HEAVY] on every gun). The bigger story is unchanged: Maggot Lords lose to most patrols in the current build (28% average), so "evenly matched" picks from earlier passes need rechecking. Frenzied Reavers (45%) and Callous Blades (42%) are still the closest Chaos opponents.
 
 ## Full checklist
 
