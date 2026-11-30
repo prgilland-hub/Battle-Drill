@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.11.29-2346';
+  const VERSION = '2026.11.30-0050';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -2389,6 +2389,8 @@ html[data-look="cog"] .muted{color:var(--muted)}
         <label id="b-army-a-l">AI army (Hostile Cogitator)<select id="b-army-a"></select></label>
         <label id="b-disp-p-l">Your Force Disposition<select id="b-disp-p"><option value="auto">From my army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
         <label id="b-disp-a-l">AI Force Disposition<select id="b-disp-a"><option value="auto">From the AI army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
+        <label id="b-diff-l">AI difficulty<select id="b-diff"><option value="recruit">Recruit: makes frequent mistakes</option><option value="trained">Trained: the odd mistake</option><option value="standard" selected>Standard: the normal AI</option><option value="veteran">Veteran: 5 VP head start</option><option value="warlord">Warlord: 10 VP head start</option></select></label>
+        <label id="b-hcap-l">Handicap (to even out a mismatch)<select id="b-hcap"><option value="none">None</option></select></label>
         <label>Battlefield layout<select id="b-deploy"><option value="random">Random (A, B or C)</option><option value="A">Layout A</option><option value="B">Layout B</option><option value="C">Layout C</option></select></label>
         <div id="b-opts-form"><div class="setup opts-body" id="b-optsbody">
 
@@ -6418,6 +6420,7 @@ function canStrat(side, key, cost, u) {
   if (u && u.shocked && !SHOCK_TARGET_OK.has(key)) return false;
   if (u && G.strat[side].units.has(u.id)) return false;
   if (key === 'bravery' && G.used[side].bravery) return false;
+  if (side === 'ai' && aiLvl('ai').strat) { const k = `${G.turnNo}|${G.phase}|${key}|${u ? u.id : ''}`, M = G._stSkip = G._stSkip || {}; if (M[k] === undefined) M[k] = aiSlip('strat'); if (M[k]) return false; }   /* lower difficulty: passes up some Stratagems */
   return true;
 }
 function useStrat(side, key, cost, u) {
@@ -6885,7 +6888,7 @@ function priHtml(side, open) {
     <p class="muted" style="margin:2px 0;font-size:.78rem">Home = the objective in your deployment zone. Primary VP are capped at 15 per round and 45 per battle (end-of-battle VP are not in the 15 cap).</p>
     ${side === 'player' ? `<div class="row" style="gap:6px;justify-content:flex-start"><button class="btn" data-pri="1">+1 primary VP</button><button class="btn" data-pri="-1">-1 primary VP</button></div>` : ''}</details>`;
 }
-const vpTotal = s => G.vp[s].pri + G.vp[s].sec;
+const vpTotal = s => G.vp[s].pri + G.vp[s].sec + (G.vp[s].hc || 0);
 
 /* ---- setup and pre-game ---- */
 function newGame() {
@@ -6964,7 +6967,7 @@ function newGame() {
     claims: new Set(), pri: null, fd: null, priRound: { player: {}, ai: {} }, lostLast: { player: 0, ai: 0 }, ctrl0: {}, gen: (G ? G.gen + 1 : 1), prompt: null, turnKilled: [], shockFails: [], deployTurn: null, pb, ab, roll: null, lastCharge: null,
     rules: { player: impliedRules(pb), ai: impliedRules(ab) }, oath: { player: null, ai: null }, waaagh: { player: { used: false, until: 0 }, ai: { used: false, until: 0 } }, orkRound: 0, miracle: { player: [], ai: [] }, righteous: { player: [], ai: [] }, vows: { player: null, ai: null }, quarry: { player: null, ai: null }, judged: { player: null, ai: null }, asKilledBy: { player: [], ai: [] }, asHold: false, righteousPending: false, hyper: { player: null, ai: null }, imp: { player: null, ai: null }, impUsed: { player: [], ai: [] }, marks: { player: null, ai: null }, stalk: { player: null, ai: null }, vow: { player: null, ai: null }, singular: { player: null, ai: null }, protean: { player: false, ai: false }, btQ: [], btRevive: [], doctrine: { player: null, ai: null }, docUsed: { player: [], ai: [] }, discount: { player: 0, ai: 0 }, revenants: [], offers: [], declined: new Set() };
   G.hotFormDone = 0; G.hot = ((NEXT_HOT === true) || ($('#b-hot') && $('#b-hot').checked)) ? { names: pb.name === ab.name ? [pb.name + ' (P1)', ab.name + ' (P2)'] : [pb.name, ab.name], flip: false } : null;
-  G.mkUnit = mk; G.cpMode = cpOn; G.cpL = cpOn ? lay.L : null; dgSetup(); smSetup();
+  G.mkUnit = mk; G.cpMode = cpOn; G.cpL = cpOn ? lay.L : null; dgSetup(); smSetup(); diffSetup();
   if (cpOn) { G.fd = { player: 'combat patrol', ai: 'combat patrol' }; G.pri = { player: pb.primary, ai: ab.primary }; log(`Combat Patrol: your <b>${pb.name}</b> against the AI's <b>${ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI's is <b>${G.pri.ai}</b>.`, 'sys'); }
   else { const fp = fdP, fa = fdA; G.fd = { player: fp, ai: fa }; G.pri = { player: PRI_MATRIX[FD_ORDER.indexOf(fp)][FD_ORDER.indexOf(fa)], ai: PRI_MATRIX[FD_ORDER.indexOf(fa)][FD_ORDER.indexOf(fp)] };
     log(`Force Dispositions: you play <b>${fdName(fp)}</b>, the AI plays <b>${fdName(fa)}</b>. Your Primary Mission is <b>${G.pri.player}</b>; the AI's is <b>${G.pri.ai}</b>.`, 'sys'); }
@@ -7022,7 +7025,7 @@ function cpApplyRoles() {
 const hotName = side => { const h = G && G.hot; return h ? h.names[(side === 'player') !== h.flip ? 0 : 1] : (side === 'player' ? 'You' : 'The AI'); };
 function hotSwapState() {
   const seen = new Set(), SKIP = new Set(['mkUnit', 'prompt', 'hot']), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-  const flipStr = v => v === 'player' ? 'ai' : v === 'ai' ? 'player' : v;
+  const flipStr = v => v === 'player' ? 'ai' : v === 'ai' ? 'player' : v === 'AI home' ? 'Your home' : v === 'Your home' ? 'AI home' : v;   /* home objectives are named from the viewer's side, so they swap too */
   const swapKeys = (o, a, b) => { const ha = own(o, a), hb = own(o, b); if (!ha && !hb) return; const va = o[a], vb = o[b]; delete o[a]; delete o[b]; if (ha) o[b] = va; if (hb) o[a] = vb; };
   const walk = o => {
     if (!o || typeof o !== 'object' || seen.has(o)) return; if (typeof Node !== 'undefined' && o instanceof Node) return; seen.add(o);
@@ -7030,6 +7033,7 @@ function hotSwapState() {
     if (o instanceof Set) { const vs = [...o]; o.clear(); for (const v of vs) { if (typeof v === 'string') o.add(flipStr(v)); else { walk(v); o.add(v); } } return; }
     if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { if (typeof o[i] === 'string') o[i] = flipStr(o[i]); else walk(o[i]); } return; }
     if (own(o, 'you') && own(o, 'ai') && !own(o, 'player')) swapKeys(o, 'you', 'ai'); else swapKeys(o, 'player', 'ai');
+    swapKeys(o, 'AI home', 'Your home');
     for (const k of Object.keys(o)) { if (SKIP.has(k)) continue; const v = o[k]; if (typeof v === 'string') o[k] = flipStr(v); else walk(v); }
   };
   const pb = G.pb, ab = G.ab; walk(G); walk(OBJ); walk(TERRAIN); G.pb = ab; G.ab = pb;
@@ -7649,7 +7653,7 @@ function beginTurn() {
 /* ---- phases ---- */
 function doCommand(side) {
   log(`${side === 'player' ? 'Your' : 'AI'} turn, battle round ${G.round}: Command phase. Both players gain 1 CP.`, 'sys');
-  G.cp.player++; G.cp.ai++;
+  G.cp.player++; G.cp.ai++; hcapCommand(side);
   for (const u of aliveSide(side)) { u.synKeep = false; u.docUnit = null; }
   for (const u of aliveSide(side)) if (u.placed && !u.reserve && !u.embarkedIn && u.models > 0) {
     if (hasFx(u, 'neural-disrupt')) { const f = aliveSide(other(side)).filter(e => e.placed && !e.reserve && edge(u, e) <= 12).sort((a, b) => totalModels(b) * b.W - totalModels(a) * a.W)[0]; if (f) { log(`Neural Disruption: ${f.name} must take a Battle-shock test.`, side); btShockTest(f, 'Neural Disruption', 0); } }
@@ -7885,11 +7889,12 @@ function finish() {
   GREC.finish(false);
   const p = inArmy('player').length, a = inArmy('ai').length, vp = vpTotal('player'), va = vpTotal('ai');
   let res;
-  if (G.hot) { const n1 = hotName('player'), n2 = hotName('ai'); res = !p && a ? `${n2} destroyed ${n1}'s whole army.` : !a && p ? `${n1} destroyed ${n2}'s whole army.` : vp > va ? `${n1} wins on victory points.` : va > vp ? `${n2} wins on victory points.` : 'It\'s a draw on victory points.'; G.result = `${res} ${n1}: ${vp} VP (${G.vp.player.pri} primary, ${G.vp.player.sec} secondary). ${n2}: ${va} VP (${G.vp.ai.pri} primary, ${G.vp.ai.sec} secondary).`; log(`Game over. ${G.result}`, 'sys'); render(); return; }
+  if (G.hot) { const n1 = hotName('player'), n2 = hotName('ai'); res = !p && a ? `${n2} destroyed ${n1}'s whole army.` : !a && p ? `${n1} destroyed ${n2}'s whole army.` : vp > va ? `${n1} wins on victory points.` : va > vp ? `${n2} wins on victory points.` : 'It\'s a draw on victory points.'; G.result = `${res} ${n1}: ${vp} VP (${G.vp.player.pri} primary, ${G.vp.player.sec} secondary${G.vp.player.hc ? `, ${G.vp.player.hc} handicap` : ''}). ${n2}: ${va} VP (${G.vp.ai.pri} primary, ${G.vp.ai.sec} secondary${G.vp.ai.hc ? `, ${G.vp.ai.hc} handicap` : ''}).`; log(`Game over. ${G.result}`, 'sys'); render(); return; }
   if (!p && a) res = 'The AI destroyed your whole army.';
   else if (!a && p) res = 'You destroyed the AI\'s whole army.';
   else res = vp > va ? 'You win on victory points.' : va > vp ? 'The AI wins on victory points.' : 'It\'s a draw on victory points.';
-  G.result = `${res} You: ${vp} VP (${G.vp.player.pri} primary, ${G.vp.player.sec} secondary). AI: ${va} VP (${G.vp.ai.pri} primary, ${G.vp.ai.sec} secondary).`;
+  const hcT = s => G.vp[s].hc ? `, ${G.vp[s].hc} handicap` : '';
+  G.result = `${res} You: ${vp} VP (${G.vp.player.pri} primary, ${G.vp.player.sec} secondary${hcT('player')}). AI: ${va} VP (${G.vp.ai.pri} primary, ${G.vp.ai.sec} secondary${hcT('ai')}).`;
   log(`Game over. ${G.result}`, 'sys');
   render();
 }
@@ -8501,6 +8506,7 @@ function handlePromptClick(hit, pt) {
 
 /* ---- AI ---- */
 function aiPickFight(pool) {
+  if (pool.length > 1 && aiSlip()) { const u = aiAny(pool), ts = engagedWith(u); return { u, t: ts.length ? aiAny(ts) : null }; }   /* lower difficulty: fights in a poor order */
   let best = null;
   for (const u of pool) {
     const ts = engagedWith(u);
@@ -8508,6 +8514,45 @@ function aiPickFight(pool) {
     for (const t of cand) { const v = expDmg(u, u.melee, t, false, false); if (!best || v > best.v) best = { u, t, v }; }
   }
   return best || { u: pool[0], t: null };
+}
+/* ---------- AI difficulty and handicaps ----------
+   A level changes how well the AI plays (slip: chance a move, shot, charge or fight choice is a poor one; strat: chance it passes up a
+   Stratagem it would have used) and what it gets for free (cp: extra CP in each of its Command phases; vp: VP head start).
+   G.diff and G.hcap are keyed by side, so the two-player and self-play label swaps carry them along. Standard draws no extra dice. */
+const AI_LEVELS = {
+  recruit: { name: 'Recruit', slip: .85, strat: .9, cp: 0, vp: 0, text: 'Makes frequent mistakes: wanders, picks poor targets, skips charges and most Stratagems.' },
+  trained: { name: 'Trained', slip: .4, strat: .5, cp: 0, vp: 0, text: 'Makes the odd mistake and sometimes forgets a Stratagem.' },
+  standard: { name: 'Standard', slip: 0, strat: 0, cp: 0, vp: 0, text: 'The normal AI, with no bonuses.' },
+  veteran: { name: 'Veteran', slip: 0, strat: 0, cp: 0, vp: 5, text: 'The normal AI with a 5 VP head start.' },
+  warlord: { name: 'Warlord', slip: 0, strat: 0, cp: 0, vp: 10, text: 'The normal AI with a 10 VP head start.' }
+};
+const HCAPS = { none: [0, 0], cp1: [1, 0], cp2: [2, 0], vp5: [0, 5], vp10: [0, 10], cp1vp5: [1, 5] };   /* [extra CP per Command phase, VP head start] */
+const aiLvl = side => (G && !G.hot && G.diff && AI_LEVELS[G.diff[side || 'ai']]) || AI_LEVELS.standard;
+const aiSlip = k => { const p = aiLvl('ai')[k || 'slip'] || 0; return p > 0 && GR() < p; };
+const aiAny = a => a[Math.floor(GR() * a.length)];
+const hcapOf = side => { const h = (G && G.hcap && G.hcap[side]) || {}, L = aiLvl(side); return { cp: (h.cp || 0) + (side === 'ai' ? L.cp : 0), vp: (h.vp || 0) + (side === 'ai' ? L.vp : 0) }; };
+/* read the setup choices into G when a game starts (not for online games) */
+function diffSetup() {
+  G.diff = { player: 'standard', ai: 'standard' }; G.hcap = { player: { cp: 0, vp: 0 }, ai: { cp: 0, vp: 0 } };
+  if (typeof ONL !== 'undefined' && ONL.want) return;
+  const d = $('#b-diff') && $('#b-diff').value; if (!G.hot && AI_LEVELS[d]) G.diff.ai = d;
+  const hv = ($('#b-hcap') && $('#b-hcap').value) || 'none', m = /^(p|a):(\w+)$/.exec(hv), h = m && HCAPS[m[2]];
+  if (h) G.hcap[m[1] === 'p' ? 'player' : 'ai'] = { cp: h[0], vp: h[1] };
+  diffApply();
+}
+/* apply G.diff / G.hcap: VP head starts and the setup log line (self-play tests call it after setting G.diff themselves) */
+function diffApply() {
+  const bits = [], L = aiLvl('ai'), who = sd => sd === 'player' ? (G.hot ? hotName('player') : 'you') : (G.hot ? hotName('ai') : 'the AI');
+  if (!G.hot && L !== AI_LEVELS.standard) bits.push(`AI difficulty: <b>${L.name}</b>. ${L.text.replace(/\.$/, '')}`);
+  for (const sd of ['player', 'ai']) {
+    const h = hcapOf(sd); G.vp[sd].hc = h.vp || 0;
+    const x = (G.hcap && G.hcap[sd]) || {}; if (x.cp || x.vp) bits.push(`Handicap for ${who(sd)}: ${[x.cp ? `+${x.cp} CP in each Command phase` : '', x.vp ? `${x.vp} VP head start` : ''].filter(Boolean).join(' and ')}`);
+  }
+  if (bits.length) log(bits.join('. ') + '.', 'sys');
+}
+function hcapCommand(side) {
+  const n = hcapOf(side).cp; if (!n) return;
+  G.cp[side] += n; log(`Handicap: ${side === 'player' ? (G.hot ? hotName('player') + ' gains' : 'you gain') : (G.hot ? hotName('ai') + ' gains' : 'the AI gains')} ${n} extra CP.`, side);
 }
 /* ---------- AI v2: it reads what its own mission actually scores ---------- */
 const AI2 = { on: false, move: true, assault: true, hold: true, focus: true, look: true, cp: true, coach: true };
@@ -8642,15 +8687,17 @@ function aiMove(u) {
   if (isAircraft(u)) { u.stayed = true; return; }
   if (isEngaged(u)) { if (aiFallBack(u)) return; u.stayed = true; log(`${u.name} stays in combat.`, 'ai'); return; }
   const foes = aliveSide('player').filter(e => !isAircraft(e) || canFly(u)); if (!foes.length) return;
+  const SL = aiSlip() ? (GR() < .4 ? 'stay' : 'wander') : null;   /* lower difficulty: a hesitant or misdirected move */
+  if (SL === 'stay') { u.stayed = true; log(`${u.name} holds position.`, 'ai'); return; }
   let gx, gy, stop, label, allow = Math.max(0, moveOf(u) - elevOf(u)), gu = null, goalObj = null;
   const byModels = aiCan(u);
-  const LK = ai2(u) && AI2.look ? aiLookGoal(u, foes) : null;
+  const LK = SL ? null : ai2(u) && AI2.look ? aiLookGoal(u, foes) : null;
   if (LK && LK.stay && !LK.t) { u.stayed = true; log(`${u.name} holds position.`, 'ai'); return; }
   const CG = inexMission() && (u.kw || []).includes('terminator') && !tcfg(u) ? { x: BW / 2, y: BH / 2 } : null;   /* Inexorable Conquest: a non-Transport unit within 3" of the centre scores */
   if (CG && Math.hypot(u.x - CG.x, u.y - CG.y) <= 2.4) { u.stayed = true; log(`${u.name} holds the centre of the battlefield.`, 'ai'); return; }
   if (CG) { gx = CG.x; gy = CG.y; stop = 1.2; label = 'toward the centre of the battlefield'; }
   else if (LK ? !!LK.t : (u.role === 'assault' && !sanctHold(u))) {
-    const t = LK ? LK.t : ai2(u) && AI2.assault ? aiPickAssault(u, foes) : foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
+    const t = SL ? aiAny(foes) : LK ? LK.t : ai2(u) && AI2.assault ? aiPickAssault(u, foes) : foes.slice().sort((a, b) => edge(u, a) - edge(u, b))[0];
     gu = t; gx = t.x; gy = t.y; stop = byModels ? 0.2 : t.r + u.r + ENG + 0.3; label = `toward ${t.name}`;
     if (Math.hypot(gx - u.x, gy - u.y) - stop > moveOf(u) + 9 && !stinkNear(u)) {
       if (!minefieldNear(u)) {
@@ -8660,7 +8707,7 @@ function aiMove(u) {
       }
     }
   } else {
-    const { o, stay } = LK ? LK : pickHoldObjective(u);
+    const { o, stay } = SL ? (x => ({ o: x, stay: objIn(u, x) }))(aiAny(OBJ)) : LK ? LK : pickHoldObjective(u);
     if (stay) { u.stayed = true; log(`${u.name} holds the ${o.name} objective.`, 'ai'); return; }
     gx = o.x; gy = o.y; stop = Math.max(0.2, (o.poly ? Math.min(o.R, 1.2) : OBJ_R) + u.r - 0.8); label = `toward the ${o.name} objective`; goalObj = o;
   }
@@ -8866,6 +8913,7 @@ async function aiShoot0(u) {
       if (sum > 0 && (!focus || sc > focus.sc)) focus = { t, sc };
     }
   }
+  if (aiSlip()) { const st = aiAny(ts); focus = { t: st, sc: 0 }; }   /* lower difficulty: a poor target choice */
   for (const w of usableRanged(u)) {
     let best = null;
     if (focus && !(edge(u, focus.t) > w.range || (w.blast && isEngaged(focus.t)) || (!visible(u, focus.t) && !wIsIndirect(w) && !engagedWith(u).includes(focus.t)))) { const v = expDmg(u, [w], focus.t, true, coverFor(focus.t), true); best = { t: focus.t, v }; }
@@ -8893,6 +8941,7 @@ async function aiCharge(u) {
   if (!foes.length) return false;
   const nearest = Math.min(...foes.map(e => edge(u, e)));
   if (u.role === 'hold' && nearest > 7) return false;
+  if (nearest <= 12 && aiSlip() && GR() < .5) { log(`${u.name} holds back and does not charge.`, 'ai'); return false; }   /* lower difficulty: a missed charge */
   let a = d6(), b = d6(); { const afV = asChargeSub(u, foes); if (afV !== null) a = asUse(u, afV, 'a Charge roll'); }
   let roll = Math.min(12, a + b + chargeBonus(u));
   u.chargeTried = true; GREC.charge(u, false);
@@ -14032,6 +14081,21 @@ function linkNames(html) {
 }
 $('#b-new').addEventListener('click', async () => { setupOpen = false; battleStarted = true; await beginGame(); const nx = $('#b-map'); if (nx && nx.getBoundingClientRect && nx.scrollIntoView) { const r = nx.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.6) nx.scrollIntoView({ block: 'start' }); } });
 $('#b-gtype').addEventListener('change', () => { cpMenu = $('#b-gtype').value === 'cp'; refreshArmyUI(); });
+/* AI difficulty and handicap pickers: remembered in this browser */
+function fillHcap(hot) {
+  const sel = $('#b-hcap'); if (!sel) return;
+  const P = hot ? 'Player 1' : 'You', A = hot ? 'Player 2' : 'The AI', nm = { cp1: '+1 CP each turn', cp2: '+2 CP each turn', vp5: '5 VP head start', vp10: '10 VP head start', cp1vp5: '+1 CP each turn and 5 VP head start' };
+  /* extra CP only helps a side a person plays: in self-play tests the AI did not turn spare CP into wins, so the AI side gets VP options only */
+  const html = '<option value="none">None</option>' + [['p', P], ['a', A]].map(([k, who]) => `<optgroup label="${who}">` + Object.keys(nm).filter(h => hot || k === 'p' || !HCAPS[h][0]).map(h => `<option value="${k}:${h}">${who}: ${nm[h]}</option>`).join('') + '</optgroup>').join('');
+  if (sel._h !== html) { const v = sel.value; sel._h = html; sel.innerHTML = html; sel.value = [...sel.options].some(o => o.value === v) ? v : 'none'; }
+}
+(() => {
+  const d = $('#b-diff'), h = $('#b-hcap'); if (!d || !h) return; fillHcap(false);
+  try { const v = localStorage.getItem('bd-aidiff'); if (v && AI_LEVELS[v]) d.value = v; const w = localStorage.getItem('bd-hcap'); if (w && [...h.options].some(o => o.value === w)) h.value = w; } catch (e) { }
+  const tip = () => { const L = AI_LEVELS[d.value]; d.title = L ? L.text : ''; }; tip();
+  d.addEventListener('change', () => { tip(); try { localStorage.setItem('bd-aidiff', d.value); } catch (e) { } });
+  h.addEventListener('change', () => { try { localStorage.setItem('bd-hcap', h.value); } catch (e) { } });
+})();
 $$('#b-opp button').forEach(b => b.addEventListener('click', () => { $('#b-hot').checked = b.dataset.opp === 'hot' || b.dataset.opp === 'online'; ONL.want = b.dataset.opp === 'online'; oppRefresh(); }));
 $('#b-join').addEventListener('click', () => onlGuestStart());
 $('#b-army-p').addEventListener('change', () => { renderBattleLegal(); renderArmyLines(); fillDispSelects(); }); $('#b-army-a').addEventListener('change', () => { renderBattleLegal(); renderArmyLines(); fillDispSelects(); });
@@ -17490,6 +17554,7 @@ function oppRefresh() {
   const onl = !!(ONL.want && $('#b-hot') && $('#b-hot').checked), hot = !!($('#b-hot') && $('#b-hot').checked);
   $$('#b-opp button').forEach(b => b.classList.toggle('on', b.dataset.opp === 'online' ? onl : b.dataset.opp === 'hot' ? hot && !onl : !hot));
   { const la = $('#b-army-a-l'); if (la) la.style.display = onl ? 'none' : ''; const ld = $('#b-disp-a-l'); if (ld) ld.style.display = (onl || cpMenu) ? 'none' : ''; }
+  { const df = $('#b-diff-l'); if (df) df.style.display = hot ? 'none' : ''; const hc = $('#b-hcap-l'); if (hc) hc.style.display = onl ? 'none' : ''; fillHcap(hot); }
   const setLbl = (l, t) => { if (l && l.firstChild && l.firstChild.nodeType === 3) l.firstChild.nodeValue = t; };
   setLbl($('#b-army-p-l'), hot ? (cpMenu ? "Player 1's patrol" : "Player 1's army") : cpMenu ? 'Your patrol' : 'Your army (Imperial Forces)');
   setLbl($('#b-army-a-l'), hot ? (cpMenu ? "Player 2's patrol" : "Player 2's army") : cpMenu ? 'AI patrol' : 'AI army (Hostile Cogitator)');
