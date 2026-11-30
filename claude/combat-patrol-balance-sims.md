@@ -77,5 +77,5 @@ Fix in PR #5: Combat Patrol weapons with several profiles ("Plasma incinerator -
 
 ## Restore points
 - Git: branch `backup/pre-merge-dc57506` = main before the merge (the backup tag push was refused by the proxy).
-- Artifact "Battle Drill" (28828fa5-9bd3-4aca-a0a8-6f2980af9c97): version `1795995993-814c` = build 2026.11.29-2346 (dc57506). To restore, republish `index.html` from the backup branch.
+- Artifact "Battle Drill" (28828fa5-9bd3-4aca-a0a8-6f2980af9c97): version `1796004615-5c25` = build 2026.11.30-0215 (published 2026-11-30). Previous: `1795995993-814c` = build 2026.11.29-2346 (dc57506); to restore, republish `index.html` from the backup branch.
 - Source: `app.html` at the repo root is the unminified app (index.html minus the head tools/build.py injects). Build with `python3 tools/build.py app.html <version>`.
