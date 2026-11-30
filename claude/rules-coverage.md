@@ -8,10 +8,10 @@ Combat Patrol, all 24 patrols, 307 rules (detachment rules, stratagems, enhancem
 
 | | Before this pass | After |
 |---|---|---|
-| Simulated | 158 | 239 |
+| Simulated | 158 | 242 |
 | Partly (approximation, or one side only) | – | 24 |
-| Not simulated | 136 | 31 |
-| No game effect here (already in the profile, list building, transport capacity) | 13 | 13 |
+| Not simulated | 136 | 27 |
+| No game effect here (already in the profile, list building, transport capacity) | 13 | 14 |
 
 "Before" is a strict count (a rule counts only if some code is attached to it). The biggest single cause of the gap: about 40 datasheet abilities had no effect because the patrol text is paraphrased and the text parser (`autoMods`) did not recognise it, even though the engine already had the effect (Plasmacyte, Zealot, Psychic Guidance, Melta Mine, Defend the Divine Work, Nuncio-Aquila and others). They are now mapped by name.
 
@@ -25,9 +25,13 @@ Code: `tools/rules-gaps/rg.js` (module, names prefixed `rg`) and `tools/rules-ga
 - **Detachment rules on every unit they cover** (16): Rapid Manoeuvres, Honoured Knights (defence stance after an enemy charge), Hidden Hunters and Graceful Warriors (detection range, Stealth), Blessed Believers, 'Ard As Nails, Strike from the Warp, Committed to the Ritual, Co-ordinated Eradication, Experienced Veterans (Damage re-rolls), Territorial Imperatives, Skittering Hordes, Secure Resources, Abject Fear, Xenos Resilience, Marked for Death.
 - **Enhancements** (34): every passive stat/keyword one, the once-per-battle heals (Divine Miracle, Call Up the Reserves, Miniaturised Autosimulacra), Rallying War Cry, Shattering Charge, Blade Masters, Practiced Eye, Sanctic Slayers, Earth Caste Modifications, Brôkhyr Barrage, fight-on ones.
 - **Stratagems** (25): Bring It Down, Relentless Aggression, Gilded Spear, Exigent Assignments (consolidation), Terrifying Charge and Angelic Terror (Battle-shock), Show No Mercy and Daemonic Frenzy (forced Desperate Escape), Take Cover and Reinforced Resilience (+1 save), Focused Strikes and Focus Attacks (marked target), Suppressing Storm and Suppressing Fire (suppressed/pinned), Get Stuck In, Opportune Advance and Inevitable Wrath (surge after being shot), Fervent Devotion, Aggression Protocols, Guerrilla Warriors and Fading Fusillade (shoot/charge after Advance or Fall Back), Embroiling Energies, Bestial Dominance, Skulking Hunters, Brute Speed.
+- **Army rules from Wahapedia** (fetched 2026-11-30 with Pete's approval, `wahapedia.ru/wh40k11ed_cp/factions/<patrol>`):
+  - Doctrina Imperatives (Purge Corps Deltic-9): at the start of each battle round one Imperative is active. Protector: ranged weapons [HEAVY] and +1 BS; melee attacks against Battleline units (or units within 6" of one) get -1 to Hit. Conqueror: ranged weapons [ASSAULT] and +1 WS; +1 AP for Battleline units (or units within 6" of one). Picked automatically for both sides: Protector in round 1 or at range, Conqueror once at least half the units are within 9" of the enemy or engaged. Imperative Overload gives the unit closest to the fight both.
+  - Prioritised Efficiency (Bane-slayer's Bulwark): Yield Points at each Command phase (1 for holding an objective in your deployment zone; from round 2, +1 for one objective outside it, +1 for two, +1 for holding more than the opponent). Below 7 YP the army has Hostile Acquisition (+1 to Hit against units on objectives, re-roll Advance and Charge rolls); from 7 YP Fortify Takeover (+1 to Hit while on an objective you control; -1 to Wound from attacks with Strength above Toughness, not Vehicles). Combat Patrol has nothing to spend YP on.
+  - Assigned Agents (Inquisitor's Hand) only governs list building (Agents allied into other Imperium armies), so it has no effect in a game.
 - **Engine fixes found on the way:** the AI never took Desperate Escape tests when falling back, so Bane of the Craven and Savage Frenzy did nothing against it. It now does. Self-play can now let the defender use its reactions (`run.js --defreact 1`); before, reactions only ever fired for the AI.
 
-## Still not simulated (31)
+## Still not simulated (27)
 
 | Patrol | Rule | Why |
 |---|---|---|
@@ -40,7 +44,6 @@ Code: `tools/rules-gaps/rg.js` (module, names prefixed `rg`) and `tools/rules-ga
 | Gilded Blades | Sentinel Storm, Fearless and Unrelenting | shooting twice; Battle-shock re-roll |
 | 'Ardmob | Grot Infestation | returning a destroyed unit to reserves |
 | Sudden Dawn Cadre | Swift Embarkation, Proximity Scanners, Rapid Disembark | transport timing |
-| Purge Corps, Bane-slayer's Bulwark, Inquisitor's Hand | Doctrina Imperatives + Imperative Overload, Prioritised Efficiency, Assigned Agents | the army rule text is not in the app (needs Wahapedia, which needs your approval) |
 | Several | Dutiful Defenders, Divine Endurance, Sanctified Auspexes, Foresight of the Changer, Drayden's Drill, Psychoclastic Overload, Superior Soulcraft, Spiritseer, Lord of Murder, Warrior Elite, Point-Blank Fusillade | small effects (Attacks re-rolls, one re-roll, Lone Operative, snap shooting) |
 
 Approximations worth knowing: D3+3" consolidations are 6"; Engulfing Flames' [ANTI-INFANTRY 3+] is +1 to Wound against Infantry; Bladeguard always takes the attack option; Show No Mercy/Daemonic Frenzy are spent automatically (AI, or you when you have 2+ CP); Skulking Hunters, Bestial Dominance and Brute Speed work for one side only (see the table).
@@ -299,13 +302,13 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
-| Detachment rule | Imperative Overload | **no** | needs Doctrina Imperatives |
+| Detachment rule | Imperative Overload | yes | unit closest to the fight |
 | Stratagem | Lockdown Protocols | yes |  |
 | Stratagem | Preservation Imperatives | **no** | move after shooting |
 | Stratagem | Optimised Targeting | yes | AI uses it |
 | Enhancement | Miniaturised Autosimulacra | yes | most damaged unit, 4+ wounds lost |
 | Enhancement | Empowered Mechanisms | partly | [ANTI-INFANTRY 4+]; Attacks re-roll not |
-| Army rule | Doctrina Imperatives | **no** | army rule text not in the app |
+| Army rule | Doctrina Imperatives | yes | picked automatically each round for both sides (Conqueror once most units are within 9" of the enemy) |
 | Ability | Omnispex | yes |  |
 | Ability | Rad-saturation | yes |  |
 | Ability | Defend the Divine Work | yes |  |
@@ -380,7 +383,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Claimed for the Kindred | yes | AI uses it |
 | Enhancement | Indomitable Exemplar | yes |  |
 | Enhancement | Brôkhyr Barrage | yes |  |
-| Army rule | Prioritised Efficiency | **no** | army rule text not in the app |
+| Army rule | Prioritised Efficiency | yes | Yield Points; Hostile Acquisition below 7 YP, Fortify Takeover from 7 |
 | Ability | Decisive Destruction | yes |  |
 | Ability | Weavefield Crest | n/a | in the profile |
 | Ability | Fast-firing Targeters | yes |  |
@@ -471,7 +474,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Inquisitorial Mandate | yes | AI uses it |
 | Enhancement | Killer Reflexes | yes |  |
 | Enhancement | Sanctic Slayers | yes |  |
-| Army rule | Assigned Agents | **no** | army rule text not in the app |
+| Army rule | Assigned Agents | n/a | list building (allies in non-Agents armies) |
 | Ability | Tome Skull | yes |  |
 | Ability | Loyal To The Cause | yes |  |
 | Ability | Zealot | yes |  |
@@ -479,4 +482,3 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Merciless Judgement | yes |  |
 | Ability | Nuncio-Aquila | yes |  |
 | Ability | Overkill | yes |  |
-

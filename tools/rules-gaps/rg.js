@@ -25,11 +25,11 @@ const RG_ABFX = {
   'cp-prism-of-zadophon': { 'Prophesied Doom': ['rg-doom'], 'Bestial Prophet': ['mod hit+1 led'], 'Sacrificial Blessing': ['ts-sacrifice'], 'Spirit Snare': ['ts-snare'], 'Glamour of Tzeentch': ['ts-glamour'] },
   'cp-sudden-dawn-cadre': { 'Grav-inhibitor Drone': ['charge-penalty 2'] },
   'cp-drayden-s-lance': { 'Melta Mine': ['mine 3 2 veh'], 'Over There': ['rg-spot 24 3'] },
-  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['rg-once turn both rr-wound-all'] },
+  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['rg-once turn both rr-wound-all'], 'Doctrina Imperatives': ['rg-doctrina'] },
   'cp-amonhotekhs-guard': { 'Iron Will': ['fight-on 2'], 'Plasmacyte': ['plasmacyte'] },
   'cp-the-vardenghast-swarm': { 'Pouncing Leap': ['pouncing-leap'], 'Bio-stimulus': ['rg-fnp-aura 6 6'], 'Disruption Bombardment': ['rg-pin'], 'Bio-Reserves': ['rg-bioreserve'] },
   'cp-coven-of-agonies': { "Torturer's Craft": ['rg-shockhit'], 'Fear Incarnate': ['rg-ld-aura 6'] },
-  'cp-bane-slayers-bulwark': { 'Fast-firing Targeters': ['perm shoot-adv'], 'Breaching Fire': ['rg-markhit ignore-cover'] },
+  'cp-bane-slayers-bulwark': { 'Prioritised Efficiency': ['rg-yield'], 'Fast-firing Targeters': ['perm shoot-adv'], 'Breaching Fire': ['rg-markhit ignore-cover'] },
   'cp-zarkans-daemonkin': { 'Sacrificial Dagger': ['dagger'], 'Daemonkin': ['advance+1', 'charge+1'] },
   'cp-claw-of-ascension': { 'Priority Target': ['prio-gsc'], 'Survey Augur': ['rg-markhit ignore-cover'], 'Crossfire': ['rg-markhit ap+1'] },
   'cp-inquisitors-hand': { 'Tome Skull': ['unshock imperium 6 battle'], 'Zealot': ['zealot'], 'Holy Hatred': ['mod sus1 melee led'], 'Merciless Judgement': ['mod wound+1 ranged vs-below-half'], 'Nuncio-Aquila': ['nuncio'], 'Overkill': ['rg-once battle melee ap+4'] }
@@ -49,6 +49,7 @@ const RG_DET = {
   'cp-sudden-dawn-cadre': { fx: ['rg-erad'] },
   'cp-drayden-s-lance': { fx: ['mod rr-dmg'] },
   'cp-amonhotekhs-guard': { fx: ['rg-territorial'] },
+  'cp-purge-corps-deltic-9': { fx: ['rg-overload'] },
   'cp-the-vardenghast-swarm': { fx: ['rg-skitter'], who: u => has(u, 'infantry') },
   'cp-bane-slayers-bulwark': { fx: ['cp-secure-mv'] },
   'cp-zarkans-daemonkin': { fx: ['rg-ld-aura 3'] },
@@ -157,7 +158,11 @@ function rgPhaseStart(ph) {
     u.rgHealUsed = true; const n = Math.ceil(d6() / 2) + 2, h = healUnit(cands[0].v, n);
     log(`${fxGet(u, 'rg-heal-once')[0].a.name}: ${cands[0].v.name} heals ${plural(h.wounds + (h.leader || 0), 'wound')}${h.back ? ' and returns ' + plural(h.back, 'model') : ''} (once per battle).`, s);
   }
+  /* Prioritised Efficiency: Hostile Acquisition re-rolls Advance and Charge rolls (dg.mods are cleared every phase) */
+  for (const s of ['player', 'ai']) if (rgYield(s).mode === 'hostile') for (const u of aliveSide(s)) if (hasFx(u, 'rg-yield')) { u.dg = u.dg || {}; u.dg.mods = (u.dg.mods || []).concat([{ fx: 'reroll-advance', name: 'Hostile Acquisition' }, { fx: 'reroll-charge', name: 'Hostile Acquisition' }]); }
   if (ph === 'command') {
+    for (const s of ['player', 'ai']) rgDoctrinaRound(s);
+    rgYieldGain(side);
     for (const u of aliveSide(side)) {
       if (hasFx(u, 'rg-rally') && !u.rgRallyUsed && u.placed && u.models > 0 && u.start - u.models >= 2) { u.rgRallyUsed = true; const n = Math.min(u.start - u.models, Math.ceil(d6() / 2) + 2); u.models += n; log(`Rallying War Cry: ${n} destroyed models return to ${u.name}.`, side); }
     }
@@ -225,8 +230,17 @@ function rgMods(u, w, t, shooting, r, N) {
     eff(x.t[3], x.a.name);
   }
   if (hasFx(u, 'rg-sanctic') && (u.rgSancT !== G.turnNo || u.rgSancPh === G.phaseNo) && (+w.S || 0) + (r.s || 0) <= unitT(t)) { u.rgSancT = G.turnNo; u.rgSancPh = G.phaseNo; r.wound += 1; N('Sanctic Slayers'); }
+  /* Doctrina Imperatives */
+  const di = rgDoc(u);
+  if (di.protector && shooting) { r.skill = (r.skill || 0) - 1; N('Protector Imperative'); if (!w.heavy && u.movedDist <= 3 && !isEngaged(u) && !u.arrived && !u.disembarked) r.hit += 1; }
+  if (di.conqueror && !shooting) { r.skill = (r.skill || 0) - 1; N('Conqueror Imperative'); }
+  if (di.conqueror && rgDocBl(u)) { r.ap += 1; N('Conqueror Imperative'); }
+  const dt = rgDoc(t); if (dt.protector && !shooting && rgDocBl(t)) { r.hit -= 1; N('Protector Imperative'); }
+  /* Prioritised Efficiency */
+  if (hasFx(u, 'rg-yield')) { const m = rgYield(u.side).mode; if (m === 'hostile' && OBJ.some(o => objIn(t, o))) { r.hit += 1; N('Hostile Acquisition'); } else if (m === 'fortify' && OBJ.some(o => objIn(u, o) && controller(o) === u.side)) { r.hit += 1; N('Fortify Takeover'); } }
   /* the defender's rules */
   const S = (+w.S || 0) + (r.s || 0), T = unitT(t);
+  if (hasFx(t, 'rg-yield') && rgYield(t.side).mode === 'fortify' && S > T && !has(t, 'vehicle')) { r.wound -= 1; N('Fortify Takeover'); }
   if (shooting && hasFx(t, 'rg-skitter') && edge(u, t) > 12) { r.hit -= 1; N('Skittering Hordes'); }
   if (shooting && hasFx(t, 'rg-xenos') && S > T) { r.wound -= 1; N('Xenos Resilience'); }
   if (hasFx(t, 'rg-ardnails') && isRiled(t) && S > T) { r.wound -= 1; N("'Ard As Nails"); }
@@ -252,6 +266,34 @@ function rgLd(u) {
   if (aliveSide(other(u.side)).some(v => v.placed && !v.reserve && v.models + (leaderUp(v) ? 1 : 0) > 0 && fxGet(v, 'rg-ld-aura').some(x => edge(u, v) <= +x.t[1]))) n += 1;
   if (hasFx(u, 'rg-ld-obj') && OBJ.some(o => objIn(u, o))) n -= 1;
   return n;
+}
+/* ---- Doctrina Imperatives (Adeptus Mechanicus) and Imperative Overload ---- */
+function rgDoctrinaRound(side) {
+  const S = rgS(); S.doc = S.doc || {};
+  const mine = aliveSide(side).filter(u => hasFx(u, 'rg-doctrina') && u.placed !== false);
+  if (!mine.length || (S.doc[side] && S.doc[side].round === G.round)) return;
+  const foes = rgFoes(side), near = u => foes.some(e => edge(u, e) <= 9) || isEngaged(u);
+  const pick = side === 'player' && S.doc.playerPick ? S.doc.playerPick : (G.round >= 2 && mine.filter(near).length * 2 >= mine.length ? 'conqueror' : 'protector');
+  let ov = null;
+  if (mine.some(u => hasFx(u, 'rg-overload'))) ov = mine.filter(u => u.placed && !u.reserve).sort((a, b) => (near(b) - near(a)) || (rgVal(b) - rgVal(a)))[0] || null;
+  S.doc[side] = { round: G.round, pick, ov: ov ? ov.id : null };
+  log(`Doctrina Imperatives: ${side === 'player' ? 'your' : "the AI's"} Adeptus Mechanicus units use the ${pick === 'conqueror' ? 'Conqueror' : 'Protector'} Imperative this battle round${ov ? `; Imperative Overload gives ${ov.name} both` : ''}.`, side);
+}
+function rgDoc(u) {
+  const S = G && G.rg && G.rg.doc && G.rg.doc[u.side]; if (!S || S.round !== G.round || !hasFx(u, 'rg-doctrina')) return {};
+  const both = S.ov === u.id; return { protector: both || S.pick === 'protector', conqueror: both || S.pick === 'conqueror' };
+}
+const rgDocBl = u => has(u, 'battleline') || aliveSide(u.side).some(v => v !== u && v.placed && has(v, 'battleline') && hasFx(v, 'rg-doctrina') && edge(u, v) <= 6);
+/* ---- Prioritised Efficiency (Leagues of Votann): Yield Points ---- */
+function rgYield(side) { const S = G && G.rg ? G.rg : null; const y = S && S.yp && S.yp[side]; return y || { yp: 0, mode: (G && G.units && aliveSide(side).some(u => hasFx(u, 'rg-yield'))) ? 'hostile' : null }; }
+function rgYieldGain(side) {
+  if (!aliveSide(side).some(u => hasFx(u, 'rg-yield'))) return;
+  const S = rgS(); S.yp = S.yp || {}; const y = S.yp[side] = S.yp[side] || { yp: 0, mode: 'hostile' };
+  const held = OBJ.filter(o => controller(o) === side), z = zoneOf(side), inZ = o => z && zoneHas(z, o.x, o.y, 0);
+  let g = held.some(inZ) ? 1 : 0;
+  if (G.round >= 2) { const out = held.filter(o => !inZ(o)).length; g += (out >= 1 ? 1 : 0) + (out >= 2 ? 1 : 0) + (held.length > OBJ.filter(o => controller(o) === other(side)).length ? 1 : 0); }
+  y.yp += g; const was = y.mode; y.mode = y.yp >= 7 ? 'fortify' : 'hostile';
+  log(`Prioritised Efficiency: ${side === 'player' ? 'you gain' : 'the AI gains'} ${g} Yield Point${g === 1 ? '' : 's'} (${y.yp} total); ${y.mode === 'fortify' ? 'Fortify Takeover' : 'Hostile Acquisition'} until the next Command phase${was !== y.mode ? ' (switched)' : ''}.`, side);
 }
 function rgPermHas(u, k) { return !!(G && u.rgPerm && u.rgPerm.turn === G.turnNo && u.rgPerm.list.includes(k)); }
 /* after one weapon's attacks */
