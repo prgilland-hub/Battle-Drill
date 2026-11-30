@@ -1,0 +1,27 @@
+Death Guard (Maggot Lords) win % vs each patrol, 80 games each, DEF=1 (defenders use reactions), seeds as bal2.js.
+old = dc57506 (main), new = bulk patch. 1840 games per side, 0 errors/stalls. Re-run 2026-11-30 in a fresh sandbox.
+
+patrol                         old win (VP)   new win (VP)  swing
+cp-the-vardenghast-swarm       73% ( +2.7)   64% ( +1.2)    -9
+cp-sudden-dawn-cadre           40% ( -5.6)   31% ( -9.1)    -9
+cp-sanctuary-guardians         22% ( -8.8)   13% (-13.5)    -9
+cp-assault-force               16% ( -8.1)    9% ( -9.8)    -7
+cp-inquisitors-hand            24% ( -6.3)   18% ( -9.5)    -6
+cp-prism-of-zadophon           59% ( +3.3)   54% ( +1.7)    -5
+cp-vow-sworn-of-vedrenn        34% ( -2.8)   29% ( -3.4)    -5
+cp-crowes-sanctifiers          12% (-16.4)    8% (-18.1)    -4
+cp-tristraens-gilded-blades    23% ( -9.2)   20% ( -9.4)    -3
+cp-drayden-s-lance             12% (-14.4)    9% (-15.9)    -3
+cp-bane-slayers-bulwark        63% ( +2.6)   61% ( +2.3)    -2
+cp-coven-of-agonies            41% ( -3.7)   39% ( -4.0)    -2
+cp-vengeful-brethren            2% (-24.9)    1% (-26.9)    -1
+cp-callous-blades              51% ( -1.2)   51% ( -1.2)    +0
+cp-frenzied-reavers            43% ( -0.6)   43% ( -0.6)    +0
+cp-askars-wolfpack             69% ( +4.6)   69% ( +3.1)    +0
+cp-amonhotekhs-guard           25% ( -7.3)   25% ( -8.5)    +0
+cp-claw-of-ascension           79% ( +5.2)   79% ( +5.7)    +0
+cp-zarkans-daemonkin           21% ( -8.6)   22% ( -7.9)    +1
+cp-sanguinary-spearhead        41% ( -2.9)   45% ( -1.3)    +4
+cp-ardmob                      34% ( -4.5)   38% ( -3.1)    +4
+cp-kygharils-protectors        42% ( -3.5)   47% ( -2.2)    +5
+cp-purge-corps-deltic-9        24% ( -7.6)   33% ( -6.0)    +9
