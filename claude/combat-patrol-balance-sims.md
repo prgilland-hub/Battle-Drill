@@ -4,40 +4,40 @@ Death Guard (Maggot Lords) against every other Combat Patrol, AI vs AI self-play
 
 How to rerun: `cd tools/selfplay && TAG=X W=4 bash runall.sh` (needs `app.html` at the repo root; `python3 balan2.py cpf_X` summarises). `node smoke.js` plays one game per patrol and reports errors.
 
-## Results, build 2026.11.30-0215 (engine fixes after the merge)
+## Results, build 2026.11.30-0215 (PR #4 rules coverage + PR #5 weapon-profile fix)
 
-Fixes: (1) Combat Patrol weapons with several profiles ("Plasma incinerator - Standard / - Supercharge", "Manreaper - Sweep / - Strike", Vaultswords, psychic powers) now fire or swing one profile per model; before, every profile was used, so those units attacked two or three times over. 49 profiles in 20 patrols. (2) Oath of Moment only for patrols whose army rules name it (Sanguinary Spearhead); Assault Force, Vengeful Brethren and Askar's Wolfpack list other army rules and had been given it too.
+Fix in PR #5: Combat Patrol weapons with several profiles ("Plasma incinerator - Standard / - Supercharge", "Manreaper - Sweep / - Strike", Vaultswords, psychic powers) now fire or swing one profile per model; before, every profile was used. 49 profiles in 20 patrols. (An Oath of Moment change was reverted: Wahapedia lists Oath of Moment for the Vengeful Brethren, so Space Marine patrols keep it.)
 
 1,840 games, 0 errors or stalls.
 
 | Patrol | dc57506 | 2026.11.30-0130 | **2026.11.30-0215** | DG avg VP margin |
 |---|---|---|---|---|
-| askars-wolfpack | 69% | 69% | **84%** | +6.3 |
-| claw-of-ascension | 79% | 83% | **78%** | +5.2 |
-| the-vardenghast-swarm | 73% | 71% | **69%** | +3.4 |
-| bane-slayers-bulwark | 63% | 65% | **68%** | +3.1 |
-| callous-blades | 51% | 55% | **54%** | +0.1 |
-| kygharils-protectors | 42% | 46% | **46%** | -1.4 |
-| coven-of-agonies | 41% | 38% | **45%** | -2.6 |
-| ardmob | 34% | 36% | **42%** | -2.6 |
-| frenzied-reavers | 43% | 42% | **42%** | -0.4 |
-| sanguinary-spearhead | 41% | 36% | **41%** | -3.2 |
-| vow-sworn-of-vedrenn | 34% | 41% | **39%** | -1.6 |
-| tristraens-gilded-blades | 23% | 32% | **34%** | -7.6 |
-| amonhotekhs-guard | 25% | 24% | **32%** | -6.9 |
-| sudden-dawn-cadre | 40% | 29% | **32%** | -8.4 |
-| purge-corps-deltic-9 | 24% | 34% | **31%** | -6.6 |
-| prism-of-zadophon | 59% | 31% | **31%** | -3.8 |
-| zarkans-daemonkin | 21% | 20% | **21%** | -8.4 |
-| assault-force | 16% | 12% | **21%** | -5.4 |
-| inquisitors-hand | 24% | 16% | **19%** | -8.6 |
-| drayden-s-lance | 12% | 14% | **13%** | -14.7 |
-| sanctuary-guardians | 22% | 11% | **12%** | -12.1 |
-| crowes-sanctifiers | 12% | 14% | **10%** | -17.0 |
-| vengeful-brethren | 2% | 0% | **2%** | -24.2 |
+| claw-of-ascension | 79% | 83% | **66%** | +3.6 |
+| askars-wolfpack | 69% | 69% | **65%** | +3.2 |
+| the-vardenghast-swarm | 73% | 71% | **61%** | +0.5 |
+| bane-slayers-bulwark | 63% | 65% | **59%** | +1.6 |
+| callous-blades | 51% | 55% | **52%** | -0.4 |
+| vow-sworn-of-vedrenn | 34% | 41% | **44%** | -1.0 |
+| coven-of-agonies | 41% | 38% | **42%** | -3.0 |
+| frenzied-reavers | 43% | 42% | **40%** | -0.6 |
+| kygharils-protectors | 42% | 46% | **34%** | -6.6 |
+| sanguinary-spearhead | 41% | 36% | **34%** | -3.4 |
+| ardmob | 34% | 36% | **31%** | -4.4 |
+| sudden-dawn-cadre | 40% | 29% | **31%** | -7.7 |
+| tristraens-gilded-blades | 23% | 32% | **29%** | -8.8 |
+| amonhotekhs-guard | 25% | 24% | **28%** | -7.6 |
+| prism-of-zadophon | 59% | 31% | **27%** | -4.6 |
+| zarkans-daemonkin | 21% | 20% | **27%** | -7.4 |
+| purge-corps-deltic-9 | 24% | 34% | **25%** | -10.4 |
+| assault-force | 16% | 12% | **17%** | -8.2 |
+| inquisitors-hand | 24% | 16% | **16%** | -10.7 |
+| drayden-s-lance | 12% | 14% | **13%** | -14.0 |
+| crowes-sanctifiers | 12% | 14% | **9%** | -16.4 |
+| sanctuary-guardians | 22% | 11% | **8%** | -14.6 |
+| vengeful-brethren | 2% | 0% | **4%** | -26.1 |
 
-- Vengeful Brethren is still 2%. The cause is the missions, not combat: kills are about even, but Seize Their Strongholds pays 10 VP a round for holding the home objective plus any other one, while Inexorable Conquest needs Death Guard to take the enemy home objective. Death Guard averages 5 to 10 VP against them. Whether the mission texts are right needs the 11th edition Combat Patrol cards.
-- Askar's Wolfpack went from 69% to 84% after losing Oath of Moment (it is listed with Curse of the Wulfen, Sagas, Sons of Russ, none of which is simulated yet).
+- Vengeful Brethren (4%): mission scoring checked against Wahapedia (2026-11-30) and matches. Seize Their Strongholds pays 5 VP each for more objectives, home objective, any non-home objective; Inexorable Conquest pays 10 VP for the enemy home objective and 5 VP for a unit within 3" of the centre. Kills are roughly even; Death Guard loses on VP. A real mission asymmetry, plus the AI may not be pushing for the enemy home objective hard enough.
+- Claw of Ascension 83% to 66% and Kygharil's 46% to 34% moved most (PR #4 rules).
 
 ## Results, build 2026.11.30-0130 (PRs #1 bulk rules, #2 AI difficulty + side-swap fix, #3 army rules)
 
