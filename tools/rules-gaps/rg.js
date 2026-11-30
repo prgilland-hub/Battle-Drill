@@ -1,3 +1,4 @@
+/* NOTE: pass 1 module. app.html in the repo root is now the source of truth and already contains this code; pass 2 (2026-11-30) was written straight into app.html (search "rules coverage pass 2"). */
 /* ============ COMBAT PATROL RULES GAPS (coverage pass, Nov 2026) ============
    Closes gaps found by the rules coverage audit (claude/rules-coverage.md):
    - patrol abilities whose paraphrased text the parser missed, mapped onto engine effects that already exist (RG_ABFX)
