@@ -1,0 +1,24 @@
+games 1840 bad 0
+cp-callous-blades              n= 80  Death Guard win  54% (± 6)  avg margin  +0.1 ±0.6
+cp-kygharils-protectors        n= 80  Death Guard win  46% (± 6)  avg margin  -1.4 ±1.5
+cp-coven-of-agonies            n= 80  Death Guard win  45% (± 6)  avg margin  -2.6 ±1.1
+cp-ardmob                      n= 80  Death Guard win  42% (± 6)  avg margin  -2.6 ±1.3
+cp-frenzied-reavers            n= 80  Death Guard win  42% (± 6)  avg margin  -0.4 ±0.9
+cp-sanguinary-spearhead        n= 80  Death Guard win  41% (± 6)  avg margin  -3.2 ±1.1
+cp-vow-sworn-of-vedrenn        n= 80  Death Guard win  39% (± 5)  avg margin  -1.6 ±0.7
+cp-tristraens-gilded-blades    n= 80  Death Guard win  34% (± 5)  avg margin  -7.6 ±1.5
+cp-amonhotekhs-guard           n= 80  Death Guard win  32% (± 5)  avg margin  -6.9 ±1.6
+cp-bane-slayers-bulwark        n= 80  Death Guard win  68% (± 5)  avg margin  +3.1 ±1.1
+cp-sudden-dawn-cadre           n= 80  Death Guard win  32% (± 5)  avg margin  -8.4 ±2.0
+cp-purge-corps-deltic-9        n= 80  Death Guard win  31% (± 5)  avg margin  -6.6 ±1.4
+cp-prism-of-zadophon           n= 80  Death Guard win  31% (± 5)  avg margin  -3.8 ±1.1
+cp-the-vardenghast-swarm       n= 80  Death Guard win  69% (± 5)  avg margin  +3.4 ±1.0
+cp-claw-of-ascension           n= 80  Death Guard win  78% (± 5)  avg margin  +5.2 ±0.8
+cp-zarkans-daemonkin           n= 80  Death Guard win  21% (± 5)  avg margin  -8.4 ±1.8
+cp-assault-force               n= 80  Death Guard win  21% (± 5)  avg margin  -5.4 ±0.9
+cp-inquisitors-hand            n= 80  Death Guard win  19% (± 4)  avg margin  -8.6 ±1.3
+cp-askars-wolfpack             n= 80  Death Guard win  84% (± 4)  avg margin  +6.3 ±0.7
+cp-drayden-s-lance             n= 80  Death Guard win  13% (± 4)  avg margin -14.7 ±1.6
+cp-sanctuary-guardians         n= 80  Death Guard win  12% (± 4)  avg margin -12.1 ±1.4
+cp-crowes-sanctifiers          n= 80  Death Guard win  10% (± 3)  avg margin -17.0 ±1.4
+cp-vengeful-brethren           n= 80  Death Guard win   2% (± 2)  avg margin -24.2 ±1.4

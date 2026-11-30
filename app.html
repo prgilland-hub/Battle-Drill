@@ -7614,7 +7614,7 @@ async function resolveFight(u, t, choice) {
   if (byAI) await foPlayerOffer(u, t); else if (G.hot && !ONL.on) await hotDefend(u, t, () => foPlayerOffer(u, t)); else foAiUse(u, t);
   await dgBoonOffer(u, t);
   const g = meleeGroups(u);
-  const use = g.split ? g.body.slice() : [choice && choice.body && g.body.includes(choice.body) ? choice.body : bestMelee(u, g.body, t)];
+  const use = g.split ? g.body.filter(w => !w.alt).concat([...new Set(g.body.filter(w => w.alt).map(w => w.alt))].map(a => bestMelee(u, g.body.filter(w => w.alt === a), t))) : [choice && choice.body && g.body.includes(choice.body) ? choice.body : bestMelee(u, g.body, t)];
   { const lids = [...new Set(g.lead.map(w => w.lid || 0))]; for (const li of lids) { const gl = g.lead.filter(w => (w.lid || 0) === li); const pk = choice && ((choice.lw && choice.lw[li]) || choice.leader); use.push(pk && gl.includes(pk) ? pk : bestMelee(u, gl, t)); } }
   use.push(...g.extra);
   const usedM = [];
@@ -13742,7 +13742,7 @@ const CP_PATROLS = [
         abilities: [{ name: 'Born To Fight', text: 'While this unit is engaged, it has +2 OC.', fx: [] }] })
     ] },
   { id: 'cp-vengeful-brethren', scheme: 'Dark Angels', faction: 'Space Marines', name: 'The Vengeful Brethren', box: 'Dark Angels Combat Patrol', primary: 'Seize Their Strongholds', rules: [],
-    det: { name: 'The Vengeful Brethren', rule: 'Honoured Knights', ruleText: 'When an enemy unit ends a charge move, friendly VENGEFUL BRETHREN units engaged with it enter a defence stance until the end of the turn: attacks that target such a unit with a Strength greater than its Toughness have -1 to Wound. Army rules: the Deathwing, the Ravenwing, the Unforgiven.',
+    det: { name: 'The Vengeful Brethren', rule: 'Honoured Knights', ruleText: 'When an enemy unit ends a charge move, friendly VENGEFUL BRETHREN units engaged with it enter a defence stance until the end of the turn: attacks that target such a unit with a Strength greater than its Toughness have -1 to Wound. Army rules: Oath of Moment, the Deathwing, the Ravenwing, the Unforgiven.',
       strats: [
         { name: 'For the Lion', cp: '1', type: 'The Vengeful Brethren Stratagem', when: 'Your Command phase', text: 'Select a friendly VENGEFUL BRETHREN unit. It has +1 OC until the end of the turn.' },
         { name: 'Mission Focus', cp: '1', type: 'The Vengeful Brethren Stratagem', when: 'Your Shooting or Fight phase, when a friendly VENGEFUL BRETHREN unit within range of an objective marker is selected to attack', text: 'Until the end of the phase, that unit\'s attacks have +1 to Hit.' },
@@ -14277,8 +14277,10 @@ function cpPatrolFx(p, c) {
   const en = (p.enh || []).filter(e => e.who && (c.name.includes(e.who) || (c.leader && c.leader.name && c.leader.name.includes(e.who)))).map(e => e.name);
   if (en.length) c.cpEnh = en;
 }
+/* weapon profiles of one weapon ("Plasma incinerator - Standard" / "- Supercharge") share an alt group so a model fires only one of them, as imported units already do */
+const cpMarkAlt = c => { for (const key of ['ranged', 'melee']) { const ws = (c[key] || []).concat(c.leaderWeapons ? c.leaderWeapons[key] || [] : []), bases = {}; ws.forEach(w => { if (w.name.includes(' - ')) { const b = w.name.split(' - ')[0]; bases[b] = (bases[b] || 0) + 1; } }); ws.forEach(w => { const b = w.name.split(' - ')[0]; if (bases[b] > 1 && !w.alt) w.alt = b; }); } };
 const CP_BUILDS = CP_PATROLS.map(p => {
-  const units = p.units.map(u => { const c = JSON.parse(JSON.stringify(u)); c.ds = c.ds || cpDs(c.name, p.name); cpPatrolFx(p, c); if (c.leader) { c.leader.ds = c.leader.ds || cpDs(c.leader.name, p.name); const lw = c.leaderWeapons || { ranged: [], melee: [] }; c.ranged = c.ranged.concat(lw.ranged); c.melee = c.melee.concat(lw.melee); delete c.leaderWeapons; c.leader.scouts = c.leader.scouts || 0; } return c; });
+  const units = p.units.map(u => { const c = JSON.parse(JSON.stringify(u)); c.ds = c.ds || cpDs(c.name, p.name); cpPatrolFx(p, c); cpMarkAlt(c); if (c.leader) { c.leader.ds = c.leader.ds || cpDs(c.leader.name, p.name); const lw = c.leaderWeapons || { ranged: [], melee: [] }; c.ranged = c.ranged.concat(lw.ranged); c.melee = c.melee.concat(lw.melee); delete c.leaderWeapons; c.leader.scouts = c.leader.scouts || 0; } return c; });
   return { id: p.id, scheme: p.scheme, faction: p.faction, name: `${p.name}`, cp: true, builtin: true, units, limit: 500, rules: (p.rules || []).slice(), primary: p.primary, enhancements: p.enh,
     detachment: { name: p.det.name, rule: p.det.rule, ruleText: p.det.ruleText, strats: p.det.strats, dispositions: ['combat patrol'], effects: [], dp: 1 } };
 });
