@@ -71,7 +71,48 @@ Approximations worth knowing:
 
 ## Balance check
 
-BALANCE_PLACEHOLDER
+Maggot Lords (Death Guard) against each patrol: 40 self-play games per pairing, seed 2001, `run.js --defreact 1`. Old is main at 00f66e5 (build 2026.11.30-0215). New is this PR. Win % counts a draw as half a win.
+
+| Opponent | Old DG win % | New DG win % |
+|---|---|---|
+| Amonhotekh's Guard | 26 | 30 |
+| 'Ardmob | 38 | 68 |
+| Askar's Wolfpack | 63 | 75 |
+| Assault Force | 24 | 23 |
+| Bane-slayer's Bulwark | 50 | 76 |
+| Callous Blades | 46 | 65 |
+| Claw of Ascension | 61 | 89 |
+| Coven of Agonies | 38 | 63 |
+| Crowe's Sanctifiers | 9 | 16 |
+| Drayden's Lance | 13 | 15 |
+| Frenzied Reavers | 48 | 56 |
+| Inquisitor's Hand | 16 | 19 |
+| Kygharil's Protectors | 13 | 28 |
+| Prism of Zadophon | 30 | 60 |
+| Purge Corps Deltic-9 | 15 | 18 |
+| Sanctuary Guardians | 10 | 13 |
+| Sanguinary Spearhead | 23 | 19 |
+| Sudden Dawn Cadre | 34 | 38 |
+| Vardenghast Swarm | 39 | 68 |
+| Tristraen's Gilded Blades | 28 | 38 |
+| Vengeful Brethren | 0 | 1 |
+| Vow-Sworn of Vedrenn | 19 | 51 |
+| Zarkan's Daemonkin | 16 | 21 |
+| **Average** | **29** | **41** |
+
+No pairing hits 0% or 100% that didn't before. Vengeful Brethren stays near 0% (0 → 1%); that's the mission asymmetry noted in the balance doc. Claw of Ascension is the new high at 89%.
+
+Almost all of the gain comes from the Maggot Lords AI change, not from the new rules. In a partial run with only the AI change, the patrols measured moved the same way. For example:
+- 'Ardmob: 38% → 73%
+- Vow-Sworn: 19% → 44%
+- Crowe's Sanctifiers: 9% → 28%
+
+Why Maggot Lords lost before:
+- The Deathshroud are the only terminators, and they score the 5 VP centre. They walked 5" a turn from a corner deployment and reached the centre in round 4 or 5, then usually charged off it before the last scoring.
+- The other units go for the enemy home objective for 10 VP. That objective is across the board and rarely taken.
+- DG averaged about 6-11 VP per game. With the change, DG's average VP rises in 20 of 23 pairings.
+
+Purge Corps and Drayden's Lance were re-run on the final build, which adds Attacks re-rolls to Empowered Mechanisms and Experienced Veterans.
 
 ## Full checklist
 
