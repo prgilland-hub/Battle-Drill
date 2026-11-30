@@ -6240,8 +6240,7 @@ function normDets(b) {
 function impliedRules(b) {
   const r = (b.rules || []).slice();
   if ((b.faction === 'Black Templars' || (b.armyRules || []).some(x => /templar vows/i.test(x.name || ''))) && !r.includes('templar vows')) r.push('templar vows');
-  /* Combat Patrols list their own army rules: only those that name Oath of Moment get it (Dark Angels, Space Wolves and Ultramarines patrols have other army rules) */
-  if (b.faction === 'Space Marines') { if (!r.includes('oath of moment') && !(b.cp && !/oath of moment/i.test((b.detachment && b.detachment.ruleText) || ''))) r.push('oath of moment'); if (detNames(b).includes('Gladius Task Force') && !r.includes('combat doctrines')) r.push('combat doctrines'); }
+  if (b.faction === 'Space Marines') { if (!r.includes('oath of moment')) r.push('oath of moment'); if (detNames(b).includes('Gladius Task Force') && !r.includes('combat doctrines')) r.push('combat doctrines'); }
   return r;
 }
 function nextStep() {
@@ -13736,7 +13735,7 @@ const CP_PATROLS = [
         abilities: [{ name: 'Born To Fight', text: 'While this unit is engaged, it has +2 OC.', fx: [] }] })
     ] },
   { id: 'cp-vengeful-brethren', scheme: 'Dark Angels', faction: 'Space Marines', name: 'The Vengeful Brethren', box: 'Dark Angels Combat Patrol', primary: 'Seize Their Strongholds', rules: [],
-    det: { name: 'The Vengeful Brethren', rule: 'Honoured Knights', ruleText: 'When an enemy unit ends a charge move, friendly VENGEFUL BRETHREN units engaged with it enter a defence stance until the end of the turn: attacks that target such a unit with a Strength greater than its Toughness have -1 to Wound. Army rules: the Deathwing, the Ravenwing, the Unforgiven.',
+    det: { name: 'The Vengeful Brethren', rule: 'Honoured Knights', ruleText: 'When an enemy unit ends a charge move, friendly VENGEFUL BRETHREN units engaged with it enter a defence stance until the end of the turn: attacks that target such a unit with a Strength greater than its Toughness have -1 to Wound. Army rules: Oath of Moment, the Deathwing, the Ravenwing, the Unforgiven.',
       strats: [
         { name: 'For the Lion', cp: '1', type: 'The Vengeful Brethren Stratagem', when: 'Your Command phase', text: 'Select a friendly VENGEFUL BRETHREN unit. It has +1 OC until the end of the turn.' },
         { name: 'Mission Focus', cp: '1', type: 'The Vengeful Brethren Stratagem', when: 'Your Shooting or Fight phase, when a friendly VENGEFUL BRETHREN unit within range of an objective marker is selected to attack', text: 'Until the end of the phase, that unit\'s attacks have +1 to Hit.' },
