@@ -66,9 +66,9 @@
   const roomFor = (u, size, det) => B.roster.filter(e => e.id === u.id).length < capFor(u, size, det);
   const ptsOf = (u, m) => m === u.models ? +u.pts : estPts(u, m);
   /* random wargear: each option rule of the datasheet is left at the default loadout half the time, otherwise a random choice (or count) */
-  /* How many of the weapons a "swap N of them" rule takes the unit actually has. The builder's optMax caps these rules by model
-     count only, so "any number of Gun Servitors can replace their heavy bolter" allowed 6 plasma cannons on Inquisitorial Agents,
-     whose datasheet has 1 heavy bolter. The generator caps by the number of weapons taken (shared across a rule group). */
+  /* How many of the weapons a "swap N of them" rule takes the unit actually has. Builds before PR #10 capped these rules by
+     model count only ("any number of Gun Servitors can replace their heavy bolter" allowed 6 plasma cannons on Inquisitorial
+     Agents, which have 1 heavy bolter). optMax(r, models, u) now caps them; this stays as a guard shared across a rule group. */
   function takeCap(u, r, models) {
     if (!(r.take || []).length) return Infinity;
     const ws = [...(u.ranged || []), ...(u.melee || [])];
@@ -83,13 +83,13 @@
   IG.clampW = (id, w, models) => { const c = clampW(lu(id), w ? { opt: w } : null, models); return c ? c.opt : undefined; };
   function randW(u, models) {
     const rules = u.wgOpts || [], sel = {};
-    for (const r of rules) { if (R() < .5 || !optGate(r, models)) continue; if (r.perN) { const n = Math.floor(R() * (Math.min(optMax(r, models), takeCap(u, r, models)) + 1)); if (n) sel[r.id] = n; } else sel[r.id] = Math.floor(R() * r.choices.length); }
+    for (const r of rules) { if (R() < .5 || !optGate(r, models)) continue; if (r.perN) { const n = Math.floor(R() * (Math.min(optMax(r, models, u), takeCap(u, r, models)) + 1)); if (n) sel[r.id] = n; } else sel[r.id] = Math.floor(R() * r.choices.length); }
     return clampW(u, Object.keys(sel).length ? { opt: sel } : null, models);
   }
   /* readable wargear choices actually in effect, e.g. "Plague Marines: 2x 1 plague spewer" */
   function wgLabels(u, e) {
     const rules = u.wgOpts || [], sel = (e.wpn && e.wpn.opt) || {}, out = [];
-    for (const r of rules) { const v = sel[r.id]; if (v === undefined || v === '' || v === null || !optGate(r, e.models) || !optRuleOk(rules, sel, r)) continue; if (r.perN) { const n = Math.min(optMax(r, e.models), Math.floor(+v) || 0); if (n > 0) out.push(`${u.name}: ${n > 1 ? n + 'x ' : ''}${r.choices[0].name}`); } else { const c = r.choices[+v]; if (c) out.push(`${u.name}: ${c.name}`); } }
+    for (const r of rules) { const v = sel[r.id]; if (v === undefined || v === '' || v === null || !optGate(r, e.models) || !optRuleOk(rules, sel, r)) continue; if (r.perN) { const n = Math.min(optMax(r, e.models, u), Math.floor(+v) || 0); if (n > 0) out.push(`${u.name}: ${n > 1 ? n + 'x ' : ''}${r.choices[0].name}`); } else { const c = r.choices[+v]; if (c) out.push(`${u.name}: ${c.name}`); } }
     return out;
   }
   IG.wgLabels = (u, e) => wgLabels(u, e);
