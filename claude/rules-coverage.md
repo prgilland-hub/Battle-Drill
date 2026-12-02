@@ -105,6 +105,39 @@ Other approximations: Sentinel Storm picks its second target for you, Warrior El
 
 ## Balance check
 
+### Pass 3
+
+Maggot Lords (Death Guard) against each patrol: 40 self-play games per pairing, seed 2001, `run.js --defreact 1`. Old is main at d808c6f (build 2026.11.30-2200). Self-play is deterministic, so the old column is the pass 2 "new" column; re-running the first three pairings on the old build gave identical results. 920 games, no errors or timeouts.
+
+| Opponent | Old DG win % | New DG win % | Change |
+|---|---|---|---|
+| Amonhotekh's Guard | 30 | 30 | +0 |
+| 'Ardmob | 68 | 61 | -7 |
+| Askar's Wolfpack | 75 | 75 | +0 |
+| Assault Force | 23 | 23 | +0 |
+| Bane-slayer's Bulwark | 76 | 76 | +0 |
+| Callous Blades | 65 | 61 | -4 |
+| Claw of Ascension | 89 | 89 | +0 |
+| Coven of Agonies | 63 | 61 | -2 |
+| Crowe's Sanctifiers | 16 | 23 | +7 |
+| Drayden's Lance | 15 | 16 | +1 |
+| Frenzied Reavers | 56 | 56 | +0 |
+| Inquisitor's Hand | 19 | 19 | +0 |
+| Kygharil's Protectors | 28 | 31 | +3 |
+| Prism of Zadophon | 60 | 64 | +4 |
+| Purge Corps Deltic-9 | 18 | 19 | +1 |
+| Sanctuary Guardians | 13 | 13 | +0 |
+| Sanguinary Spearhead | 19 | 18 | -1 |
+| Sudden Dawn Cadre | 38 | 38 | +0 |
+| Vardenghast Swarm | 68 | 63 | -5 |
+| Tristraen's Gilded Blades | 38 | 39 | +1 |
+| Vengeful Brethren | 1 | 1 | +0 |
+| Vow-Sworn of Vedrenn | 51 | 51 | +0 |
+| Zarkan's Daemonkin | 21 | 24 | +3 |
+| **Average** | **41** | **41** | 0 |
+
+No pairing moved by more than noise (about ±7 points at 40 games). Nothing new reached 0% or 100%; Vengeful Brethren stays at 1% (the known mission asymmetry). The biggest moves: 'Ardmob -7 (Grot Infestation brings the Gretchin back), Crowe's Sanctifiers +7, Vardenghast Swarm -5 (Synapse and Shadow in the Warp now work, plus the defender's reactive moves). Drayden's Lance barely moved (15% → 16%) even though its Orders now work: it already won 85% of games against the Death Guard.
+
 ### Pass 2
 
 Maggot Lords (Death Guard) against each patrol: 40 self-play games per pairing, seed 2001, `run.js --defreact 1`. Old is main at 00f66e5 (build 2026.11.30-0215). New is this PR. Win % counts a draw as half a win.
