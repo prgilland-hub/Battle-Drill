@@ -2840,7 +2840,7 @@ function rawControl(o) {
     if (oc > 0 && engagedWith(u).some(e => hasFx(e, 'chittering'))) oc = Math.max(1, oc - 1);
     if (oc > 0 && u.staggerT && G && u.staggerT > G.turnNo) oc = Math.max(1, oc - 1);
     if (oc > 0 && engagedWith(u).some(e => hasFx(e, 'halve-oc'))) oc = Math.floor(oc / 2);
-    const ocb = (orderOf(u) === 'duty' ? 1 : 0) + (fxAll(u).some(x => x.t[0] === 'oc+1' || (x.t[0] === 'oc+1-led' && x.src === 'leader')) ? 1 : 0) + ((hasFx(u, 'oc+2-full') && !u.shocked && !belowStart(u)) ? 2 : 0) + (hasFx(u, 'rsv-oc') && !u.shocked && typeof G !== 'undefined' && G ? Math.floor(cargoOf(u).reduce((a, c) => a + totalModels(c), 0) / 3) : 0) + ((G && G.pb && asIs(u) && asDetIs(u.side, 'Champions of Faith') && ntIs(u, 'celestian sacresants') && !u.shocked) ? 1 : 0);
+    const ocb = (hasOrd(u, 'duty') ? 1 : 0) + (fxAll(u).some(x => x.t[0] === 'oc+1' || (x.t[0] === 'oc+1-led' && x.src === 'leader')) ? 1 : 0) + ((hasFx(u, 'oc+2-full') && !u.shocked && !belowStart(u)) ? 2 : 0) + (hasFx(u, 'rsv-oc') && !u.shocked && typeof G !== 'undefined' && G ? Math.floor(cargoOf(u).reduce((a, c) => a + totalModels(c), 0) / 3) : 0) + ((G && G.pb && asIs(u) && asDetIs(u.side, 'Champions of Faith') && ntIs(u, 'celestian sacresants') && !u.shocked) ? 1 : 0);
     { const oc0 = objCounts(u, o); s[u.side] += (oc > 0 || ocb ? oc + ocb : 0) * oc0.body + (oc0.leads && leaderUp(u) ? oc0.leads.reduce((a, li) => { const Lx = leadersOf(u)[li]; return a + (Lx && Lx.alive ? ocOf(u, Lx.OC, true) + ocb : 0); }, 0) : 0); }
   }
   return s.player > s.ai ? 'player' : s.ai > s.player ? 'ai' : null;
@@ -3047,7 +3047,7 @@ function destroyed(u) {
   if (G && G.phase === 'fight' && G.curAtt && G.curAtt.side !== u.side && G.curAtt.leader && (G.curAtt.leader.abilities || []).some(a => (a.fx || []).some(f => /feast/.test(f)))) G.curAtt.fnp = G.curAtt.fnp ? Math.min(G.curAtt.fnp, 5) : 5;
   GREC.died(u);
   u.alive = false; u.diedPh = G ? G.phaseNo : 0; if (G && has(u, 'vehicle')) for (const v of G.units) if (v.alive && v.side === u.side && v !== u && v.placed && !v.reserve && hasFx(v, 'vengeance') && edge(u, v) <= 12 && (has(u, 'adeptus mechanicus') || has(u, 'astra militarum'))) v.vengeful = true; noteKill(u); if (G && G.curAtt) G.curAtt.killPh = G.phaseNo; if (G && G.curAtt && G.phase === 'fight' && has(u, 'character') && hasFx(G.curAtt, 'exemplar') && G.curAtt.side !== u.side) { G.cp[G.curAtt.side]++; G.curAtt.exemplarA = (G.curAtt.exemplarA || 0) + 1; log(`Inspiring Exemplar: ${G.curAtt.name} destroys ${u.name}: ${G.curAtt.side === 'player' ? 'you gain' : 'the AI gains'} 1 CP and its Nemesis force weapon gets +1 Attacks for the rest of the battle.`, G.curAtt.side); } tsOnDestroyed(u); execShock(u); if (G && G.curAtt && has(u, 'character') && hasFx(G.curAtt, 'feeder-cp')) { G.cp[G.curAtt.side]++; log(`Feeder Tendrils: ${G.curAtt.side === 'player' ? 'you gain' : 'the AI gains'} 1 CP for destroying ${u.name}.`, G.curAtt.side); } if (typeof campKill === 'function') campKill(u); log(`${u.name} is destroyed.`, u.side);
-  asOnDestroyed(u); try { caOnDestroyed(u); } catch (e) { } try { rgOnDestroyed(u); } catch (e) { } asQuarryLost(u); asFinalRedemptionQ(u, asFR); if (G.curAtt && asIs(u)) { const L = (G.asKilledBy[u.side] = G.asKilledBy[u.side] || []); if (!L.includes(G.curAtt.id)) L.push(G.curAtt.id); }
+  asOnDestroyed(u); try { caOnDestroyed(u); } catch (e) { } try { rgOnDestroyed(u); } catch (e) { } try { p3OnDestroyed(u); } catch (e) { } asQuarryLost(u); asFinalRedemptionQ(u, asFR); if (G.curAtt && asIs(u)) { const L = (G.asKilledBy[u.side] = G.asKilledBy[u.side] || []); if (!L.includes(G.curAtt.id)) L.push(G.curAtt.id); }
   try { sfxBoom(.45); } catch (e) { }
   emergencyDisembark(u);
   if (!u.leader) queueRevenant(u, 'unit');
@@ -3543,7 +3543,7 @@ const tsDoubles = v => v.some((x, i) => v.indexOf(x) !== i);
 function tsRitTargets(u, key) {
   const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && edge(u, e) <= 24 && visible(u, e));
   if (key === 'bind') return (u.kw || []).includes('prism of zadophon') ? OBJ.filter(o => objIn(u, o) && !caBound(u.side).includes(o.name)) : [];
-  if (key === 'doom') return foes.filter(e => !(isLone(e) && edge(u, e) > 12));
+  if (key === 'doom') return foes.filter(e => !(isLone(e) && edge(u, e) > loneR(e)));
   if (key === 'surge') return aliveSide(u.side).filter(v => v.placed && !v.reserve && !isEngaged(v) && edge(u, v) <= 24 && (v === u || visible(u, v)) && !isAircraft(v));
   return foes;
 }
@@ -4264,12 +4264,14 @@ function darkPact(u, shooting) {
   if (!hasPacts(u) || u.pactPh === G.phaseNo || !u.alive || u.models <= 0) return;
   const ws = shooting ? (u.ranged || []) : (u.melee || []);
   if (!ws.length) return;
+  if (typeof p3PactWorth === 'function' && G.cpMode && !p3PactWorth(u)) { u.pactPh = G.phaseNo; log(`Dark Pact: ${u.name} does not make a Dark Pact this phase (a failed test could destroy it).`, u.side); return; }   /* the pact is optional ("can make") */
   u.pactPh = G.phaseNo;
   let r = d6() + d6(), ld = ldOf(u), note = '';
   if (r < ld && hasFx(u, 'dp-reroll')) { const r2 = d6() + d6(); note = ` (Chaos Icon re-roll: ${r} -> ${r2})`; r = r2; }
   if (r < ld) { const n = Math.ceil(d6() / 2); log(`Dark Pact: ${u.name} fails its Leadership test (${r} vs ${ld}+)${note} and suffers ${plural(n, 'mortal wound')}.`, u.side); applyMortal(u, n); checkEnd(); if (!u.alive || u.models <= 0) return; }
   else log(`Dark Pact: ${u.name} passes its Leadership test (${r} vs ${ld}+)${note}.`, u.side);
-  const heavy = ws.some(w => avgDice(parseDice(w.A)) >= 2);
+  const pt = typeof p3PactTarget === 'function' ? p3PactTarget(u, shooting) : null;
+  const heavy = typeof p3PactKind === 'function' ? p3PactKind(u, shooting, pt) === 'sus' : ws.some(w => avgDice(parseDice(w.A)) >= 2);   /* chosen after the test: Lethal Hits when the likely target needs 5+ to wound */
   u.pactKind = heavy ? 'sus' : 'lethal';
   log(`Dark Pact: ${u.name}'s weapons gain [${heavy ? 'SUSTAINED HITS 1' : 'LETHAL HITS'}] until the end of the phase.`, u.side);
   if (hasFx(u, 'dp-despoil')) log(`Despoilers: ${u.name} can re-roll Hit rolls this phase.`, u.side);
@@ -4992,7 +4994,7 @@ function amAiRitual(side) {
     let best = null; for (const o of nuncioObjs(u)) { const n = nuncioFoes(u, o).length; if (n && (!best || n > best.n)) best = { o, n }; }
     if (best) nuncioUse(u, best.o);
   } for (const u of aliveSide(side)) if (hasFx(u, 'dark-ritual') && !u.ritualUsed && u.placed && !u.reserve && !u.embarkedIn) ritualUse(u); }
-function amOrdersReset(side) { for (const u of aliveSide(side)) { u.order = null; u.blessHit = false; u.omniInv = false; if (u.omniFnp) { u.fnp = u.omniBase || 0; u.omniFnp = false; } const c = orderCfg(u); u.ordersLeft = c ? c.n : 0; } }
+function amOrdersReset(side) { for (const u of aliveSide(side)) { u.order = null; u.p3Ord2 = null; u.blessHit = false; u.omniInv = false; if (u.omniFnp) { u.fnp = u.omniBase || 0; u.omniFnp = false; } const c = orderCfg(u); u.ordersLeft = c ? c.n : 0; } }
 function amCommandButtons() {
   const out = [];
   if (!G || G.stage !== 'battle' || G.prompt || G.trayOpen || G.phase !== 'command' || G.active !== 'player' || G.busy) return out;
@@ -5172,7 +5174,7 @@ function profile(u, w, t, shooting, cover) {
     : c === 'vs-objective' ? OBJ.some(o => objIn(t, o)) : c === 'vs-vehicle' ? (has(t, 'vehicle') || has(t, 'monster'))
     : c.startsWith('weapon=') ? c.slice(7) === wkey : true;
   let lanceNow = false, cleaveAdd = 0, rapAdd = 0, modPrec = false, sAdd = 0, apAdd = 0, dAdd = 0, aAdd = 0, aHalf = false, mwWflag = false, susMod = 0, rrDmg = false, noCover = false, ignoreMods = false, ignoreHit = false, skillAdj = 0, critAt = 6;
-  { const od = orderOf(u); if (od === 'aim' && shooting) { skillAdj -= 1; notes.push('Take Aim!'); } else if (od === 'bayonets' && !shooting) { skillAdj -= 1; notes.push('Fix Bayonets!'); } else if (od === 'rank' && shooting && w.rapid) { rapAdd += 1; notes.push('First Rank, Fire!'); } }
+  { if (hasOrd(u, 'aim') && shooting) { skillAdj -= 1; notes.push('Take Aim!'); } if (hasOrd(u, 'bayonets') && !shooting) { skillAdj -= 1; notes.push('Fix Bayonets!'); } if (hasOrd(u, 'rank') && shooting && w.rapid) { rapAdd += 1; notes.push('First Rank, Fire!'); } }
   for (const x of fxAll(u)) {
     const k = x.t[0];
     if ((k === 'reroll-hits' || k === 'reroll-wounds') && x.t.slice(2).every(condOk)) {
@@ -5251,7 +5253,7 @@ function profile(u, w, t, shooting, cover) {
     hitMod += tm.hit; woundMod += tm.wound; sAdd += tm.s; apAdd += tm.ap; aAdd += tm.a;
     if (tm.rrHit !== 'none') rrHit = better(rrHit, tm.rrHit); if (tm.rrWound !== 'none') rrWound = better(rrWound, tm.rrWound);
     if (tm.rrA) dgRrA = true; if (tm.antiN) tmAnti = tm.antiN; if (tm.rr1hit) dgBudget = btMergeBudget(dgBudget, { hit: 1 });
-    if (tm.noCover) noCover = true; if (tm.lethal) lethal = true; if (tm.sus) susMod = Math.max(susMod, tm.sus); if (tm.rrDmg) rrDmg = true; if (tm.forged) dgForged = true; if (tm.dev) dev = true; skillAdj += tm.skill || 0; dAdd += tm.d || 0;
+    if (tm.noCover) noCover = true; if (tm.lethal) lethal = true; if (tm.sus) susMod = Math.max(susMod, tm.sus); if (tm.rrDmg) rrDmg = true; if (tm.forged) dgForged = true; if (tm.prec) dgPrec = true; if (tm.dev) dev = true; skillAdj += tm.skill || 0; dAdd += tm.d || 0;
     tm.notes.forEach(note);
   }
   /* text-driven ability effects */
@@ -5358,10 +5360,10 @@ function defOf(t) {
   if (psyF(true) < 7) for (const Lx of Ls) Lx.fnpPsy = psyF(true);
   const svRobj = fxAll(t).some(x => x.src !== 'leader' && x.t[0] === 'sv-ranged-obj') && onObj;
   if (svRobj) for (const Lx of Ls) Lx.svR = true;
-  const R = { afU: (G && t.placed && asIs(t)) ? t : null, half: fxAll(t).some(x => x.src !== 'leader' && x.t[0] === 'half-dmg'), dmg0: ((t.dmg0Cnt || 0) < (fxAll(t).some(x => x.t[0] === 'dmg0-twice') ? 2 : 1) && fxAll(t).some(x => x.src !== 'leader' && (x.t[0] === 'dmg0-once' || x.t[0] === 'dmg0-twice'))) || (G && t.dmg0Turn !== G.turnNo && fxAll(t).some(x => x.t[0] === 'dmg0-turn')) ? t : null, svR: svRobj, fnpPsy: psyF(false) < 7 ? psyF(false) : 0, dmR: fxAll(t).filter(x => x.t[0] === 'damage-minus-r').reduce((m, x) => Math.max(m, +x.t[1] || 1), 0), models: t.models, cur: t.cur, W: t.W, wl: t.wl, start: t.start, Sv: t.Sv + dgSvWorse(t) - ((orderOf(t) === 'cover' && t.Sv > 3) ? 1 : 0) - ((hasFx(t, 'sv-ctrl') && t.Sv > 2 && OBJ.some(o => objIn(t, o) && controller(o) === t.side)) ? 1 : 0), inv: invBoost(t, tsInvAll(t, invMerge(ntInv(t, t.inv)))), invR: tsInvR(t, t.invR || 0), fnp: fnpBest(fnpBest(fnpBest(t.fnp, fnpCond('unit')), Math.min(t.ablative || 7, btSingFnp(t))), smStoic(t)), dm: Math.max(tsImpDm(t), dmOf('unit'), t.dg && t.dg.resil ? 1 : 0, enhHolder(t, /adamantine mantle/i) === 'unit' ? 1 : 0, enhHolder(t, /mantle of ophelia/i) === 'unit' ? 99 : 0), mantle: enhHolder(t, /adamantine mantle/i) === 'unit', wall: (t.dg && t.dg.wall && t.dg.wall.alive && t.dg.wall.models > 0) ? t.dg.wall : null, forgedU: (tsGlimpseDef(t) ? t : (typeof G !== 'undefined' && G && G.units && enhHolder(t, /forged in battle/i) === 'leader' && leaderUp(t) && t.forgedTurn !== (G.turnNo || 0)) ? t : null), omniB: (typeof G !== 'undefined' && G && G.units && has(t, 'vehicle')) ? (aliveSide(t.side).find(b => b !== t && enhHolder(b, /adept of the omnissiah/i) && edge(t, b) <= 6 && b.omniRound !== (G.round || 0)) || null) : null, invio: (typeof G !== 'undefined' && G && G.units && abIn(t, /^inviolable transport/i) && t.invRound !== (G.round || 0)) ? t : null, leader: L, leaders: Ls };
+  const R = { afU: (G && t.placed && asIs(t)) ? t : null, half: fxAll(t).some(x => x.src !== 'leader' && x.t[0] === 'half-dmg'), dmg0: ((t.dmg0Cnt || 0) < (fxAll(t).some(x => x.t[0] === 'dmg0-twice') ? 2 : 1) && fxAll(t).some(x => x.src !== 'leader' && (x.t[0] === 'dmg0-once' || x.t[0] === 'dmg0-twice'))) || (G && t.dmg0Turn !== G.turnNo && fxAll(t).some(x => x.t[0] === 'dmg0-turn')) ? t : null, svR: svRobj, fnpPsy: psyF(false) < 7 ? psyF(false) : 0, dmR: fxAll(t).filter(x => x.t[0] === 'damage-minus-r').reduce((m, x) => Math.max(m, +x.t[1] || 1), 0), models: t.models, cur: t.cur, W: t.W, wl: t.wl, start: t.start, Sv: t.Sv + dgSvWorse(t) - ((hasOrd(t, 'cover') && t.Sv > 3) ? 1 : 0) - ((hasFx(t, 'sv-ctrl') && t.Sv > 2 && OBJ.some(o => objIn(t, o) && controller(o) === t.side)) ? 1 : 0), inv: invBoost(t, tsInvAll(t, invMerge(ntInv(t, t.inv)))), invR: tsInvR(t, t.invR || 0), fnp: fnpBest(fnpBest(fnpBest(t.fnp, fnpCond('unit')), Math.min(t.ablative || 7, btSingFnp(t))), smStoic(t)), dm: Math.max(tsImpDm(t), dmOf('unit'), t.dg && t.dg.resil ? 1 : 0, enhHolder(t, /adamantine mantle/i) === 'unit' ? 1 : 0, enhHolder(t, /mantle of ophelia/i) === 'unit' ? 99 : 0), mantle: enhHolder(t, /adamantine mantle/i) === 'unit', wall: (t.dg && t.dg.wall && t.dg.wall.alive && t.dg.wall.models > 0) ? t.dg.wall : null, forgedU: (tsGlimpseDef(t) ? t : (typeof G !== 'undefined' && G && G.units && enhHolder(t, /forged in battle/i) === 'leader' && leaderUp(t) && t.forgedTurn !== (G.turnNo || 0)) ? t : null), omniB: (typeof G !== 'undefined' && G && G.units && has(t, 'vehicle')) ? (aliveSide(t.side).find(b => b !== t && enhHolder(b, /adept of the omnissiah/i) && edge(t, b) <= 6 && b.omniRound !== (G.round || 0)) || null) : null, invio: (typeof G !== 'undefined' && G && G.units && abIn(t, /^inviolable transport/i) && t.invRound !== (G.round || 0)) ? t : null, leader: L, leaders: Ls };
   try { rgDefProfile(t, R); } catch (e) { }
   if (t.cdefs && t.cls) {
-    const c0 = t.cdefs[0], ctrl = hasFx(t, 'sv-ctrl') && OBJ.some(o => objIn(t, o) && controller(o) === t.side), cov = orderOf(t) === 'cover', tInvChg = t.inv !== c0.inv;
+    const c0 = t.cdefs[0], ctrl = hasFx(t, 'sv-ctrl') && OBJ.some(o => objIn(t, o) && controller(o) === t.side), cov = hasOrd(t, 'cover'), tInvChg = t.inv !== c0.inv;
     R.cls = t.cls;
     const lwI = celLifeIdx(t);
     R.bodies = t.cdefs.map((cd, i) => { const s = cd.Sv + (t.Sv - c0.Sv), base = i === 0 ? t.inv : (tInvChg ? (cd.inv ? Math.min(cd.inv, t.inv || 9) : t.inv) : cd.inv); return { imp: ((cov && s > 3) || (ctrl && s > 2)) ? 1 : 0, Sv: s + dgSvWorse(t) - ((cov && s > 3) ? 1 : 0) - ((!(cov && s > 3) && ctrl && s > 2) ? 1 : 0), inv: invBoost(t, tsInvAll(t, invMerge(ntInv(t, base)))), W: cd.W, fnp: i === lwI ? fnpBest(R.fnp, celLifeN(t)) : R.fnp }; });
@@ -5643,7 +5645,7 @@ function iconExcessEnd() {
     if (ok) G.cp[u.side]++;
   }
 }
-function setPhase(ph) { try { iconExcessEnd(); } catch (e) { } dgPhaseEnd(); try { celMiracle(); } catch (e) { } materializeRevenants(); G.phaseNo = (G.phaseNo || 0) + 1; G.phase = ph; G.strat = freshStrat(); G.crStance = null; G.declined = new Set(); G.units.forEach(u => { u.smoked = false; u.tyrant = false; u.spoor = false; u.hungry = false; u.pitiless = false; u.masked = false; u.ablative = 0; u.secure = false; u.dg = {}; }); G.regen = {}; G.fed = {}; G.sel = null; G.mode = null; G.msg = ''; G.lastCharge = null; secPhaseStart(ph); try { cpPhaseStart(ph); } catch (e) { } try { caPhaseStart(ph); } catch (e) { } try { rgPhaseStart(ph); } catch (e) { } dgPhaseStart(ph); dgPhaseStart2(ph); smPhaseStart(ph); btPhaseStart(ph); if (ph === 'fight') { paroxysmAll(); fightStartAll(); } if (ph === 'shooting') { flickerEnd(); shootStartAll(); } if (ph === 'movement') G.units.forEach(u => { if (u.hex && u.hexSide === G.active) u.hex = false; }); }
+function setPhase(ph) { try { iconExcessEnd(); } catch (e) { } dgPhaseEnd(); try { celMiracle(); } catch (e) { } materializeRevenants(); G.phaseNo = (G.phaseNo || 0) + 1; G.phase = ph; G.strat = freshStrat(); G.crStance = null; G.declined = new Set(); G.units.forEach(u => { u.smoked = false; u.tyrant = false; u.spoor = false; u.hungry = false; u.pitiless = false; u.masked = false; u.ablative = 0; u.secure = false; u.dg = {}; }); G.regen = {}; G.fed = {}; G.sel = null; G.mode = null; G.msg = ''; G.lastCharge = null; secPhaseStart(ph); try { cpPhaseStart(ph); } catch (e) { } try { caPhaseStart(ph); } catch (e) { } try { rgPhaseStart(ph); } catch (e) { } try { p3PhaseStart(ph); } catch (e) { } dgPhaseStart(ph); dgPhaseStart2(ph); smPhaseStart(ph); btPhaseStart(ph); if (ph === 'fight') { paroxysmAll(); fightStartAll(); } if (ph === 'shooting') { flickerEnd(); shootStartAll(); } if (ph === 'movement') G.units.forEach(u => { if (u.hex && u.hexSide === G.active) u.hex = false; }); }
 function discountBy(side, cost, u, key) {
   const out = [];
   if (u && cost > 0 && G.cpMode && has(u, 'frenzied reavers')) { const v = aliveSide(side).find(x => x.placed && !x.reserve && abIn(x, /^direct the slaughter/i) && x.dtsRound !== G.round && edge(u, x) <= 12); if (v) out.push({ why: 'Direct the Slaughter', dts: v }); }
@@ -6964,7 +6966,7 @@ function shockOne(u, side, auto) {
   if (r >= ldOf(u)) { log(`${u.name} passes battle-shock (${sr.txt} vs ${ldOf(u)}+)${u.shocked ? ' and recovers' : ''}.`, side); u.shocked = false; dgOnShockPass(u); }
   else { u.shocked = true; G.shockFails.push(u.id); smOnShockFail(u); log(`${u.name} fails battle-shock (${sr.txt} vs ${ldOf(u)}+). Its OC is now "-" until it passes a later roll.`, side); }
 }
-const needsShock = u => (u.shocked || atOrBelowHalf(u)) && u.stormShock !== (G.turnNo || 0);
+const needsShock = u => (u.shocked || atOrBelowHalf(u) || (typeof p3Fear === 'function' && p3Fear(u))) && u.stormShock !== (G.turnNo || 0);
 function shockStepAI() {
   for (const u of aliveSide('ai')) {
     if (!needsShock(u)) continue;
@@ -7009,7 +7011,7 @@ function endPlayerPhaseNow() {
   if (G.phase === 'movement') { G.busy = true; render(); embarkEnd('ai', 'embark-mount').then(() => G.hot ? hotReact('move') : aiOverwatch().then(() => aiIngress())).then(afterMoveReact); return; }
   if (G.phase === 'shooting') { setPhase('charge'); dgMireAI(); render(); return; }
   if (G.phase === 'charge') { G.busy = true; render(); (G.hot ? hotReact('heroic') : rgMasterOfWar('ai').then(() => aiHeroic())).then(afterHeroicReact); return; }
-  if (G.phase === 'fight') { G.busy = true; render(); reactMoves('fightend').then(() => { G.busy = false; if (G.stage === 'battle') endTurn(); }); }
+  if (G.phase === 'fight') { G.busy = true; render(); reactMoves('fightend').then(() => p3OppFightEnd('ai')).catch(() => { }).then(() => { G.busy = false; if (G.stage === 'battle') endTurn(); }); }
 }
 async function afterMoveReact() {
   G.busy = false; if (G.stage !== 'battle') return; setPhase('shooting');
@@ -7350,6 +7352,7 @@ function finishMoveTail(u, m, d, ox0, oy0) {
   G.sel = null; G.mode = null; G.msg = '';
   u.elev = 0;
   render();
+  try { p3PlayerMoved(u); } catch (e) { }
   (async () => { await offerAscend(u, m, d); offerEmbark(u); })();
 }
 /* a unit that ends a move inside a dense feature with floors can climb to one of them: the climb counts against its move */
@@ -7518,7 +7521,7 @@ function pileIn(u, t) {
   if (!t) { const es = engagedWith(u).sort((a, b) => edge(u, a) - edge(u, b)); t = es[0]; if (!t) return; }
   const gap = edge(u, t);
   if (gap <= 0.6) return;
-  moveToward(u, t.x, t.y, Math.min((u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3, gap - 0.5), 0, true, null, { free: true });
+  moveToward(u, t.x, t.y, Math.min(closeAllow(u), gap - 0.5), 0, true, null, { free: true });
 }
 async function selfDestructStep() {
   for (const s of [G.active, other(G.active)]) for (const u of aliveSide(s)) {
@@ -7658,7 +7661,7 @@ async function finishFight() {
     if (s === 'player' && MODELS.on && MODELS.manualClose && !G.closeAuto && unitHasMods(u)) { await manualClose(u, 'consolidate', sub); if (G.stage !== 'battle') return; }
     else if (sub === 'ongoing') pileIn(u);
     else if (sub === 'engaging') { const t = engagingTargets(u)[0]; if (t) { pileIn(u, t); log(`${u.name} consolidates to engage ${t.name}.`, s); } }
-    else { const o = OBJ.find(o => !objIn(u, o) && Math.hypot(u.x - o.x, u.y - o.y) - u.r <= (o.R || OBJ_R) + ((u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3)); if (o && moveToward(u, o.x, o.y, (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3, Math.max(0.2, (o.R || OBJ_R) + u.r - 0.8), false, null, { free: true }) > 0) log(`${u.name} consolidates onto an objective.`, s); }
+    else { const o = OBJ.find(o => !objIn(u, o) && Math.hypot(u.x - o.x, u.y - o.y) - u.r <= (o.R || OBJ_R) + closeAllow(u)); if (o && moveToward(u, o.x, o.y, closeAllow(u), Math.max(0.2, (o.R || OBJ_R) + u.r - 0.8), false, null, { free: true }) > 0) log(`${u.name} consolidates onto an objective.`, s); }
     // enemy units now engaged that have not fought become eligible to fight (Core 12.08)
     for (const e of engagedWith(u)) if (e.alive && !e.fought && !F.elig.has(e.id)) { F.elig.add(e.id); F.newFoes = true; }
   }
@@ -8076,15 +8079,27 @@ const REACT_MV = {
   'born-hunters': { trig: 'oppmove', who: (u, e) => cpPat(u) === 'cp-askars-wolfpack' && !has(u, 'terminator') && !!e && !!e.fellBack && (e.aiFBFrom || []).includes(u.id), dist: 'D3+1', unengaged: true }
 };
 const ptEdgeFar = (u, e, d) => edge(u, e) > d;
-async function reactMoves(trig, enemy) {
-  if (trig === 'oppmove' && enemy) { try { await rgFreeReact(enemy); } catch (e) { } }
-  if (!G || G.stage !== 'battle' || G.cp.player < 1) return;
+async function reactMoves(trig, enemy) { return reactMovesSide('player', trig, enemy); }
+/* side reacts to an enemy unit (or a phase end). The player is asked; the AI (and the self-play defender) decide with p3ReactSpot */
+async function reactMovesSide(side, trig, enemy) {
+  if (trig === 'oppmove' && enemy) { try { await rgFreeReact(enemy, side); } catch (e) { } }
+  if (!G || G.stage !== 'battle' || G.cp[side] < 1) return;
+  const auto = p3Auto(side);
   for (const slug of Object.keys(REACT_MV)) {
     const c = REACT_MV[slug]; if (c.trig !== trig) continue;
-    const s = detFind(slug); if (!s || !canStrat('player', slug, s.cost)) continue;
-    const ok = u => u.alive && u.placed && !u.reserve && canStrat('player', slug, s.cost, u) && c.who(u, enemy) && (c.range == null || !enemy || edge(u, enemy) <= c.range) && (!c.unengaged || !isEngaged(u)) && (!c.targeted || (u.shotAt && enemy && u.shotAt.by === enemy.id && u.shotAt.turn === G.turnNo));
-    const cands = aliveSide('player').filter(ok).sort((a, b) => enemy ? edge(a, enemy) - edge(b, enemy) : 0);
+    const s = detFindFor(side, slug); if (!s || !DET_SIM.includes(s.slug) || !canStrat(side, slug, s.cost)) continue;
+    const ok = u => u.alive && u.placed && !u.reserve && canStrat(side, slug, s.cost, u) && c.who(u, enemy) && (c.range == null || !enemy || edge(u, enemy) <= c.range) && (!c.unengaged || !isEngaged(u)) && (!c.targeted || (u.shotAt && enemy && u.shotAt.by === enemy.id && u.shotAt.turn === G.turnNo));
+    const cands = aliveSide(side).filter(ok).sort((a, b) => enemy ? edge(a, enemy) - edge(b, enemy) : 0);
     if (!cands.length) continue;
+    if (auto) {
+      if (c.reserve || c.fallback) continue;   /* the AI only makes the plain reactive Normal moves */
+      if (G.cp[side] < s.cost + 1 - cpLate()) continue;
+      const u = cands.find(v => p3ReactWant(v, enemy, 3)); if (!u) continue;
+      SNAME[slug] = s.name; if (!useStrat(side, slug, s.cost, u)) continue;
+      const dsc = typeof c.dist === 'function' ? c.dist(u) : c.dist, r = typeof dsc === 'number' ? dsc : rollExpr(parseDice(String(dsc)));
+      p3ReactMove(u, enemy, r, s.name, dsc);
+      render(); continue;
+    }
     const u = cands[0], dsc = typeof c.dist === 'function' ? c.dist(u) : c.dist;
     const what = c.reserve ? `place ${u.name} into Strategic Reserves` : c.fallback ? `${u.name} makes a Fall Back move of up to ${dsc}" (it must end wholly in your deployment zone or within range of an objective)` : `${u.name} makes a Normal move of up to ${dsc}"`;
     if (!(await askStrat(s, `${s.when}. Use ${s.name} (${s.cost} CP)? ${what}.`)) || !useDetStrat(s, u)) continue;
@@ -8267,7 +8282,7 @@ async function runAI() {
   dgEndMovement('ai'); tsEndMovement('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'movement'));
   await playerEndOfMovementReactions(); if (stop()) return;
   await btHeresy(); if (stop()) return;
-  setPhase('shooting'); aiActions(); render(); await smokeScreenAsk(); if (stop()) return; await tsShootStart('ai'); if (stop()) return;
+  setPhase('shooting'); aiActions(); render(); await smokeScreenAsk(); if (stop()) return; try { await p3SkulkAsk(); } catch (e) { } if (stop()) return; await tsShootStart('ai'); if (stop()) return;
   for (const u of aliveSide('ai')) { if (await aiShoot(u)) { render(); await sleep(550); await reactMoves('oppshot', u); try { rgAiMoveAfterShot(u); } catch (e) { } } if (stop() || checkEnd()) return; }
   setPhase('charge'); render(); await dgMire('player'); if (stop()) return;
   for (const u of aliveSide('ai')) { if (await aiCharge(u)) { render(); await sleep(400); } if (stop()) return; }
@@ -8279,7 +8294,7 @@ async function runAI() {
   await asStartFight(); if (stop()) return;
   await new Promise(res => startFight(res));
   if (stop()) return;
-  await reactMoves('fightend'); if (stop()) return; await reactMoves('oppfightend'); if (stop()) return;
+  await reactMoves('fightend'); if (stop()) return; await reactMoves('oppfightend'); if (stop()) return; try { await p3OppFightEnd('player'); } catch (e) { } if (stop()) return;
   await asAngelicDescent(); if (stop()) return;
   await dgTalismanPlayer(); if (stop()) return;
   G.busy = false;
@@ -9334,7 +9349,7 @@ function synapseCore(u, noNeuro) {
   return aliveSide(u.side).some(s => fxAll(s).some(x => x.t[0] === 'synapse-aura' && edge(u, s) <= (+x.t[1] || 9) + 1e-6));
 }
 /* a model with the Synapse keyword (Neurogaunts only have it while another Synapse unit is near) */
-function isSynapse(u) { return !!(u && u.alive && u.faction === 'Tyranids' && (has(u, 'synapse') || (hasFx(u, 'neurocytes') && synapseCore(u, true)))); }
+function isSynapse(u) { return !!(u && u.alive && u.faction === 'Tyranids' && (has(u, 'synapse') || (leaderUp(u) && liveLeaders(u).some(l => (l.kw || []).includes('synapse'))) || (hasFx(u, 'neurocytes') && synapseCore(u, true)))); }
 function inSynapse(u) { return !!(u && u.alive && u.placed && u.faction === 'Tyranids' && tyrArmy(u.side) && (isSynapse(u) || synapseCore(u, false))); }
 /* a Battle-shock test: 3D6 in Synapse range, 2D6 otherwise */
 function shockRoll(u, mod) {
@@ -9688,7 +9703,7 @@ function moveOf(u) {
   if (G && u.flickerTurn === G.turnNo) m = Math.max(m, 24);
   if (G && u.blitzTurn === G.turnNo) m += u.blitzRoll || 0;
   if (isShaken(u)) m -= 2;
-  if (orderOf(u) === 'move') m += 3;
+  if (hasOrd(u, 'move')) m += 3;
   if (tsSnared(u)) m -= 2;
   m += caMove(u);
   if (tsFlux(u)) m += 2;
@@ -9716,7 +9731,7 @@ function ocOf(u, base, isLeader) {
   return oc;
 }
 const ldOf = u => ldOf0(u) + rgLd(u);
-const ldOf0 = u => hasFx(u, 'ld-ignore') ? Math.min(u.Ld, ...fxGet(u, 'ld-set').map(x => +x.t[1] || 12)) : Math.min(u.Ld, ...fxGet(u, 'ld-set').map(x => +x.t[1] || 12), ...((G && hasFx(u, 'guidance') && nearFriend(u, v => (v.faction === 'Aeldari' || has(v, 'aeldari')) && has(v, 'psyker'), 12)) ? [6] : [])) + scab(u) + ((G && u.zappedUntil && G.turnNo <= u.zappedUntil) ? 1 : 0) + (aliveSide(other(u.side)).some(v => v.faction === 'Tyranids' && enhHolder(v, /dirgeheart of kharis/i) && edge(u, v) <= 9) ? 1 : 0) + asLdAura(u) - asLdBonus(u) - (orderOf(u) === 'duty' ? 1 : 0) - ((G && hasFx(u, 'herd-banner') && OBJ.some(o => objIn(u, o))) ? 1 : 0);
+const ldOf0 = u => hasFx(u, 'ld-ignore') ? Math.min(u.Ld, ...fxGet(u, 'ld-set').map(x => +x.t[1] || 12)) : Math.min(u.Ld, ...fxGet(u, 'ld-set').map(x => +x.t[1] || 12), ...((G && hasFx(u, 'guidance') && nearFriend(u, v => (v.faction === 'Aeldari' || has(v, 'aeldari')) && has(v, 'psyker'), 12)) ? [6] : [])) + scab(u) + ((G && u.zappedUntil && G.turnNo <= u.zappedUntil) ? 1 : 0) + (aliveSide(other(u.side)).some(v => v.faction === 'Tyranids' && enhHolder(v, /dirgeheart of kharis/i) && edge(u, v) <= 9) ? 1 : 0) + asLdAura(u) - asLdBonus(u) - (hasOrd(u, 'duty') ? 1 : 0) - ((G && hasFx(u, 'herd-banner') && OBJ.some(o => objIn(u, o))) ? 1 : 0);
 function dgShockMod(u) {
   let m = 0;
   if (dgFaction(u.side)) {
@@ -10253,13 +10268,15 @@ const DG_ABILITY_SIM = /^(tally of pestilence|disease of mirth|reverberating sum
 const orkLone = t => fxGet(t, 'lone-near').some(x => { const kw = x.t[2], ex = x.t[3] || '-'; return aliveSide(t.side).some(v => v !== t && v.placed && edge(t, v) <= +x.t[1] && (kw === 'orks_infantry' ? (v.faction === 'Orks' && has(v, 'infantry')) : /_infantry$/.test(kw) ? (has(v, 'infantry') && ntIs(v, kw.replace(/_infantry$/, '').replace(/_/g, ' '))) : ntIs(v, kw.replace(/_/g, ' '))) && !(ex.includes('monster') && has(v, 'monster')) && !(ex.includes('wartrakk') && /wartrakks/i.test(v.name)) && !(ex.includes('shokk') && /shokk attack gun/i.test(v.name))); });
 const descMatch = (v, w) => !w.length || [...w.keys()].map(i => w.length - i).some(k => { const ph = w.slice(0, k).join(' '); return (has(v, ph) || unitHas(v, ph)) && descMatch(v, w.slice(k)); });
 const loneNear = t => fxGet(t, 'lone-near').some(x => nearFriend(t, v => x.t.slice(1).join(' ').split(' or ').some(a => descMatch(v, a.trim().split(/\s+/))), 3));
-const isLone = t => !t.leader && (has(t, 'lone operative') || loneNear(t) || orkLone(t) || (hasFx(t, 'tech-lone') && nearFriend(t, v => has(v, 'vehicle'), 3)) || tsLone(t) ||
+const loneR = t => hasFx(t, 'lone-9') ? 9 : 12;
+const isLone = t => !t.leader && (has(t, 'lone operative') || hasFx(t, 'lone-9') || loneNear(t) || orkLone(t) || (hasFx(t, 'tech-lone') && nearFriend(t, v => has(v, 'vehicle'), 3)) || tsLone(t) ||
   (abIn(t, /^death guard defenders/i) && aliveSide(t.side).some(v => v !== t && isDGU(v) && has(v, 'infantry') && edge(t, v) <= 3)) ||
   (abIn(t, /^infernal attendants/i) && aliveSide(t.side).some(v => v !== t && has(v, 'daemon') && has(v, 'infantry') && edge(t, v) <= 3)) ||
   (enhHolder(t, /tendrilous emissions/i) && aliveSide(t.side).some(v => v !== t && isDGU(v) && has(v, 'vehicle') && edge(t, v) <= 3)));
 const rangedShield = (att, t) => {
   const d = edge(att, t);
-  if (isLone(t) && d > 12) return true;
+  if (typeof p3TsBlock === 'function' && p3TsBlock(att, t)) return true;
+  if (isLone(t) && d > loneR(t)) return true;
   { const pc = fxGet(t, 'poly-camo')[0]; if (pc && d > (+pc.t[1] || 18)) return true; }
   if (leaderUp(t) && (t.leader.abilities || []).some(a => /^illusions of tzeentch/i.test(a.name)) && d > 18) return true;
   if (leaderUp(t) && ((t.leader.abilities || []).some(a => /^shroud of disease/i.test(a.name)) || enhHolder(t, /helm of the fly king/i) === 'leader') && d > 18) return true;
@@ -10402,7 +10419,7 @@ function dgUnitButtons() {
   return out;
 }
 function dgEaterPlague(u) {
-  const e = aliveSide(other(u.side)).filter(x => edge(u, x) <= 18 && visible(u, x) && !(isLone(x) && edge(u, x) > 12)).sort((a, b) => edge(u, a) - edge(u, b))[0];
+  const e = aliveSide(other(u.side)).filter(x => edge(u, x) <= 18 && visible(u, x) && !(isLone(x) && edge(u, x) > loneR(x))).sort((a, b) => edge(u, a) - edge(u, b))[0];
   (u.dg = u.dg || {}).eater = true;
   if (!e) { log(`Eater Plague: ${u.name} has no visible target within 18".`, u.side); return; }
   const r = d6(), d = Math.ceil(d6() / 2);
@@ -10557,7 +10574,7 @@ const unitEnh = (u, re) => enhHolder(u, re);
 const inTerrain = u => TERRAIN.some(t => inRect(u, t) || distPointRect(u.x, u.y, t) <= u.r * 0.5);
 const entrenched = u => isSM(u) && smDet(u.side, 'Ceramite Sentinels') && inTerrain(u) && !u.arrived && (u.movedDist || 0) <= 3;
 const smEarly = u => !!(G && dgLordPox(u)) || !!(G && hasFx(u, 'bestial-raiders')) || !!(G && isSM(u) && ((smDet(u.side, 'Fulguris Task Force') && isSpeeder(u) && G.round === 1) || enhHolder(u, /hunter.s instincts/i) || (has(u, 'transport') && aliveSide(u.side).concat(G.units.filter(x => x.side === u.side && x.alive)).some(b => enhHolder(b, /armoured commander/i)))));
-const canArriveNow = u => (u.cpRes ? G.round >= u.cpRes : G.round >= 2) || hasFx(u, 'ts-fate') || hasFx(u, 'starts-reserve') || smEarly(u);
+const canArriveNow = u => (u.p3Gate && G && G.turnNo > u.p3Gate) || (u.cpRes ? G.round >= u.cpRes : G.round >= 2) || hasFx(u, 'ts-fate') || hasFx(u, 'starts-reserve') || smEarly(u);
 const effRound = u => dgLordPox(u) ? Math.max(3, G.round) : hasFx(u, 'bestial-raiders') ? G.round + 1 : G.round + (smEarly(u) && G.round === 1 ? 1 : 0);
 const DISCIPLINES = { biomancy: ['Biomancy', '+2" Move.'], divination: ['Divination', 'Attacks can re-roll Hit rolls of 1 and Wound rolls of 1.'], pyromancy: ['Pyromancy', 'Ranged attacks that target an enemy unit within 12" have +1 AP.'], telekinesis: ['Telekinesis', 'Ranged attacks that target this unit have -1 Strength.'], telepathy: ['Telepathy', 'Attacks can ignore modifiers to BS, WS and Hit rolls.'] };
 const disc = u => (smDet(u.side, 'Librarius Conclave') && has(u, 'psyker') && G.discipline && G.discipline[u.side]) || '';
@@ -12734,7 +12751,7 @@ function mmSolve(movable) {
   mmSolveCore(movable);
   for (let r = 0; r < 3; r++) { if (!mmRouteFix(movable)) break; mmSolveCore(movable, 40); }
 }
-const closeAllow = u => (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : 3;
+const closeAllow = u => (u.pitiless || (u.dg && u.dg.devout) || hasFx(u, 'pile6') || caPile6(u)) ? 6 : (typeof p3CloseD33 === 'function' && p3CloseD33(u)) ? p3D33(u) : 3;
 function closeSetup(u, kind, sub, pick) {
   const foes = aliveSide(other(u.side)).filter(e => e.placed && (!isAircraft(e) || canFly(u)));
   let targets = [], obj = null;
@@ -13947,15 +13964,15 @@ const CP_PATROLS = [
       cpU({ name: "Crowe's Sanctifiers Strike Squad", ds: 'Strike Squad', models: 10, M: 6, T: 4, Sv: 2, W: 2, Ld: 6, OC: 2, kw: ['battleline', 'infantry', 'psyker', 'imperium', "crowe's sanctifiers", 'explosives', 'grey knights'],
         ranged: [cpW('Incinerator', 12, 'D6', 6, 6, -1, 1, { torrent: true, ignoresCover: true, count: 1 }), cpW('Psycannon', 24, 3, 3, 8, -1, 2, { xkw: ['psychic'], count: 1 }), cpW('Storm bolter', 24, 2, 3, 4, 0, 1, { rapid: 2, count: 8 })],
         melee: [cpW('Ceramite fists', 0, 3, 3, 4, 0, 1, { count: 2 }), cpW('Nemesis force weapon', 0, 3, 3, 6, -2, 2, { xkw: ['psychic'], count: 8 })],
-        abilities: [{ name: 'Gate of Infinity', text: 'Army rule: Teleport Assault and the Grey Knights ingress options (not simulated beyond the units arriving from reserves).', fx: [] }, { name: 'Sanctifying Ritual', text: 'At the end of your Command phase, if this unit is controlling an objective, that objective is secured.', fx: [] }, { name: 'Combat Squad', text: 'At the start of Declare Battle Formations you can split this unit into two units of five models.', fx: [] }],
+        abilities: [{ name: 'Gate of Infinity', text: 'Army rule: at the end of your opponent\'s Fight phase, up to 2 unengaged units with this ability can be placed into Strategic Reserves. They can arrive in your next Movement phase, wholly within 6" of a battlefield edge and more than 8" from every enemy unit (not in the enemy deployment zone before battle round 3).', fx: [] }, { name: 'Sanctifying Ritual', text: 'At the end of your Command phase, if this unit is controlling an objective, that objective is secured.', fx: [] }, { name: 'Combat Squad', text: 'At the start of Declare Battle Formations you can split this unit into two units of five models.', fx: [] }],
         leader: { name: 'Castellan Crowe', ds: 'Castellan Crowe', M: 6, T: 4, Sv: 2, inv: 4, W: 5, Ld: 6, OC: 1, fnp: 0, kw: ['imperium', 'character', 'epic hero', 'explosives', 'psyker', 'infantry', "crowe's sanctifiers", 'grey knights', 'warlord'], scouts: 0, abilities: [{ name: 'Foesight', text: "This unit's attacks that target a CHARACTER unit can re-roll Hit rolls.", fx: [] }] },
         leaderWeapons: { ranged: [cpW('Purifying flame', 18, 3, 2, 4, -2, 1, { ignoresCover: true, xkw: ['anti-infantry 2+', 'psychic'], leader: true }), cpW('Storm bolter', 24, 2, 2, 4, 0, 1, { rapid: 2, leader: true })], melee: [cpW('Black Blade of Antwyr', 0, 5, 2, 6, -2, 2, { dev: true, xkw: ['precision'], leader: true })] } }),
       cpU({ name: "Crowe's Sanctifiers Brotherhood Terminator Squad", ds: 'Brotherhood Terminator Squad', cpRes: 2, models: 5, M: 5, T: 5, Sv: 2, inv: 4, W: 3, Ld: 6, OC: 2, kw: ['brotherhood terminator squad', 'explosives', 'terminator', 'battleline', 'infantry', "crowe's sanctifiers", 'imperium', 'psyker', 'grey knights'],
         ranged: [cpW('Storm bolter', 24, 2, 3, 4, 0, 1, { rapid: 2, count: 4 }), cpW('Psycannon', 24, 3, 3, 8, -1, 2, { xkw: ['psychic'], count: 1 })], melee: [cpW('Nemesis force weapon', 0, 4, 3, 6, -2, 2, { xkw: ['psychic'], count: 5 })],
-        abilities: [{ name: 'Gate of Infinity', text: 'Army rule: Teleport Assault and the Grey Knights ingress options (not simulated beyond the units arriving from reserves).', fx: [] }, { name: 'Force Edge', text: "This unit's melee attacks that target a unit (excluding MONSTER and VEHICLE units) have +1 AP.", fx: [] }] }),
+        abilities: [{ name: 'Gate of Infinity', text: 'Army rule: at the end of your opponent\'s Fight phase, up to 2 unengaged units with this ability can be placed into Strategic Reserves. They can arrive in your next Movement phase, wholly within 6" of a battlefield edge and more than 8" from every enemy unit (not in the enemy deployment zone before battle round 3).', fx: [] }, { name: 'Force Edge', text: "This unit's melee attacks that target a unit (excluding MONSTER and VEHICLE units) have +1 AP.", fx: [] }] }),
       cpU({ name: "Crowe's Sanctifiers Venerable Dreadnought", ds: 'Venerable Dreadnought', cpRes: 3, models: 1, M: 8, T: 9, Sv: 2, W: 8, Ld: 6, OC: 3, kw: ['walker', "crowe's sanctifiers", 'psyker', 'venerable dreadnought', 'vehicle', 'imperium', 'smoke', 'character', 'grey knights'],
         ranged: [cpW('Storm bolter', 24, 2, 3, 4, 0, 1, { rapid: 2 }), cpW('Twin lascannon', 48, 1, 3, 12, -3, 'D6+1', { twin: true })], melee: [cpW('Dreadnought fist', 0, 5, 3, 12, -2, 3)],
-        abilities: [{ name: 'Gate of Infinity', text: 'Army rule: Teleport Assault and the Grey Knights ingress options (not simulated beyond the units arriving from reserves).', fx: [] }, { name: 'Guidance of the Ancients', text: 'In your Shooting phase, when this unit has shot, select one enemy unit hit by those ranged attacks. Friendly GREY KNIGHTS ranged attacks that target that unit have +1 to Hit.', fx: [] }] })
+        abilities: [{ name: 'Gate of Infinity', text: 'Army rule: at the end of your opponent\'s Fight phase, up to 2 unengaged units with this ability can be placed into Strategic Reserves. They can arrive in your next Movement phase, wholly within 6" of a battlefield edge and more than 8" from every enemy unit (not in the enemy deployment zone before battle round 3).', fx: [] }, { name: 'Guidance of the Ancients', text: 'In your Shooting phase, when this unit has shot, select one enemy unit hit by those ranged attacks. Friendly GREY KNIGHTS ranged attacks that target that unit have +1 to Hit.', fx: [] }] })
     ] }
   ,
   { id: 'cp-prism-of-zadophon', faction: 'Thousand Sons', name: 'Prism of Zadophon', box: 'Thousand Sons Combat Patrol', primary: 'Cult Ritual', rules: [],
@@ -14013,7 +14030,7 @@ const CP_PATROLS = [
       cpU({ name: "Drayden's Lance Command Squad", ds: 'Command Squad', models: 4, M: 6, T: 3, Sv: 5, W: 1, Ld: 7, OC: 1, kw: ["drayden's lance", 'infantry', 'explosives', 'platoon', 'imperium', 'cadian', 'character', 'officer', 'astra militarum', 'warlord'],
         ranged: [cpW('Lasgun', 24, 1, 4, 3, 0, 1, { rapid: 1, count: 2 }), cpW('Bolt pistol', 12, 1, 4, 4, 0, 1, { xkw: ['close-quarters'], count: 1 }), cpW('Plasma pistol - Standard', 12, 1, 4, 7, -2, 1, { xkw: ['close-quarters'], count: 1 }), cpW('Plasma pistol - Supercharge', 12, 1, 4, 8, -3, 2, { xkw: ['close-quarters', 'hazardous'], count: 1 })],
         melee: [cpW('Gun stocks', 0, 2, 4, 3, 0, 1, { count: 2 }), cpW('Power fist', 0, 3, 4, 6, -2, 2, { count: 1 }), cpW('Power weapon', 0, 3, 4, 4, -2, 1, { count: 1 })],
-        abilities: [{ name: 'Orders', text: 'Army rule: your OFFICER can issue Orders to friendly units (not simulated beyond the unit abilities).', fx: [] }, { name: 'Medi-pack', text: 'This unit has Feel No Pain 6+.', fx: [] }, { name: 'Over There', text: 'At the start of your Shooting phase, select one enemy unit within 24". It has +3" detection range until the end of the phase.', fx: [] }, { name: 'Regimental Standard', text: 'This unit has +1 OC (included in its profile).', fx: [] }, { name: 'Master Vox', text: "When this unit's OFFICER issues an Order, it can be issued to any eligible unit within 24\".", fx: [] }] }),
+        abilities: [{ name: 'Orders', text: 'Army rule (Voice of Command): in your Command phase this unit\'s OFFICER can issue up to 2 Orders to DRAYDEN\'S LANCE units within 6" (24" with Master Vox). Each lasts until the start of your next Command phase.', fx: [] }, { name: 'Medi-pack', text: 'This unit has Feel No Pain 6+.', fx: [] }, { name: 'Over There', text: 'At the start of your Shooting phase, select one enemy unit within 24". It has +3" detection range until the end of the phase.', fx: [] }, { name: 'Regimental Standard', text: 'This unit has +1 OC (included in its profile).', fx: [] }, { name: 'Master Vox', text: "When this unit's OFFICER issues an Order, it can be issued to any eligible unit within 24\".", fx: [] }] }),
       cpU({ name: "Drayden's Lance Attilan Rough Riders", ds: 'Attilan Rough Riders', models: 5, M: 12, T: 4, Sv: 4, W: 2, Ld: 7, OC: 1, kw: ['explosives', 'mounted', 'regiment', 'imperium', "drayden's lance", 'astra militarum'],
         ranged: [cpW('Lasgun', 24, 1, 4, 3, 0, 1, { rapid: 1, count: 4 }), cpW('Laspistol', 12, 1, 4, 3, 0, 1, { xkw: ['close-quarters'], count: 5 })],
         melee: [cpW('Hunting lance - Frag tip', 0, 'D6', 3, 4, 0, 1, { xkw: ['lance'], count: 4 }), cpW('Goad lance', 0, 2, 3, 6, -2, 2, { xkw: ['lance'], count: 1 }), cpW('Power sabre', 0, 4, 3, 4, -2, 1, { count: 1 }), cpW("Steed's hooves", 0, 2, 4, 4, 0, 1, { xkw: ['extra attacks'], count: 5 })],
@@ -14337,18 +14354,18 @@ const rgLogS = side => side === 'player' ? 'you' : 'the AI';
 /* ---- 1. abilities: patrol text -> engine effects ---- */
 const RG_ABFX = {
   'cp-maggot-lords': { 'Malicious Calculations': ['mod ignore-hit-mods'], 'Obstinate Resistance': ['oc-eng 1'], 'Enemy Spotted': ['rg-spot 18 6'] },
-  'cp-vengeful-brethren': { 'Gravis Protection': ['damage-minus 1'], 'Bladeguard': ['mod hit+1 melee'], 'Punishing Volley': ['wrath-shock'] },
+  'cp-vengeful-brethren': { 'Gravis Protection': ['damage-minus 1'], 'Bladeguard': ['p3-bladeguard'], 'Punishing Volley': ['wrath-shock'] },
   'cp-askars-wolfpack': { 'Heroic Last Stand': ['fight-on 2'] },
   'cp-vow-sworn-of-vedrenn': { 'Bladeguard': ['mod rr-hit-1s melee'], 'Exploit Their Cowardice': ['exploit-cowardice'] },
   'cp-sanctuary-guardians': { 'Cherub': ['cherub 1'], 'Simulacrum Imperialis': ['simulacrum'], 'Divine Guidance': ['rg-once turn-army both rr-hit-all'], 'Extremis Trigger Word': ['extremis'], 'Sworn Protectors': ['dmod wound-1 if-led'] },
   'cp-tristraens-gilded-blades': { 'From Golden Light': ['reserve-end 1'] },
   'cp-ardmob': { 'Indiscriminate Detonations': ['rg-suppress'] },
-  'cp-kygharils-protectors': { 'Spiritseer': ['lone-near wraith construct'], 'Psychic Guidance': ['guidance'], 'Aspect Shrine Token': ['aspect-shrine'], 'Engulfing Flames': ['rg-once battle ranged wound+1 vs-infantry'], 'Tears of Isha': ['heal-command 2'], 'Spirit Mark': ['mod sus1 melee'] },
+  'cp-kygharils-protectors': { 'Spiritseer': ['lone-near wraith construct'], 'Psychic Guidance': ['guidance'], 'Aspect Shrine Token': ['aspect-shrine'], 'Engulfing Flames': ['p3-engulf'], 'Tears of Isha': ['p3-tears'], 'Spirit Mark': ['p3-spiritmark'] },
   'cp-crowes-sanctifiers': { 'Guidance of the Ancients': ['guide-hit'] },
   'cp-prism-of-zadophon': { 'Prophesied Doom': ['rg-doom'], 'Bestial Prophet': ['mod hit+1 led'], 'Sacrificial Blessing': ['ts-sacrifice'], 'Spirit Snare': ['ts-snare'], 'Glamour of Tzeentch': ['ts-glamour'] },
   'cp-sudden-dawn-cadre': { 'Grav-inhibitor Drone': ['charge-penalty 2'], 'Rapid Disembark': ['rg-rapid6'] },
   'cp-drayden-s-lance': { 'Melta Mine': ['mine 3 2 veh'], 'Over There': ['rg-spot 24 3'] },
-  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['rg-once turn both rr-wound-all'], 'Doctrina Imperatives': ['rg-doctrina'] },
+  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['p3-mg'], 'Doctrina Imperatives': ['rg-doctrina'] },
   'cp-amonhotekhs-guard': { 'Iron Will': ['fight-on 2'], 'Plasmacyte': ['plasmacyte'] },
   'cp-the-vardenghast-swarm': { 'Pouncing Leap': ['pouncing-leap'], 'Bio-stimulus': ['rg-fnp-aura 6 6'], 'Disruption Bombardment': ['rg-pin'], 'Bio-Reserves': ['rg-bioreserve'] },
   'cp-coven-of-agonies': { "Torturer's Craft": ['rg-shockhit'], 'Fear Incarnate': ['rg-ld-aura 6'] },
@@ -14388,17 +14405,17 @@ const RG_ENH = {
   'Battle-line Veterans': { fx: [], data: c => rgWeap(c, /bolt rifle/i, w => { w.rapid = Math.max(+w.rapid || 0, 1); }) },
   'Bountiful Regeneration': { fx: ['heal-command 1'] },
   'Masterful Fighter': { fx: ['mod s+2 melee self', 'mod ap+1 melee self'] },
-  'Overwhelming Charge': { fx: ['pile6'] },
+  'Overwhelming Charge': { fx: ['pile-d33'] },
   'Supreme Combatant': { fx: ['mod sus1 self'] },
   'Aggressive Response': { fx: ['ts-surge hit 1 d3'] },
-  'Lone Hunter': { fx: ['kw-add stealth'], data: (c, L) => { const b = L ? c.leader : c; b.T = (+b.T || 4) + 1; } },
+  'Lone Hunter': { fx: ['kw-add stealth', 'lone-9'], data: (c, L) => { const b = L ? c.leader : c; b.T = (+b.T || 4) + 1; } },
   'Righteous Fervour': { fx: ['mod d+1 melee self', 'mod wound+1 melee'] },
   'Divine Miracle': { fx: ['rg-heal-once self'] },
   'Comrades in Wrath': { fx: ['charge+1'] },
   'Shattering Charge': { fx: ['rg-chargeshock'] },
   "Extra Platin'": { fx: [], data: (c, L) => { const b = L ? c.leader : c; b.Sv = Math.min(+b.Sv || 6, 3); b.inv = b.inv ? Math.min(b.inv, 4) : 4; } },
   'Rallying War Cry': { fx: ['rg-rally'] },
-  "Seer's Hand": { fx: ['heal-command 2'] },
+  "Seer's Hand": { fx: ['p3-seer'] },
   'Guided Jump': { fx: [], data: c => { c.scouts = Math.max(+c.scouts || 0, 6); } },
   'Purifying Force': { fx: ['rg-once battle melee lethal if-charged'] },
   'Warp-tainted Shells': { fx: [], data: c => rgWeap(c, /infernal cannon/i, w => { w.xkw = (w.xkw || []).concat(['psychic']); }) },
@@ -14797,14 +14814,21 @@ function rgAiMoveAfterShot(u) {
   log(`${name}: ${u.name} ${d > 0.1 ? `moves ${d.toFixed(1)}" toward the ${o.name} objective` : 'stays put'} and can't charge this turn.`, 'ai');
 }
 /* Skulking Horrors / Foresight of the Changer: free reactive Normal moves when an enemy ends a move within 8" (your units only, like the other reactive moves) */
-async function rgFreeReact(enemy) {
-  if (!rgOn() || !enemy || enemy.side !== 'ai' || !enemy.alive) return;
-  for (const u of aliveSide('player')) {
+async function rgFreeReact(enemy, side) {
+  side = side || 'player';
+  if (!rgOn() || !enemy || enemy.side === side || !enemy.alive) return;
+  const auto = p3Auto(side);
+  for (const u of aliveSide(side)) {
     if (!u.alive || !u.placed || u.reserve || isEngaged(u) || edge(u, enemy) > 8) continue;
     let nm = null, dist = null;
     if (abIn(u, /^skulking horrors/i) && u.skPh !== G.phaseNo) { nm = 'Skulking Horrors'; dist = 'D6'; }
     else if (abIn(u, /^(enhancement: )?foresight of the changer/i) && u.fcTurn !== G.turnNo) { nm = 'Foresight of the Changer'; dist = 'D3+1'; }
     if (!nm) continue;
+    if (auto) {
+      if (!p3ReactWant(u, enemy, nm === 'Skulking Horrors' ? 3.5 : 3)) continue;
+      if (nm === 'Skulking Horrors') u.skPh = G.phaseNo; else u.fcTurn = G.turnNo;
+      p3ReactMove(u, enemy, rollExpr(parseDice(dist)), nm, dist); render(); continue;
+    }
     const r0 = await askPlayer({ kind: 'yesno', strat: 'rg-free-react', text: `${nm}: ${enemy.name} ended a move within 8" of ${u.name}. Make a Normal move of up to ${dist}"?`, yes: 'Move', no: 'Stay' });
     if (r0 !== 'yes') continue;
     if (nm === 'Skulking Horrors') u.skPh = G.phaseNo; else u.fcTurn = G.turnNo;
@@ -14834,8 +14858,8 @@ const rgMarkStrat = (src, effs, txt, until, ranged, whoF) => u => { const t = rg
 Object.assign(GS, {
   'bring-it-down': { ph: 'fight', who: u => cpPat(u) === 'cp-askars-wolfpack', mods: ['mod anti-mv4 melee'], txt: 'melee weapons have [ANTI-MONSTER 4+] and [ANTI-VEHICLE 4+] this phase.', cpAi: (u, ph) => cpEng(u, ph) && engagedWith(u).some(isMV) },
   'relentless-aggression': { ph: 'fight', who: u => cpPat(u) === 'cp-assault-force', mods: [], set: u => { u.dg.devout = true; }, txt: 'can consolidate up to 6" this phase.', cpAi: rgFightObj },
-  'gilded-spear': { ph: 'fight', who: u => cpPat(u) === 'cp-tristraens-gilded-blades', mods: [], set: u => { u.dg.devout = true; }, txt: 'can consolidate up to D3+3" (6" here) this phase.', cpAi: rgFightObj },
-  'exigent-assignments': { ph: 'fight', who: u => cpPat(u) === 'cp-crowes-sanctifiers', mods: [], set: u => { u.dg.devout = true; }, txt: 'can consolidate up to D3+3" (6" here) this phase.', cpAi: rgFightObj },
+  'gilded-spear': { ph: 'fight', who: u => cpPat(u) === 'cp-tristraens-gilded-blades', mods: [], set: u => { u.dg.d33 = true; }, txt: 'can consolidate up to D3+3" this phase.', cpAi: rgFightObj },
+  'exigent-assignments': { ph: 'fight', who: u => cpPat(u) === 'cp-crowes-sanctifiers', mods: [], set: u => { u.dg.d33 = true; }, txt: 'can consolidate up to D3+3" this phase.', cpAi: rgFightObj },
   'point-blank-fusillade': { ph: 'shoot', who: u => cpPat(u) === 'cp-bane-slayers-bulwark', mods: [], set: u => { u.dg.cq = true; }, txt: 'its ranged attacks have [CLOSE-QUARTERS] this phase.', cpAi: () => false },
   'embroiling-energies': { ph: 'shoot', who: u => cpPat(u) === 'cp-prism-of-zadophon' && /rubric/i.test(u.name), mods: ['mod hit+1 ranged wn:malefic'], set: u => { u.dg.cq = true; }, txt: 'its malefic curse weapon has +1 to Hit and [CLOSE-QUARTERS] this phase.', cpAi: (u, ph) => cpShootNow(u, ph) && u.ranged.some(w => /malefic/i.test(w.name)) },
   'focused-strikes': { ph: 'shoot', who: u => cpPat(u) === 'cp-kygharils-protectors', mods: [], set: rgMarkStrat('Focused Strikes', ['rr-wound-1s'], 're-roll Wound rolls of 1 (ranged)', () => ({ ph: G.phaseNo }), true), txt: 'marks the best enemy target: your ranged attacks against it re-roll Wound rolls of 1 this phase.', cpAi: (u, ph) => ph === 'shooting' && G.round >= 2 && cpShootNow(u, ph) },
@@ -14870,6 +14894,286 @@ for (const k of ['point-blank-fusillade', 'angelic-terror', 'bring-it-down', 're
   };
 }
 DET_UNIT['point-blank-fusillade'].pred = u => cpPat(u) === 'cp-bane-slayers-bulwark' && u.alive && u.placed && !u.shot && isEngaged(u) && !isMV(u) && u.ranged.length > 0;   /* it is for units that could not shoot while engaged */
+/* ---- rules coverage pass 3 (2026-12-02) ----
+   Reactive moves for the AI (and the self-play defender), the one-sided Combat Patrol stratagems for both sides,
+   Grot Infestation, Swift Embarkation, Warrior Elite, Gate of Infinity, D3+3" moves, Lone Operative 9", Seer's Hand,
+   Tears of Isha, Spirit Mark, Engulfing Flames, Mechanical Guidance, Fear Incarnate, Bladeguard, Thrill Seekers'
+   targeting limits and Dark Pacts as a choice. Names start with p3. */
+const p3d3 = () => Math.ceil(d6() / 2);
+const p3Auto = side => side === 'ai' ? !(G && G.hot) && !(typeof ONL !== 'undefined' && ONL.on) : !!(typeof window !== 'undefined' && window.SP && SP.live && SP.defReact);
+/* a sync stratagem for either side: the AI (or the self-play defender) spends it when it has a CP to spare */
+function p3StratSync(side, slug, u) {
+  if (side === 'ai') return rgStratSync(side, slug, u);
+  if (!p3Auto(side)) return false;
+  const s = detFindFor(side, slug); if (!s || !canStrat(side, s.slug, s.cost, u) || G.cp[side] < s.cost + 1 - cpLate()) return false;
+  SNAME[s.slug] = s.name; return !!useStrat(side, s.slug, s.cost, u);
+}
+/* ---- reactive Normal moves made by the computer ---- */
+function p3ReactGoal(u, enemy) {
+  const side = u.side, foes = aliveSide(other(side)).filter(e => e.placed && !e.reserve && !isAircraft(e));
+  if (!foes.length) return null;
+  const onObj = OBJ.find(o => objIn(u, o));
+  const rw = usableRanged(u);
+  const mel = Math.max(0, ...foes.map(e => expDmg(u, u.melee, e, false, false)));
+  const rng = rw.length ? Math.max(0, ...foes.map(e => expDmg(u, rw, e, true, false))) : 0;
+  if (mel >= 1 && mel > rng * 1.2 && !(onObj && controller(onObj) === side)) {
+    const t = foes.slice().sort((a, b) => expDmg(u, u.melee, b, false, false) / (1 + edge(u, b) / 6) - expDmg(u, u.melee, a, false, false) / (1 + edge(u, a) / 6))[0];
+    if (t && edge(u, t) <= 18 && edge(u, t) > 9) return { x: t.x, y: t.y, stop: t.r + u.r + ENG + 0.3, why: `toward ${t.name}` };
+  }
+  if (!onObj) {
+    const o = OBJ.filter(o => controller(o) !== side).sort((a, b) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y))[0];
+    if (o && Math.hypot(u.x - o.x, u.y - o.y) - u.r - (o.R || OBJ_R) <= 9) return { x: o.x, y: o.y, stop: Math.max(0.2, (o.R || OBJ_R) + u.r - 0.8), why: `toward the ${o.name} objective` };
+  }
+  if (enemy && !onObj && enemy.alive && edge(u, enemy) <= 12 && expDmg(enemy, enemy.melee, u, false, false) > Math.max(1, expDmg(u, u.melee, enemy, false, false) * 1.5)) {
+    const dx = u.x - enemy.x, dy = u.y - enemy.y, d = Math.hypot(dx, dy) || 1;
+    return { x: Math.max(1, Math.min(BW - 1, u.x + dx / d * 12)), y: Math.max(1, Math.min(BH - 1, u.y + dy / d * 12)), stop: 0.2, why: `away from ${enemy.name}` };
+  }
+  return null;
+}
+function p3ReactWant(u, enemy, avg) {
+  const g = p3ReactGoal(u, enemy); if (!g) return false;
+  const p = planToward(u, g.x, g.y, avg, g.stop, false, null, {});
+  return !!(p && p.len >= 1);
+}
+function p3ReactMove(u, enemy, r, name, dsc) {
+  const g = p3ReactGoal(u, enemy);
+  const d = g ? moveToward(u, g.x, g.y, r, g.stop, false, null, {}) : 0;
+  if (d > 0.05) u.movedDist = (u.movedDist || 0) + d;
+  log(`${name}: ${u.name} ${d > 0.05 ? `moves ${d.toFixed(1)}" ${g.why}` : 'stays put'} (rolled ${dsc === r ? r : dsc + ' = ' + r}").`, u.side);
+}
+/* the AI reacts when one of your units ends a move */
+function p3PlayerMoved(u) {
+  if (!G || G.stage !== 'battle' || G.active !== 'player' || !u || u.side !== 'player' || !u.alive || isAircraft(u) || !(u.movedDist > 0.1)) return;
+  if (!p3Auto('ai')) return;
+  reactMovesSide('ai', 'oppmove', u).then(() => render()).catch(() => { });
+}
+/* Born Hunters needs to know who a falling-back unit left (the AI already records it; now your units do too) */
+{ const f0 = fallBackAfter; fallBackAfter = function (u) { try { u.aiFBFrom = (G.fbEng || []).slice(); } catch (e) { } return f0.apply(this, arguments); }; }
+/* ---- Brute Speed for the AI: change a low Advance roll to a 6 ---- */
+{ const a0 = advRoll; advRoll = function (u) {
+  const r = a0.apply(this, arguments);
+  try {
+    if (rgOn() && u && (u.side === 'ai' || p3Auto(u.side)) && G.active === u.side && G.phase === 'movement' && cpPat(u) === 'cp-the-vardenghast-swarm' && u.rgAdv6 !== G.turnNo && r - advBonus(u) <= 2 && G.round >= 2 && p3StratSync(u.side, 'brute-speed', u)) {
+      u.rgAdv6 = G.turnNo; log(`${u.side === 'ai' ? 'The AI uses' : 'You use'} Brute Speed: ${u.name}'s Advance roll of ${r - advBonus(u)} becomes a 6.`, u.side);
+      return 6 + advBonus(u);
+    }
+  } catch (e) { }
+  return r;
+}; }
+/* ---- Skulking Hunters for you (start of the AI's Shooting phase) ---- */
+async function p3SkulkAsk() {
+  if (!rgOn() || p3Auto('player') || rgPid(aliveSide('player')[0] || {}) !== 'cp-the-vardenghast-swarm') return;
+  const s = detFindFor('player', 'skulking-hunters'); if (!s || !canStrat('player', s.slug, s.cost)) return;
+  const c = aliveSide('player').filter(x => has(x, 'infantry') && x.placed && !x.reserve && !isEngaged(x) && canStrat('player', s.slug, s.cost, x))
+    .map(x => ({ x, n: rgFoes('player').filter(e => usableRanged(e).length && edge(e, x) <= detRange(x) && edge(e, x) > detRange(x) - 6).length })).filter(o => o.n > 0).sort((a, b) => b.n - a.n)[0];
+  if (!c) return;
+  if (!(await askStrat(s, `Start of the AI's Shooting phase. Use ${s.name} (${s.cost} CP) on ${c.x.name}? It has -6" detection range this phase, which hides it from ${plural(c.n, 'enemy unit')}.`)) || !useDetStrat(s, c.x)) return;
+  c.x.rgDetAdd = { ph: G.phaseNo, add: -6 }; log(`Skulking Hunters: ${c.x.name} has -6" detection range this phase.`, 'player');
+}
+/* ---- Bestial Dominance for you: asked after the attack that destroyed the unit ---- */
+async function p3BestialAsk() {
+  const ids = (G.p3Bestial || []).splice(0);
+  for (const id of ids) {
+    const k = G.units.find(x => x.id === id); if (!k || !k.alive) continue;
+    if (!(await rgStrat('player', 'bestial-dominance', k, `${k.name} destroyed an enemy unit. Use Bestial Dominance? It has +1 OC for the rest of the battle.`))) continue;
+    k.OC = (+k.OC || 0) + 1; log(`Bestial Dominance: ${k.name} has +1 OC for the rest of the battle.`, 'player');
+  }
+}
+/* ---- Grot Infestation: once per battle a destroyed Gretchin unit goes back into Strategic Reserves at full strength, with Deep Strike ---- */
+function p3OnDestroyed(u) {
+  if (!rgOn() || !u) return;
+  if (abIn(u, /^grot infestation/i) && !u.p3GrotUsed && G.round < 5) (G.p3Pend = G.p3Pend || []).push(u.id);
+  const k = G.curAtt;
+  if (k && k.side === 'player' && k.side !== u.side && k.alive && !p3Auto('player') && /wulfen/i.test(k.name) && rgPid(k) === 'cp-askars-wolfpack' && (G.phase === 'shooting' || G.phase === 'fight')) (G.p3Bestial = G.p3Bestial || []).push(k.id);
+}
+function p3GrotReturn() {
+  for (const id of (G.p3Pend || []).splice(0)) {
+    const u = G.units.find(x => x.id === id); if (!u || u.alive || u.p3GrotUsed) continue;
+    u.p3GrotUsed = true;
+    Object.assign(u, { alive: true, models: u.start, cur: mW(u), placed: false, reserve: true, x: -50, y: -50, shocked: false, embarkedIn: null, cpRes: 0, fought: false, charged: false, arrived: false });
+    if (!has(u, 'deep strike')) u.kw = (u.kw || []).concat(['deep strike']);
+    G.turnKilled = (G.turnKilled || []).filter(x => x !== u); G.turnAll = (G.turnAll || []).filter(x => x !== u);
+    log(`Grot Infestation: more grots crawl out of the scrap. ${u.name} returns to Strategic Reserves at full strength and gains Deep Strike (once per battle).`, u.side);
+  }
+}
+/* ---- end of the opponent's Fight phase: Gate of Infinity (Crowe's Sanctifiers) and Swift Embarkation (Sudden Dawn Cadre) ---- */
+async function p3OppFightEnd(side) {
+  if (!rgOn() || G.active === side) return;
+  /* Swift Embarkation */
+  if (rgPid(aliveSide(side)[0] || {}) === 'cp-sudden-dawn-cadre') {
+    const s = detFindFor(side, 'swift-embarkation');
+    if (s && canStrat(side, s.slug, s.cost)) {
+      const pairs = [];
+      for (const u of aliveSide(side).filter(u => has(u, 'infantry') && u.placed && !u.reserve && !u.embarkedIn && !isEngaged(u) && u.models > 0))
+        for (const t of aliveSide(side).filter(t => has(t, 'transport') && t.placed && !t.reserve && !isEngaged(t) && canLoad(t, u) && Math.hypot(u.x - t.x, u.y - t.y) - t.r + u.r <= 6 + 1e-6)) pairs.push({ u, t });
+      let pick = null;
+      if (side === 'player' && !p3Auto(side)) { for (const p of pairs) if (await askStrat(s, `End of the AI's Fight phase. Use ${s.name} (${s.cost} CP)? ${p.u.name} embarks within ${p.t.name}.`)) { pick = p; break; } }
+      else pick = pairs.find(p => !OBJ.some(o => objIn(p.u, o)) && (belowHalf(p.u) || aliveSide(other(side)).some(e => e.placed && !e.reserve && e.melee.length && edge(p.u, e) <= 9 && expDmg(e, e.melee, p.u, false, false) >= totalModels(p.u) * (+p.u.W || 1) * 0.4))) || null;
+      if (pick && (side === 'player' && !p3Auto(side) ? useDetStrat(s, pick.u) : (G.cp[side] >= s.cost + 1 - cpLate() && (SNAME[s.slug] = s.name, useStrat(side, s.slug, s.cost, pick.u))))) {
+        embarkInto(pick.t, pick.u); log(`Swift Embarkation: ${pick.u.name} embarks within ${pick.t.name}.`, side); render();
+      }
+    }
+  }
+  /* Gate of Infinity: up to 2 unengaged units go into Strategic Reserves and arrive in the next Movement phase */
+  if (G.round >= 5) return;
+  const gk = aliveSide(side).filter(u => abIn(u, /^gate of infinity/i) && u.placed && !u.reserve && !u.embarkedIn && !isEngaged(u) && u.models + (leaderUp(u) ? 1 : 0) > 0);
+  if (!gk.length) return;
+  let picks = [];
+  if (side === 'player' && !p3Auto(side)) {
+    for (const u of gk) {
+      if (picks.length >= 2) break;
+      const r = await askPlayer({ kind: 'yesno', strat: 'gate-of-infinity', text: `Gate of Infinity: put ${u.name} into Strategic Reserves? It can arrive in your next Movement phase, wholly within 6" of a battlefield edge and more than 8" from every enemy (or anywhere with Deep Strike).`, yes: 'Teleport out', no: 'Stay' });
+      if (r === 'yes') picks.push(u);
+    }
+  } else picks = gk.filter(u => p3GateWant(u)).slice(0, 2);
+  for (const u of picks) {
+    Object.assign(u, { placed: false, reserve: true, x: -50, y: -50, p3Gate: G.turnNo, cpRes: 0 });
+    log(`Gate of Infinity: ${u.name} steps through the warp into Strategic Reserves.`, side);
+  }
+  if (picks.length) render();
+}
+function p3GateWant(u) {
+  const side = u.side, foes = aliveSide(other(side)).filter(e => e.placed && !e.reserve);
+  if (OBJ.some(o => objIn(u, o) && controller(o) === side)) return false;
+  if (!foes.length) return false;
+  const near = Math.min(...foes.map(e => edge(u, e)));
+  const objD = Math.min(...OBJ.filter(o => controller(o) !== side).map(o => Math.hypot(u.x - o.x, u.y - o.y)).concat([99]));
+  const meleeU = u.melee.length && Math.max(...foes.map(e => expDmg(u, u.melee, e, false, false))) > (usableRanged(u).length ? Math.max(...foes.map(e => expDmg(u, usableRanged(u), e, true, false))) : 0);
+  return near > moveOf(u) + 9 && objD > moveOf(u) + 4 && (meleeU || near > 24);
+}
+{ const ok0 = arriveOk; arriveOk = function (u, x, y) {
+  const r = ok0.apply(this, arguments);
+  if (!r || !u || !u.p3Gate) return r;
+  return !(G.round < 3 && zoneDist(zoneOf(other(u.side)), x, y) < u.r);
+}; }
+/* ---- Warrior Elite (Kasrkin): once per battle round a second Order, chosen at the start of a phase ---- */
+const hasOrd = (u, k) => orderOf(u) === k || (!!u && u.p3Ord2 && u.p3Ord2.k === k && !u.shocked && u.faction === 'Astra Militarum');
+function p3WarriorElite(ph) {
+  for (const u of G.units.filter(u => u.alive && u.placed && !u.reserve && abIn(u, /^warrior elite/i) && u.p3WeRound !== G.round && u.models > 0 && !u.shocked)) {
+    const mine = G.active === u.side, foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve);
+    const near = foes.length ? Math.min(...foes.map(e => edge(u, e))) : 99;
+    let k = null;
+    if (mine && ph === 'movement' && near > 14) k = 'move';
+    else if (mine && ph === 'shooting' && usableRanged(u).length && foes.some(e => visible(u, e) && usableRanged(u).some(w => edge(u, e) <= w.range))) k = hasOrd(u, 'aim') ? ((u.ranged || []).some(w => w.rapid) ? 'rank' : null) : 'aim';
+    else if (ph === 'fight' && isEngaged(u)) k = hasOrd(u, 'bayonets') ? null : 'bayonets';
+    else if (!mine && ph === 'shooting' && near <= 30 && (+u.Sv || 7) > 3) k = hasOrd(u, 'cover') ? null : 'cover';
+    if (!k) continue;
+    u.p3WeRound = G.round; u.p3Ord2 = { k };
+    log(`Warrior Elite: ${u.name} also follows <b>${OR_LIST[k]}</b> (${OR_TXT[k]}) until the start of its next Command phase.`, u.side);
+  }
+}
+/* ---- Seer's Hand, Tears of Isha, Spirit Mark (Kygharil's Protectors) ---- */
+const p3Wraith = v => has(v, 'wraith construct') || /wraith(blades|guard|lord|knight)/i.test(v.name || '');
+function p3Kygharil(ph, side) {
+  if (ph === 'command') for (const u of aliveSide(side).filter(u => hasFx(u, 'p3-tears') && u.placed && !u.reserve)) {
+    const v = aliveSide(side).filter(v => p3Wraith(v) && v.placed && !v.reserve && (v === u || edge(u, v) <= 6) && (v.models < v.start || v.cur < mW(v))).sort((a, b) => (b.start - b.models) - (a.start - a.models))[0];
+    if (!v) continue;
+    if (v.models < v.start && v.models > 0) { v.models++; log(`Tears of Isha: one destroyed model returns to ${v.name}.`, side); }
+    else { const h = healUnit(v, p3d3()); log(`Tears of Isha: ${v.name} heals ${plural(h.wounds + (h.leader || 0), 'wound')}.`, side); }
+  }
+  if (ph === 'shooting') for (const u of aliveSide(side).filter(u => hasFx(u, 'p3-seer') && u.placed && !u.reserve)) {   /* end of your Movement phase */
+    const v = aliveSide(side).filter(v => /wraithblade/i.test(v.name) && v.placed && !v.reserve && (v === u || edge(u, v) <= 12)).sort((a, b) => (b.start - b.models) - (a.start - a.models))[0];
+    if (!v) continue;
+    const h = healUnit(v, p3d3()); v.p3Prec = G.turnNo;
+    log(`Seer's Hand: ${v.name}${h.wounds || h.back ? ` heals ${plural(h.wounds + (h.leader || 0), 'wound')}${h.back ? ' and returns ' + plural(h.back, 'model') : ''} and` : ''} has [PRECISION] until your next Movement phase.`, side);
+  }
+  if (ph === 'movement') for (const u of aliveSide(side).filter(u => hasFx(u, 'p3-spiritmark') && u.placed && !u.reserve)) {
+    const wc = aliveSide(side).filter(v => p3Wraith(v) && v.placed && !v.reserve && (v === u || edge(u, v) <= 6));
+    for (const v of wc) {
+      const t = aliveSide(other(side)).filter(e => e.placed && !e.reserve && visible(v, e)).sort((a, b) => edge(v, a) - edge(v, b))[0];
+      if (!t) continue;
+      v.p3Mark = { t: t.id, turn: G.turnNo };
+      log(`Spirit Mark: ${v.name} has [SUSTAINED HITS 1] against ${t.name} until your next Movement phase.`, side);
+    }
+  }
+}
+/* ---- Fear Incarnate: enemy units below Starting Strength within 6" take a Battle-shock test too ---- */
+const p3Fear = u => !!(G && G.cpMode && u && u.models < u.start && aliveSide(other(u.side)).some(v => v.placed && !v.reserve && abIn(v, /^fear incarnate/i) && edge(u, v) <= 6));
+/* ---- Thrill Seekers: after an Advance or Fall Back, no targets it started the turn engaged with, or that another unit already charged or attacked this phase ---- */
+function p3TsBlock(att, t) {
+  if (!G || !G.cpMode || G.stage !== 'battle' || !att || !t || G.active !== att.side || !(att.advanced || att.fellBack)) return false;
+  if (!fxAll(att).some(x => x.a && /thrill seekers/i.test(x.a.name || ''))) return false;
+  if (att.p3EngStart && att.p3EngStart.turn === G.turnNo && att.p3EngStart.ids.includes(t.id)) return true;
+  return !!(t.p3Tgt && t.p3Tgt.ph === G.phaseNo && t.p3Tgt.ids.some(id => id !== att.id));
+}
+const p3Targeted = (u, t) => { if (!G || !t) return; if (!t.p3Tgt || t.p3Tgt.ph !== G.phaseNo) t.p3Tgt = { ph: G.phaseNo, ids: [] }; if (!t.p3Tgt.ids.includes(u.id)) t.p3Tgt.ids.push(u.id); };
+{ const s0 = doShoot; doShoot = async function (u, t) { try { p3Targeted(u, t); } catch (e) { } const r = await s0.apply(this, arguments); try { if (u && u.side === 'player') await p3BestialAsk(); } catch (e) { } return r; }; }
+{ const c0 = doCharge; doCharge = function (u, t) { try { p3Targeted(u, t); } catch (e) { } return c0.apply(this, arguments); }; }
+{ const cs0 = chargeSpot; chargeSpot = function (u, t) { if (p3TsBlock(u, t) && G.phase === 'charge') return null; return cs0.apply(this, arguments); }; }
+{ const rf0 = resolveFight; resolveFight = async function (u) { const r = await rf0.apply(this, arguments); try { if (u && u.side === 'player') await p3BestialAsk(); } catch (e) { } return r; }; }
+/* ---- D3+3" pile-ins and consolidations (Overwhelming Charge, Gilded Spear, Exigent Assignments) ---- */
+function p3D33(u) {
+  if (u.p3D33 && u.p3D33.ph === G.phaseNo) return u.p3D33.v;
+  const v = p3d3() + 3; u.p3D33 = { ph: G.phaseNo, v };
+  log(`${u.name} rolls D3+3 for its ${G.fight && G.fight.finishing ? 'consolidation' : 'pile-in'}: ${v}".`, u.side);
+  return v;
+}
+const p3CloseD33 = u => {
+  if (!G) return false;
+  const cons = !!(G.fight && G.fight.finishing);
+  return (cons && !!(u.dg && u.dg.d33)) || (!cons && hasFx(u, 'pile-d33'));
+};
+/* ---- attack modifiers (called from rgMods) ---- */
+function p3Mods(u, w, t, shooting, r, N) {
+  if (!rgOn()) return;
+  const ph = G.phaseNo;
+  if (u.p3Prec !== undefined && G.turnNo - u.p3Prec <= 1 && /wraithblade/i.test(u.name)) { r.prec = true; N("Seer's Hand"); }
+  if (u.p3Mark && u.p3Mark.t === t.id && G.turnNo - u.p3Mark.turn <= 1) { r.sus = Math.max(r.sus, 1); N('Spirit Mark'); }
+  if (shooting && hasFx(u, 'p3-engulf') && has(t, 'infantry') && (u.p3EngPh === ph || !u.p3EngUsed)) { u.p3EngUsed = true; u.p3EngPh = ph; r.antiN = r.antiN ? Math.min(r.antiN, 3) : 3; N('Engulfing Flames'); }
+  /* Mechanical Guidance: once per turn, a Purge Corps unit within 12" of (or visible to) the Skitarii Marshal re-rolls Wound rolls; spent when it wounds on 4+ or worse */
+  if (rgPid(u) === 'cp-purge-corps-deltic-9') {
+    const S = G.p3MG = G.p3MG || {}, k = u.side, cur = S[k];
+    const live = cur && cur.turn === G.turnNo && cur.id === u.id && cur.ph === ph;
+    if (live || (!(cur && cur.turn === G.turnNo) && woundNeed(+w.S || 4, +t.T || 4) >= 4 && aliveSide(u.side).some(v => v.placed && !v.reserve && abIn(v, /^mechanical guidance/i) && (v === u || edge(u, v) <= 12 || visible(v, u))))) {
+      if (!live) S[k] = { turn: G.turnNo, id: u.id, ph };
+      r.rrWound = 'all'; N('Mechanical Guidance');
+    }
+  }
+  /* Bladeguard (Vengeful Brethren): once per turn, +1 to Hit when it is selected to fight first, -1 to be hit when it is attacked first */
+  const bg = x => abIn(x, /^bladeguard/i) && rgPid(x) === 'cp-vengeful-brethren';
+  if (!shooting && bg(u)) { if (!u.p3BG || u.p3BG.turn !== G.turnNo) u.p3BG = { turn: G.turnNo, opt: 'atk' }; if (u.p3BG.opt === 'atk') { r.hit += 1; N('Bladeguard'); } }
+  if (bg(t) && t.side !== u.side) { if (!t.p3BG || t.p3BG.turn !== G.turnNo) t.p3BG = { turn: G.turnNo, opt: 'def' }; if (t.p3BG.opt === 'def') { r.hit -= 1; N('Bladeguard (-1 to Hit)'); } }
+}
+{ const m0 = rgMods; rgMods = function (u, w, t, shooting, r, N) { m0.apply(this, arguments); try { p3Mods(u, w, t, shooting, r, N); } catch (e) { } }; }
+/* ---- Dark Pacts: optional, and the ability is chosen for the target (Lethal Hits when wounding on 5+, otherwise Sustained Hits 1) ---- */
+function p3PactTarget(u, shooting) {
+  const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve);
+  if (!shooting) return engagedWith(u)[0] || null;
+  const ws = usableRanged(u);
+  return foes.filter(e => visible(u, e) && ws.some(w => edge(u, e) <= w.range)).sort((a, b) => expDmg(u, ws, b, true, false) - expDmg(u, ws, a, true, false))[0] || null;
+}
+function p3PactWorth(u) {   /* skip it when a failed test (D3 mortal wounds) would likely wipe out a fragile unit */
+  const ld = ldOf(u), pFail = (() => { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b < ld) n++; return n / 36; })();
+  const left = (u.models > 0 ? (u.models - 1) * (+u.W || 1) + u.cur : 0) + (leaderUp(u) ? liveLeaders(u).reduce((a, l) => a + l.cur, 0) : 0);
+  return !(left <= 2 && pFail >= 0.25);
+}
+function p3PactKind(u, shooting, t) {
+  const ws = shooting ? usableRanged(u) : (u.melee || []);
+  if (!t || !ws.length) return ws.some(w => avgDice(parseDice(String(w.A))) >= 2) ? 'sus' : 'lethal';
+  const w = ws.slice().sort((a, b) => expDmg(u, [b], t, shooting, false) - expDmg(u, [a], t, shooting, false))[0];
+  return woundNeed(+w.S || 4, +t.T || 4) >= 5 ? 'lethal' : 'sus';
+}
+/* ---- phase start hook (called from setPhase after rgPhaseStart) ---- */
+function p3PhaseStart(ph) {
+  if (!rgOn() || !G.active) return;
+  const side = G.active;
+  p3GrotReturn();
+  if (ph === 'command') {
+    for (const u of aliveSide(side)) u.p3EngStart = { turn: G.turnNo, ids: engagedWith(u).map(e => e.id) };
+    for (const u of aliveSide(side)) if (u.p3Ord2) u.p3Ord2 = null;   /* Warrior Elite lasts until the start of your next Command phase */
+  }
+  p3Kygharil(ph, side);
+  p3WarriorElite(ph);
+  /* Skulking Hunters for the self-play defender (the real player is asked in p3SkulkAsk) */
+  if (ph === 'shooting') {
+    const opp = other(side);
+    if (opp === 'player' && p3Auto('player') && rgPid(aliveSide(opp)[0] || {}) === 'cp-the-vardenghast-swarm') {
+      const v = aliveSide(opp).filter(x => has(x, 'infantry') && x.placed && !x.reserve && !isEngaged(x)).map(x => ({ x, n: rgFoes(opp).filter(e => usableRanged(e).length && edge(e, x) <= detRange(x) && edge(e, x) > detRange(x) - 6).length })).filter(o => o.n > 0).sort((a, b) => b.n - a.n)[0];
+      if (v && p3StratSync(opp, 'skulking-hunters', v.x)) { v.x.rgDetAdd = { ph: G.phaseNo, add: -6 }; log(`Skulking Hunters: ${v.x.name} has -6" detection range this phase.`, opp); }
+    }
+  }
+}
+for (const k of ['swift-embarkation']) if (!DET_SIM.includes(k)) DET_SIM.push(k);
 /* ============ COMBAT PATROL ARMY RULES (11th edition Combat Patrol pages, Nov 2026) ============
    Blessings of Khorne + Bloodshed points (World Eaters), Thrill Seekers (Emperor's Children), Dark Pacts gating (Heretic Astartes only),
    Binding Ritual for the Cult Ritual mission (Thousand Sons), Power from Pain (Drukhari), For the Greater Good (T'au), Battle Focus (Aeldari),
@@ -14877,7 +15181,7 @@ DET_UNIT['point-blank-fusillade'].pred = u => cpPat(u) === 'cp-bane-slayers-bulw
 const CA_RULES = {
   'Blessings of Khorne': { text: 'Army rule: at the start of each battle round roll 8D6 (plus 1D6 per Bloodshed Point, then lose them) and activate up to two Blessings until the end of the round: Unbridled Bloodlust (double 1+, +1 to charge rolls), Rage-Fuelled Invigoration (double 2+, 6" pile-in and consolidation), Martial Excellence (double 3+, melee [SUSTAINED HITS 1]), Total Carnage (double 4+, a model destroyed in melee before it fought fights on a 4+), Warp Blades (double 5+, melee [LETHAL HITS]), Decapitating Strikes (triple 1+, melee attacks against INFANTRY have [DEVASTATING WOUNDS]). Simulated; the dice needed for every Blessing except Warp Blades are assumed.', fx: ['ca-khorne'] },
   'Icon of Khorne': { fx: ['ca-icon-khorne'] },
-  'Pact of Excess / Thrill Seekers': { text: 'Army rule (Thrill Seekers): this unit can shoot and declare a charge in a turn in which it Advanced or Fell Back. Simulated (the targeting limits after an Advance or Fall Back are not).', fx: ['perm shoot-adv shoot-fb charge-adv charge-fb'] },
+  'Pact of Excess / Thrill Seekers': { text: 'Army rule (Thrill Seekers): this unit can shoot and declare a charge in a turn in which it Advanced or Fell Back. After an Advance or Fall Back it cannot target a unit it started the turn engaged with, or one another unit already charged or attacked this phase. Pact of Excess only limits list building (no Legions of Excess army). Simulated.', fx: ['perm shoot-adv shoot-fb charge-adv charge-fb'] },
   'Dark Pacts': { text: 'Army rule: when selected to shoot or fight, take a Leadership test (D3 mortal wounds on a fail), then the weapons gain [LETHAL HITS] or [SUSTAINED HITS 1] until the end of the phase. Simulated.' },
   'Chaos Icon': { fx: ['dp-reroll'] },
   'Unholy Bloodshed': { fx: ['dp-bloodshed'] },

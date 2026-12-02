@@ -6,12 +6,12 @@ Checked 2026-11-30 against the code (`CP_ABFX`/`CP_ABFX2`, `GS`, `CP_REACT`, `FO
 
 Combat Patrol, all 24 patrols, 307 rules (detachment rules, stratagems, enhancements, army rules, datasheet abilities):
 
-| | Before pass 1 | After pass 1 | After pass 2 |
-|---|---|---|---|
-| Simulated | 158 | 242 | 262 |
-| Partly (approximation, or one side only) | – | 24 | 28 |
-| Not simulated | 136 | 27 | 3 |
-| No game effect here (already in the profile, list building, transport capacity) | 13 | 14 | 14 |
+| | Before pass 1 | After pass 1 | After pass 2 | After pass 3 |
+|---|---|---|---|---|
+| Simulated | 158 | 242 | 262 | 287 |
+| Partly (approximation, or one side only) | – | 24 | 28 | 6 |
+| Not simulated | 136 | 27 | 3 | 0 |
+| No game effect here (already in the profile, list building, transport capacity) | 13 | 14 | 14 | 14 |
 
 "Before" is a strict count (a rule counts only if some code is attached to it). The biggest single cause of the gap: about 40 datasheet abilities had no effect because the patrol text is paraphrased and the text parser (`autoMods`) did not recognise it, even though the engine already had the effect (Plasmacyte, Zealot, Psychic Guidance, Melta Mine, Defend the Divine Work, Nuncio-Aquila and others). They are now mapped by name.
 
@@ -53,21 +53,55 @@ Pass 2 is written straight into `app.html` (the source now lives in the repo). S
   - The one unit scoring the centre doesn't charge off it. Neither does the only unit holding the enemy home objective. This also applies to the AI in Strike From On High and Defenders of the Golden Throne.
   - Before this, the Deathshroud reached the centre in round 4 or 5 and then usually charged away from it before the last scoring.
 
-## Still not simulated (3)
+## Pass 3 (2026-12-02, third PR)
 
-| Patrol | Rule | Why |
+Pass 3 is in `app.html` after the pass 2 code (search for `rules coverage pass 3`; all names start with `p3`). A copy of the module is in `tools/rules-gaps/p3.js`. Rule text for Thrill Seekers, Pact of Excess, Dark Pacts, Shadow in the Warp, Gate of Infinity, Orders, Master Vox and Warrior Elite was checked against the 11th-edition Combat Patrol pages on Wahapedia on 2026-12-02 (the 'Ardmob page could not be fetched; Grot Infestation uses the app's text).
+
+**The three rules that were not simulated now are:**
+- Grot Infestation ('Ardmob): the first time the Gretchin are destroyed (before round 5), they go back into Strategic Reserves at full strength with Deep Strike.
+- Swift Embarkation (Sudden Dawn Cadre): at the end of the opponent's Fight phase an unengaged Infantry unit wholly within 6" of its Devilfish embarks. You are asked. The AI does it for a unit that is off objectives and either below half strength or in danger from an enemy melee unit within 9".
+- Warrior Elite (Drayden's Lance Kasrkin): once per battle round a second Order, picked at the start of a phase (Move! when far away, Take Aim! or First Rank, Fire! when shooting, Fix Bayonets! in a fight, Take Cover! in the opponent's Shooting phase). Picked automatically for both sides; the log says which.
+
+**Bugs found on the way:**
+- **Drayden's Lance never issued Orders.** The Command Squad's Orders text did not match the Orders parser, so the army rule did nothing in any game. It now issues up to 2 Orders a round, at 24" with Master Vox.
+- **Vardenghast Swarm had no Synapse.** The Synapse keyword is on the Terror of Vardenghast, which leads the Termagants, and the engine only looked at the unit's own keywords. Synapse and Shadow in the Warp now work while it leads.
+
+**Both sides now use the rules that only worked for one side:**
+- Reactive Normal moves (Born Hunters, Veteran Skirmishers, Alert to Danger, Skulking Horrors, Foresight of the Changer): the AI now makes them after your units move. A melee unit closes on the enemy (stopping outside Engagement Range), a unit off an objective moves onto a nearby one, and a unit threatened by a stronger melee unit backs away. The AI keeps a CP in hand, as with its other stratagems.
+- Skulking Hunters: you are asked at the start of the AI's Shooting phase, for the Infantry unit that the most enemy shooters can only just detect.
+- Bestial Dominance: you are asked after the attack in which your Wulfen destroyed a unit.
+- Brute Speed: the AI turns an Advance roll of 1 or 2 into a 6, from round 2.
+- Self-play (`run.js --defreact 1`): the defender now makes the reactive moves and uses Skulking Hunters with the same logic. Before, these prompts were always answered "no".
+
+**Approximations replaced with the real rule:**
+- D3+3" moves are rolled: Gilded Spear and Exigent Assignments (consolidation), Overwhelming Charge (pile-in).
+- Engulfing Flames: [ANTI-INFANTRY 3+], once per battle.
+- Lone Hunter: Lone Operative at 9", plus Stealth and +1 T.
+- Seer's Hand: at the end of your Movement phase a Wraithblades unit within 12" heals D3 and has [PRECISION] until your next Movement phase.
+- Tears of Isha: returns a destroyed model to a Wraith Construct within 6", or heals D3.
+- Spirit Mark: at the start of your Movement phase, Wraith Constructs within 6" get [SUSTAINED HITS 1] against the nearest visible enemy until your next Movement phase.
+- Mechanical Guidance: once per turn, for the first Purge Corps unit within 12" (or visible) that wounds on 4+ or worse.
+- Fear Incarnate: enemy units below Starting Strength within 6" also take a Battle-shock test.
+- Bladeguard (Vengeful Brethren): +1 to Hit when the unit is selected to fight first in a turn, -1 to be hit when it is attacked first.
+- Gate of Infinity (Crowe's Sanctifiers): at the end of the opponent's Fight phase up to 2 unengaged units go into Strategic Reserves and can arrive in the next Movement phase, wholly within 6" of an edge and more than 8" from the enemy (not in the enemy deployment zone before round 3), or anywhere with Deep Strike. You are asked. The AI teleports units that are far from both objectives and enemies, so it uses it rarely.
+
+**Slaanesh and Dark Pacts:**
+- Thrill Seekers (Callous Blades): after an Advance or Fall Back a unit can still shoot and charge, but it can't target a unit it started the turn engaged with, or one another unit has already charged or attacked this phase. This now applies to shooting and charge targets for both sides.
+- Pact of Excess only stops you taking a Legions of Excess army, so it has no game effect.
+- Dark Pacts (Zarkan's Daemonkin): the rule says the unit *can* make a pact, takes the Leadership test first and then chooses. It is now skipped when a failed test (D3 mortal wounds) would probably wipe out a unit with 2 wounds or fewer left. The ability is chosen for the likely target: [LETHAL HITS] when the best weapon needs 5+ to wound, otherwise [SUSTAINED HITS 1]. Before, it always picked by the number of Attacks.
+
+**Still partly simulated (6):**
+
+| Patrol | Rule | What's missing |
 |---|---|---|
-| 'Ardmob | Grot Infestation | returning a destroyed unit to reserves with its models restored |
-| Sudden Dawn Cadre | Swift Embarkation | embarking at the end of the Fight phase |
-| Drayden's Lance | Warrior Elite | a second Order on the same unit |
+| Sanguinary Spearhead | Show No Mercy | spent automatically for you when you have 2+ CP (the fall-back code can't stop for a question) |
+| Zarkan's Daemonkin | Daemonic Frenzy | same as Show No Mercy |
+| Vow-Sworn of Vedrenn | Bladeguard | always the attack option; the save re-roll option needs a new hook |
+| Kygharil's Protectors | Suppressing Storm | works for both sides; kept as partly because you are asked after every shooting attack |
+| Tristraen's Gilded Blades | From Golden Light | uses the engine's general reserve rule |
+| Callous Blades | Nimble Strikes | moves through enemy models; friendly models still block |
 
-Approximations worth knowing:
-- D3+3" consolidations are 6".
-- Engulfing Flames' [ANTI-INFANTRY 3+] is +1 to Wound against Infantry.
-- Bladeguard always takes the attack option.
-- Show No Mercy and Daemonic Frenzy are spent automatically (by the AI, or for you when you have 2+ CP).
-- Skulking Hunters, Bestial Dominance, Brute Speed and the reactive Normal moves work for one side only (see the table).
-- Sentinel Storm picks its second target for you.
+Other approximations: Sentinel Storm picks its second target for you, Warrior Elite and the Blessings of Khorne choices are automatic, and the AI's reactive moves use simple goals (enemy, objective, or away).
 
 ## Balance check
 
@@ -194,7 +228,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Dauntless Bravery | yes |  |
 | Stratagem | Show No Mercy | partly | AI uses it automatically; the player version is automatic too when you have 2+ CP |
 | Enhancement | Masterful Fighter | yes |  |
-| Enhancement | Overwhelming Charge | partly | 6" pile-in/consolidate instead of D3+3" |
+| Enhancement | Overwhelming Charge | yes | D3+3" pile-in |
 | Ability | Targeted Intercession | yes |  |
 | Ability | Born To Fight | yes |  |
 
@@ -209,7 +243,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Enhancement | Dutiful Defenders | yes | Heroic Intervention discount |
 | Enhancement | Supreme Combatant | yes |  |
 | Ability | Gravis Protection | yes |  |
-| Ability | Bladeguard | partly | always takes the attack option |
+| Ability | Bladeguard | yes | attack option when it fights first in a turn, defence option when it is attacked first |
 | Ability | Punishing Volley | yes |  |
 | Ability | Objective Secured | yes |  |
 
@@ -218,11 +252,11 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
 | Detachment rule | Hidden Hunters | yes | -3" detection range |
-| Stratagem | Born Hunters | partly | you are asked; the AI makes no reactive moves |
-| Stratagem | Bestial Dominance | partly | AI only |
+| Stratagem | Born Hunters | yes | you are asked; the AI uses it too |
+| Stratagem | Bestial Dominance | yes | AI uses it; you are asked after the attack |
 | Stratagem | Bring It Down | yes | AI uses it |
 | Enhancement | Aggressive Response | yes |  |
-| Enhancement | Lone Hunter | partly | +1 T and Stealth; Lone Operative 9" not |
+| Enhancement | Lone Hunter | yes | +1 T, Stealth, Lone Operative 9" |
 | Ability | Berserk Charge | yes |  |
 | Ability | Heroic Last Stand | yes |  |
 | Ability | Rugged Resilience | yes |  |
@@ -240,7 +274,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Enhancement | Divine Protection | yes |  |
 | Enhancement | Divine Endurance | yes | the unit near the Champion that needs it |
 | Ability | Deft Riposte | yes |  |
-| Ability | Bladeguard | partly | always takes the attack option |
+| Ability | Bladeguard | partly | always takes the attack option (save re-rolls need a new hook) |
 | Ability | Righteous Zeal | yes |  |
 | Ability | Exploit Their Cowardice | yes |  |
 
@@ -267,7 +301,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Kind | Rule | Simulated | Notes |
 |---|---|---|---|
 | Detachment rule | Fearless and Unrelenting | yes | one Battle-shock re-roll per turn; reserves timing too |
-| Stratagem | Gilded Spear | partly | 6" consolidation instead of D3+3" |
+| Stratagem | Gilded Spear | yes | D3+3" consolidation |
 | Stratagem | Inevitable Wrath | yes |  |
 | Stratagem | Never Outmatched | yes | AI uses it |
 | Enhancement | Comrades in Wrath | yes |  |
@@ -294,7 +328,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Grab Dat Scrap | yes |  |
 | Ability | Smash 'Em Up | yes |  |
 | Ability | Totem of Mork | yes |  |
-| Ability | Grot Infestation | **no** | returning a destroyed unit to reserves |
+| Ability | Grot Infestation | yes | pass 3: back into Strategic Reserves at full strength with Deep Strike, once per battle (used before round 5) |
 | Ability | Indiscriminate Detonations | yes |  |
 
 ### Kygharil's Protectors (Aeldari)
@@ -305,19 +339,19 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Fading Fusillade | yes | AI uses it |
 | Stratagem | Suppressing Storm | partly | AI uses it; you are asked after each shooting attack |
 | Stratagem | Focused Strikes | yes | AI uses it |
-| Enhancement | Seer's Hand | partly | heals 2 wounds each Command phase; Precision not |
+| Enhancement | Seer's Hand | yes | end of your Movement phase: heals D3 and [PRECISION] |
 | Enhancement | Guided Jump | yes | profile |
 | Army rule | Battle Focus | yes |  |
 | Ability | Psychic Guidance | yes |  |
 | Ability | Forceshield | n/a | in the profile |
 | Ability | Malevolent Souls | yes |  |
 | Ability | Spiritseer | yes | Lone Operative when on its own near a Wraith Construct |
-| Ability | Spirit Mark | partly | Sustained Hits 1 on the Wraithblades every fight |
-| Ability | Tears of Isha | partly | heals 2 wounds each Command phase |
+| Ability | Spirit Mark | yes | start of your Movement phase: Sustained Hits 1 against the nearest visible enemy until your next Movement phase |
+| Ability | Tears of Isha | yes | returns a model, or heals D3 |
 | Ability | Aspect Shrine Token | yes |  |
 | Ability | Bladestorm | yes |  |
 | Ability | Shimmershield | n/a | in the profile |
-| Ability | Engulfing Flames | partly | [ANTI-INFANTRY 3+] approximated as +1 to Wound vs Infantry, once per battle |
+| Ability | Engulfing Flames | yes | [ANTI-INFANTRY 3+], once per battle |
 
 ### Crowe's Sanctifiers (Grey Knights)
 
@@ -325,11 +359,11 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 |---|---|---|---|
 | Detachment rule | Strike from the Warp | yes | after arriving from reserves |
 | Stratagem | Refusal to Yield | yes |  |
-| Stratagem | Exigent Assignments | partly | 6" consolidation instead of D3+3" |
+| Stratagem | Exigent Assignments | yes | D3+3" consolidation |
 | Stratagem | Psi-Reactive Ammunition | n/a | Psychic keyword has no effect against these patrols |
 | Enhancement | Purifying Force | yes |  |
 | Enhancement | Sanctified Auspexes | yes |  |
-| Army rule | Gate of Infinity | partly | units arrive from reserves; ingress options are not |
+| Army rule | Gate of Infinity | yes | pass 3: end of the opponent's Fight phase, up to 2 units into Strategic Reserves; you are asked, the AI teleports units far from objectives and enemies |
 | Ability | Sanctifying Ritual | yes |  |
 | Ability | Combat Squad | n/a | list building |
 | Ability | Foesight | yes |  |
@@ -344,7 +378,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Twist of Fate | yes |  |
 | Stratagem | Spell-Warded Armour | yes |  |
 | Stratagem | Embroiling Energies | yes | AI uses it |
-| Enhancement | Foresight of the Changer | partly | you are asked; the AI makes no reactive moves |
+| Enhancement | Foresight of the Changer | yes | you are asked; the AI moves too |
 | Enhancement | Warp-tainted Shells | n/a | Psychic keyword added; no effect against these patrols |
 | Army rule | Cabal of Sorcerers | yes | Rituals simulated by the Thousand Sons engine |
 | Ability | Prophesied Doom | yes |  |
@@ -362,7 +396,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Detachment rule | Co-ordinated Eradication | yes | AI and player: first good target |
 | Stratagem | Suppressing Fire | yes |  |
 | Stratagem | Rapid Acquisition | yes | AI uses it |
-| Stratagem | Swift Embarkation | **no** | embark at end of Fight phase |
+| Stratagem | Swift Embarkation | yes | you are asked; the AI embarks a threatened unit that is off objectives |
 | Enhancement | Proximity Scanners | yes | +1 A after disembarking |
 | Enhancement | Earth Caste Modifications | yes |  |
 | Army rule | For the Greater Good | yes |  |
@@ -381,16 +415,16 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Detachment rule | Experienced Veterans | yes | Damage and Attacks re-rolls |
 | Stratagem | Focus Attacks | yes | AI uses it |
 | Stratagem | First Wave | yes | AI uses it |
-| Stratagem | Veteran Skirmishers | partly | you are asked; the AI makes no reactive moves |
+| Stratagem | Veteran Skirmishers | yes | you are asked; the AI uses it too |
 | Enhancement | Drayden's Drill | yes | snap shooting hits on 4+ |
 | Enhancement | Call Up the Reserves | yes | most damaged unit, 4+ wounds lost |
-| Army rule | Orders | partly | Astra Militarum Orders engine; Master Vox and Warrior Elite only partly |
+| Army rule | Orders | yes | pass 3: up to 2 Orders a round (they never fired before: the rule text did not parse); Master Vox 24" |
 | Ability | Medi-pack | yes | profile (FNP 6+) |
 | Ability | Over There | yes |  |
 | Ability | Regimental Standard | n/a | in the profile |
 | Ability | Master Vox | yes |  |
 | Ability | Horsemasters | yes |  |
-| Ability | Warrior Elite | **no** | extra Order |
+| Ability | Warrior Elite | yes | pass 3: second Order picked automatically at the start of a phase, both sides |
 | Ability | Melta Mine | yes |  |
 | Ability | Vox-caster | yes | CP gain on 5+ |
 
@@ -408,7 +442,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Omnispex | yes |  |
 | Ability | Rad-saturation | yes |  |
 | Ability | Defend the Divine Work | yes |  |
-| Ability | Mechanical Guidance | partly | re-rolls this unit's own Wound rolls once per turn |
+| Ability | Mechanical Guidance | yes | once per turn, first Purge Corps unit within 12" that wounds on 4+ or worse |
 | Ability | Searing Conflagration | yes |  |
 | Ability | Pinning Fire | yes |  |
 
@@ -435,12 +469,12 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 |---|---|---|---|
 | Detachment rule | Skittering Hordes | yes |  |
 | Stratagem | Swarm-marked | yes | AI uses it |
-| Stratagem | Skulking Hunters | partly | AI uses it; not offered to the player |
-| Stratagem | Brute Speed | partly | player card only; the AI does not use it |
+| Stratagem | Skulking Hunters | yes | AI uses it; you are asked at the start of the AI's Shooting phase |
+| Stratagem | Brute Speed | yes | player card; the AI turns an Advance roll of 1-2 into a 6 from round 2 |
 | Enhancement | Psychoclastic Overload | yes |  |
 | Enhancement | Adapted Organism | yes |  |
-| Army rule | Shadow in the Warp / Synapse | partly | Synapse simulated by the Tyranid engine; Shadow in the Warp is not |
-| Ability | Skulking Horrors | partly | you are asked; the AI makes no reactive moves |
+| Army rule | Shadow in the Warp / Synapse | yes | pass 3: the Terror of Vardenghast now gives Synapse while leading; Shadow in the Warp once per battle |
+| Ability | Skulking Horrors | yes | you are asked; the AI moves too |
 | Ability | Death Blow | yes |  |
 | Ability | Bio-Reserves | yes |  |
 | Ability | Disruption Bombardment | yes |  |
@@ -462,7 +496,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Ability | Torturer's Craft | yes |  |
 | Ability | Experimental Enhancements | yes |  |
 | Ability | Pain Adept | yes |  |
-| Ability | Fear Incarnate | partly | -1 Ld aura; the extra Battle-shock test is not |
+| Ability | Fear Incarnate | yes | -1 Ld aura and the extra Battle-shock test |
 | Ability | Vile Weaponry | yes |  |
 | Ability | Empowered Engines | yes |  |
 | Ability | Pain Engine | yes |  |
@@ -493,10 +527,10 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Detachment rule | Abject Fear | yes |  |
 | Stratagem | Vindictive Strategy | yes | AI uses it |
 | Stratagem | Daemonic Frenzy | partly | AI uses it automatically; the player version is automatic too when you have 2+ CP |
-| Stratagem | Alert to Danger | partly | you are asked; the AI makes no reactive moves |
+| Stratagem | Alert to Danger | yes | you are asked; the AI uses it too |
 | Enhancement | Infernal Infusion | yes |  |
 | Enhancement | Prey on the Weak | yes | profile |
-| Army rule | Dark Pacts | yes | army-rules module |
+| Army rule | Dark Pacts | yes | optional; Lethal Hits against targets it wounds on 5+, otherwise Sustained Hits 1; skipped when a failed test could wipe the unit |
 | Ability | Combat Squad | n/a | list building |
 | Ability | Chaos Icon | yes |  |
 | Ability | Veterans of the Long War | yes |  |
@@ -515,7 +549,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Stratagem | Profane Desecration | yes | AI uses it |
 | Enhancement | Invigorating Agonies | yes |  |
 | Enhancement | Martial Perfection | yes |  |
-| Army rule | Pact of Excess / Thrill Seekers | yes |  |
+| Army rule | Pact of Excess / Thrill Seekers | yes | shoot and charge after an Advance or Fall Back, with both targeting limits; Pact of Excess only limits list building |
 | Ability | Icon of Excess | yes |  |
 | Ability | Excessive Assault | yes |  |
 | Ability | Invigorating Agonies | yes |  |
