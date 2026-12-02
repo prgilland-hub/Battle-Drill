@@ -16,12 +16,13 @@
 const fs = require('fs'), path = require('path');
 const argv = process.argv.slice(2), dir = argv[0] || 'incursion-out';
 const opt = k => { const i = argv.indexOf('--' + k); return i > 0 ? argv[i + 1] : null; };
-const MIN = +(opt('min') || 20), BOOT = +(opt('boot') || 60), LAMBDA = +(opt('lambda') || 1);
-const TAGS = (opt('tags') || 'league,gauntlet,validate').split(',');
+const MIN = +(opt('min') || 20), MINA = +(opt('minarmies') || 3), BOOT = +(opt('boot') || 60), LAMBDA = +(opt('lambda') || 1);
+const TAGS = (opt('tags') || 'league,batch,probe,gauntlet,validate').split(',');
 const armies = JSON.parse(fs.readFileSync(path.join(dir, 'armies.json'), 'utf8'));
 const all = fs.readFileSync(path.join(dir, 'games.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
 const ok = g => ['p', 'a', 'draw'].includes(g.winner);
-const games = all.filter(g => TAGS.includes(g.tag) && g.p !== g.a && armies[g.p] && armies[g.a]);
+const flagged = Object.keys(armies).filter(n => armies[n].bug);   /* lists that broke a rule fixed later (see evo.js audit): left out */
+const games = all.filter(g => TAGS.includes(g.tag) && g.p !== g.a && armies[g.p] && armies[g.a] && !armies[g.p].bug && !armies[g.a].bug && (ok(g) || !g.retry));
 const done = games.filter(ok);
 const yP = g => g.winner === 'p' ? 1 : g.winner === 'draw' ? .5 : 0;
 const pct = x => (100 * x).toFixed(0) + '%';
@@ -62,7 +63,7 @@ for (const g of done) for (const n of [g.p, g.a]) {
 }
 const mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0, sd = xs => { const m = mean(xs); return Math.sqrt(mean(xs.map(x => (x - m) ** 2))); };
 
-P(`# Incursion self-play ranking\n\nSource: \`${dir}\`, tags ${TAGS.join(', ')}. ${games.length} games between different armies, ${done.length} finished (${games.length - done.length} errors or timeouts, ${pct((games.length - done.length) / Math.max(1, games.length))}). ${names.length} armies. Bootstrap: ${BOOT} resamples, intervals are 90%.\n`);
+P(`# Incursion self-play ranking\n\nSource: \`${path.basename(path.resolve(dir))}\`, tags ${TAGS.join(', ')}. ${games.length} games between different armies, ${done.length} finished (${games.length - done.length} errors or timeouts, ${pct((games.length - done.length) / Math.max(1, games.length))}). ${names.length} armies (${flagged.length} flagged lists and their games left out). Bootstrap: ${BOOT} resamples, intervals are 90%.\n`);
 P(`## Army ratings (Bradley-Terry, Elo scale)\n| # | Army | Faction · Detachment · Disposition | Elo (90% CI) | Games | Win | VP margin (SD) | Pri / Sec VP | Obj held / turn | Tabled them / us | CP spent / left | Decided by round |\n|---|---|---|---|---|---|---|---|---|---|---|---|`);
 names.slice().sort((a, b) => elo[b] - elo[a]).slice(0, +(opt('armies') || 25)).forEach((n, i) => {
   const A = am[n], d = armies[n].d, mm = Math.max(1, A.m);
@@ -89,8 +90,9 @@ function design(gs, full) {
     const ctrl = { '~side p': 1, '~p is Attacker': g.roleP === 'attacker' ? 1 : -1, '~p went first': g.first === 'p' ? 1 : g.first === 'a' ? -1 : 0 };
     return { g, x, ctrl, seen: new Set([...Object.keys(fp), ...Object.keys(fa)]), y: yP(g) };
   });
-  const cnt = {}; for (const r of rows) for (const k of r.seen) cnt[k] = (cnt[k] || 0) + 1;
-  return { rows, cnt };
+  const cnt = {}, arm = {}; for (const r of rows) for (const k of r.seen) cnt[k] = (cnt[k] || 0) + 1;
+  for (const r of rows) for (const [n, s] of [[r.g.p, 'p'], [r.g.a, 'a']]) for (const k in armyFeats(n, r.g, s, full)) (arm[k] = arm[k] || new Set()).add(n);
+  return { rows, cnt, arm };
 }
 function fit(rows, keep) {
   const idx = new Map(keep.map((k, i) => [k, i])), C = ['~side p', '~p is Attacker', '~p went first'], nF = keep.length, nC = C.length;
@@ -105,26 +107,28 @@ function fit(rows, keep) {
   return { b, c, C };
 }
 function attribution(full, label) {
-  const { rows, cnt } = design(done, full);
-  const keep = Object.keys(cnt).filter(k => cnt[k] >= MIN).sort();
+  /* attribution uses only games between randomly generated lists: evolved lists (E*) are near-copies of one family and would count as many 'armies' */
+  const { rows, cnt, arm } = design(done.filter(g => !/^E\d/.test(g.p) && !/^E\d/.test(g.a)), full);
+  /* a feature is ranked only with MIN+ games AND MINA+ different armies: with fewer armies its effect can't be told apart from the rest of that army */
+  const keep = Object.keys(cnt).filter(k => cnt[k] >= MIN && arm[k].size >= MINA).sort();
   const base = fit(rows, keep), boots = keep.map(() => []), cb = [[], [], []];
   for (let i = 0; i < BOOT; i++) { const rs = rows.map(() => rows[Math.floor(rnd() * rows.length)]); const r = fit(rs, keep); keep.forEach((k, j) => boots[j].push(r.b[j])); r.c.forEach((v, j) => cb[j].push(v)); }
   const eff = v => 100 * (sig(v) - .5);
   /* raw stats per feature: games with it, its win rate */
   const raw = {}; for (const r of rows) { const fp = armyFeats(r.g.p, r.g, 'p', full), fa = armyFeats(r.g.a, r.g, 'a', full); for (const [f, y] of [[fp, r.y], [fa, 1 - r.y]]) for (const k in f) { const R = raw[k] = raw[k] || { g: 0, w: 0 }; R.g++; R.w += y; } }
-  const res = keep.map((k, j) => ({ k, n: cnt[k], eff: eff(base.b[j]), lo: eff(q(boots[j], .05)), hi: eff(q(boots[j], .95)), raw: raw[k] ? raw[k].w / raw[k].g : 0 }));
+  const res = keep.map((k, j) => ({ k, n: cnt[k], eff: eff(base.b[j]), lo: eff(q(boots[j], .05)), hi: eff(q(boots[j], .95)), raw: raw[k] ? raw[k].w / raw[k].g : 0, na: arm[k].size }));
   const ctl = base.C.map((k, j) => `${k.slice(1)} ${f1(eff(base.c[j]))} pts (${f1(eff(q(cb[j], .05)))} to ${f1(eff(q(cb[j], .95)))})`);
   return { res, rows: rows.length, ctl, dropped: Object.keys(cnt).length - keep.length, label };
 }
 function featTable(A, prefix, top, title) {
   const r = A.res.filter(x => x.k.startsWith(prefix)).sort((a, b) => b.eff - a.eff);
   if (!r.length) return;
-  P(`\n### ${title} (${r.length} with ${MIN}+ games)\nEffect = win-rate points from having it, against an even opponent, after controlling for everything else in model ${A.label}. ★ = the 90% interval excludes zero.\n| # | ${prefix.replace(/: $/, '')} | Effect (90% CI) | Games | Raw win |\n|---|---|---|---|---|`);
+  P(`\n### ${title} (${r.length} with ${MIN}+ games in ${MINA}+ armies)\nEffect = win-rate points from having it, against an even opponent, after controlling for everything else in model ${A.label}. ★ = the 90% interval excludes zero.\n| # | ${prefix.replace(/: $/, '')} | Effect (90% CI) | Games | Armies | Raw win |\n|---|---|---|---|---|---|`);
   const show = r.length > 2 * top ? [...r.slice(0, top), null, ...r.slice(-top)] : r;
-  show.forEach((x, i) => P(x ? `| ${r.indexOf(x) + 1} | ${x.k.slice(prefix.length)} | ${f1(x.eff)} (${f1(x.lo)} to ${f1(x.hi)})${x.lo > 0 || x.hi < 0 ? ' ★' : ''} | ${x.n} | ${pct(x.raw)} |` : `| … | | | | |`));
+  show.forEach((x, i) => P(x ? `| ${r.indexOf(x) + 1} | ${x.k.slice(prefix.length)} | ${f1(x.eff)} (${f1(x.lo)} to ${f1(x.hi)})${x.lo > 0 || x.hi < 0 ? ' ★' : ''} | ${x.n} | ${x.na} | ${pct(x.raw)} |` : `| … | | | | | |`));
 }
 const A1 = attribution(false, 'A'), A2 = attribution(true, 'B');
-P(`\n## What wins: feature attribution\nModel A (army-level choices) uses ${A1.rows} games; model B (army choices plus units, leaders, enhancements, wargear) uses ${A2.rows} games with unit data. Ridge λ=${LAMBDA}. Features below ${MIN} games are left out (${A1.dropped} in A, ${A2.dropped} in B).\n\nControls (model A): ${A1.ctl.join('; ')}.`);
+P(`\n## What wins: feature attribution\nModel A (army-level choices) uses ${A1.rows} games; model B (army choices plus units, leaders, enhancements, wargear) uses ${A2.rows} games with unit data. Ridge λ=${LAMBDA}. Features with fewer than ${MIN} games or fewer than ${MINA} different armies are left out (${A1.dropped} in A, ${A2.dropped} in B). The intervals resample games, not armies, so they are optimistic for features carried by few armies; treat the Armies column as part of the confidence.\n\nControls (model A): ${A1.ctl.join('; ')}.`);
 featTable(A1, 'Faction: ', 12, 'Factions (model A)');
 featTable(A1, 'Detachment: ', 12, 'Detachments (model A)');
 featTable(A1, 'Disposition: ', 5, 'Force Dispositions (model A)');
@@ -161,8 +165,17 @@ P(`\n## Results by situation (first army's win rate; 50% means no bias)`);
 P(`- ${split('First army as', g => g.roleP)}\n- ${split('First army went first', g => g.first === 'p' ? 'yes' : g.first === 'a' ? 'no' : null)}\n- ${split('Layout', g => g.m && g.m.meta ? g.m.meta.map : null)}`);
 const pm = {}; for (const g of done) { if (!g.m || !g.m.meta) continue; for (const s of ['p', 'a']) { const k = g.m.meta.pri[s]; if (!k) continue; const M = pm[k] = pm[k] || [0, 0]; M[0] += s === 'p' ? yP(g) : 1 - yP(g); M[1]++; } }
 P(`- Win rate by the army's own Primary Mission: ${Object.entries(pm).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${pct(w / n)} (${n})`).join(', ')}`);
-const allT = all.filter(g => TAGS.includes(g.tag)), bad = allT.filter(g => !ok(g));
+const allT = all.filter(g => TAGS.includes(g.tag) && !g.retry), okKey = new Set(all.filter(ok).map(g => g.p + '|' + g.a + '|' + g.seed)), bad = allT.filter(g => !ok(g)), fixed = bad.filter(g => okKey.has(g.p + '|' + g.a + '|' + g.seed));
 const zero = done.filter(g => g.pv === 0 || g.av === 0), ext = names.filter(n => am[n].g >= 10 && (am[n].w === 0 || am[n].w === am[n].g));
-P(`\n## Health checks\n- Errors / timeouts: ${bad.length} of ${allT.length} games (${pct(bad.length / Math.max(1, allT.length))})${bad.length ? ': ' + [...new Set(bad.map(g => String(g.err || g.winner).replace(/\s+at .*/s, '').slice(0, 90)))].slice(0, 5).join(' / ') : ''}.\n- Games where a side scored 0 VP: ${zero.length} (${pct(zero.length / Math.max(1, done.length))}).\n- Armies at 0% or 100% over 10+ games: ${ext.length ? ext.map(n => `${n} ${pct(am[n].w / am[n].g)} of ${am[n].g} (${armies[n].d.faction}, ${armies[n].d.detachment})`).join('; ') : 'none'}.\n- Tabling: ${pct(done.filter(g => g.m && g.m.tabled && (g.m.tabled.p || g.m.tabled.a)).length / Math.max(1, done.length))} of games ended with a side wiped out.`);
+P(`\n## Health checks\n- Errors / timeouts: ${bad.length} of ${allT.length} games (${pct(bad.length / Math.max(1, allT.length))}), ${fixed.length} of them finished when re-played after a harness fix${bad.length ? ': ' + [...new Set(bad.map(g => String(g.err || g.winner).replace(/\s+at .*/s, '').slice(0, 90)))].slice(0, 5).join(' / ') : ''}.\n- Games where a side scored 0 VP: ${zero.length} (${pct(zero.length / Math.max(1, done.length))}).\n- Armies at 0% or 100% over 10+ games: ${ext.length ? ext.map(n => `${n} ${pct(am[n].w / am[n].g)} of ${am[n].g} (${armies[n].d.faction}, ${armies[n].d.detachment})`).join('; ') : 'none'}.\n- Tabling: ${pct(done.filter(g => g.m && g.m.tabled && (g.m.tabled.p || g.m.tabled.a)).length / Math.max(1, done.length))} of games ended with a side wiped out.`);
+/* --summary: a short top / bottom digest for chat */
+if (opt('summary')) {
+  const S = [], tb = (A, pre, n) => { const r = A.res.filter(x => x.k.startsWith(pre)).sort((a, b) => b.eff - a.eff); return { top: r.slice(0, n), bot: r.slice(-n).reverse() }; };
+  const fmt = x => `${x.k.replace(/^\w+: /, '')} ${f1(x.eff)} (${x.na} armies)`;
+  S.push(`${done.length} games, ${names.length} armies. Going first: ${A1.ctl[2]}.`);
+  for (const [lab, A, pre, n] of [['Factions', A1, 'Faction: ', 3], ['Detachments', A1, 'Detachment: ', 3], ['Dispositions', A1, 'Disposition: ', 1], ['Units', A2, 'Unit: ', 5], ['Wargear', A2, 'Wargear: ', 3]]) { const t = tb(A, pre, n); if (t.top.length) S.push(`${lab}: top ${t.top.map(fmt).join('; ')} | bottom ${t.bot.map(fmt).join('; ')}`); }
+  S.push('Best armies: ' + names.slice().sort((a, b) => elo[b] - elo[a]).slice(0, 5).map(n => `${n} ${armies[n].d.faction} / ${armies[n].d.detachment} ${pct(am[n].w / am[n].g)} of ${am[n].g}`).join('; '));
+  fs.writeFileSync(opt('summary'), S.join('\n') + '\n');
+}
 const txt = out.join('\n'); console.log(txt);
 const md = opt('md'); if (md) fs.writeFileSync(md, txt + '\n');

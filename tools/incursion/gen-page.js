@@ -7,14 +7,19 @@
 (function () {
   const IG = window.IG = {};
   const LIMIT = 1000;
+  const dOk = w => { try { return !!(parseDice(w.A == null ? '1' : w.A) && parseDice(w.D == null ? '1' : w.D)); } catch (e) { return false; } };
   const mk = s => { s >>>= 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   let R = Math.random;
   const pk = a => a[Math.floor(R() * a.length)];
   const clone = x => JSON.parse(JSON.stringify(x));
   const libById = new Map();
-  IG.load = function (lib, dets) { LIB = lib; DETS = dets; libById.clear(); for (const u of LIB) libById.set(u.id, u); IG._pool = new Map(); return { lib: LIB.length, dets: DETS.length }; };
+  IG.load = function (lib, dets) {
+    /* weapons whose Attacks or Damage the engine can't parse (Spore Mines' placeholder '-' profile) crash the AI's damage estimate,
+       even when the unit is only created during the game (Biovores' spore mines), so drop those placeholder profiles */
+    IG.dropped = [];
+    for (const u of lib) for (const k of ['ranged', 'melee']) if (Array.isArray(u[k])) { const keep = u[k].filter(w => dOk(w)); if (keep.length < u[k].length) IG.dropped.push(u.faction + ': ' + u.name); u[k] = keep; }
+    LIB = lib; DETS = dets; libById.clear(); for (const u of LIB) libById.set(u.id, u); IG._pool = new Map(); return { lib: LIB.length, dets: DETS.length }; };
   const lu = id => libById.get(id);
-  const dOk = w => !!(parseDice(w.A == null ? '1' : w.A) && parseDice(w.D == null ? '1' : w.D));
   /* datasheets whose weapon profiles the engine can't read (an Attacks or Damage value parseDice rejects) crash a game, so they are left out */
   const wpnOk = u => [...(u.ranged || []), ...(u.melee || []), ...(u.wgOpts || []).flatMap(r => r.choices.flatMap(c => (c.add || []).map(a => a.w)))].every(dOk);
   const okUnit = u => u && !u.legends && +u.pts > 0 && u.role !== 'Fortification' && !(u.kw || []).includes('titanic') && +u.pts <= LIMIT - 40 && wpnOk(u);
@@ -34,6 +39,8 @@
     const fs = [...new Set(LIB.map(u => u.faction))].sort();
     return fs.filter(f => { const p = pool(f, ''); return p.dets.length && p.chars.length && p.troops.length >= 2; });
   };
+  /* every (faction, detachment) pair the generator can use, for stratified sampling (league --by detachment) */
+  IG.allDets = function () { const out = []; for (const f of IG.factions()) for (const d of pool(f, '').dets) out.push({ f, id: d.id, name: d.name, dp: +d.dp || 0 }); return out; };
   const chaptersFor = f => f === 'Space Marines' ? ['', ...SM_CHAPS.map(c => c[0]).filter(c => !['Black Templars', 'Salamanders'].includes(c))] : [''];
   /* a legal detachment set for Incursion: one detachment of up to 3 DP (a 3 DP one only alone), or two whose DP add up to 2 or less */
   function randomDets(p) {
@@ -45,7 +52,7 @@
   /* write a genome into the builder state B */
   function apply(g) {
     setFac(g.f, g.ch); B.dets = g.dets.slice(); syncDet();
-    B.roster = g.ros.map((r, i) => ({ key: i + 1, id: r.id, models: r.m, pts: r.m === (lu(r.id) || {}).models ? +(lu(r.id) || {}).pts : estPts(lu(r.id), r.m), leadTo: null, wpn: r.w && Object.keys(r.w).length ? { opt: Object.assign({}, r.w) } : null }));
+    B.roster = g.ros.map((r, i) => ({ key: i + 1, id: r.id, models: r.m, pts: r.m === (lu(r.id) || {}).models ? +(lu(r.id) || {}).pts : estPts(lu(r.id), r.m), leadTo: null, wpn: r.w && Object.keys(r.w).length && lu(r.id) ? clampW(lu(r.id), { opt: Object.assign({}, r.w) }, r.m) : null }));
     B.seq = B.roster.length + 1;
     g.ros.forEach((r, i) => { if (r.lead != null && B.roster[r.lead]) { const l = B.roster[i], o = B.roster[r.lead]; if (canAttach(l, o)) l.leadTo = o.key; } });
     B.warlord = g.wl != null && B.roster[g.wl] ? B.roster[g.wl].key : null;
@@ -59,10 +66,25 @@
   const roomFor = (u, size, det) => B.roster.filter(e => e.id === u.id).length < capFor(u, size, det);
   const ptsOf = (u, m) => m === u.models ? +u.pts : estPts(u, m);
   /* random wargear: each option rule of the datasheet is left at the default loadout half the time, otherwise a random choice (or count) */
+  /* How many of the weapons a "swap N of them" rule takes the unit actually has. The builder's optMax caps these rules by model
+     count only, so "any number of Gun Servitors can replace their heavy bolter" allowed 6 plasma cannons on Inquisitorial Agents,
+     whose datasheet has 1 heavy bolter. The generator caps by the number of weapons taken (shared across a rule group). */
+  function takeCap(u, r, models) {
+    if (!(r.take || []).length) return Infinity;
+    const ws = [...(u.ranged || []), ...(u.melee || [])];
+    return Math.min(...r.take.map(t => { const w = ws.find(x => optHas(x, t)); return w ? (w.count != null ? +w.count : models) : models; }));
+  }
+  function clampW(u, W, models) {   /* trim perN choices to takeCap, rule groups sharing one pool; returns null when nothing is left */
+    if (!W || !W.opt) return W || null;
+    const rules = u.wgOpts || [], sel = Object.assign({}, W.opt), used = {};
+    for (const r of rules) { if (!r.perN || sel[r.id] == null) continue; const key = r.grp || r.id, cap = takeCap(u, r, models), n = Math.max(0, Math.min(Math.floor(+sel[r.id]) || 0, cap - (used[key] || 0))); used[key] = (used[key] || 0) + n; if (n) sel[r.id] = n; else delete sel[r.id]; }
+    return Object.keys(sel).length ? { opt: sel } : null;
+  }
+  IG.clampW = (id, w, models) => { const c = clampW(lu(id), w ? { opt: w } : null, models); return c ? c.opt : undefined; };
   function randW(u, models) {
     const rules = u.wgOpts || [], sel = {};
-    for (const r of rules) { if (R() < .5 || !optGate(r, models)) continue; if (r.perN) { const n = Math.floor(R() * (optMax(r, models) + 1)); if (n) sel[r.id] = n; } else sel[r.id] = Math.floor(R() * r.choices.length); }
-    return Object.keys(sel).length ? { opt: sel } : null;
+    for (const r of rules) { if (R() < .5 || !optGate(r, models)) continue; if (r.perN) { const n = Math.floor(R() * (Math.min(optMax(r, models), takeCap(u, r, models)) + 1)); if (n) sel[r.id] = n; } else sel[r.id] = Math.floor(R() * r.choices.length); }
+    return clampW(u, Object.keys(sel).length ? { opt: sel } : null, models);
   }
   /* readable wargear choices actually in effect, e.g. "Plague Marines: 2x 1 plague spewer" */
   function wgLabels(u, e) {
@@ -127,7 +149,7 @@
   const fdOpts = g => { setFac(g.f, g.ch); B.dets = g.dets.slice(); syncDet(); const d = curDet(); const ds = String((d && (d.dispositions && d.dispositions.join(',') || d.disposition)) || '').toLowerCase().split(/\s*,\s*/).filter(x => FD_ORDER.includes(x)); return ds.length ? ds : ['take and hold']; };
   IG.random = function (seed, opts) {
     R = mk(seed); opts = opts || {};
-    const fs = opts.factions || IG.factions(), f = opts.faction || pk(fs), ch = opts.chapter != null ? opts.chapter : pk(chaptersFor(f)), p = pool(f, ch);
+    const fs = opts.factions || IG.factions(), f = opts.faction || pk(fs), ch = opts.chapter != null ? opts.chapter : opts.dets ? '' : pk(chaptersFor(f)), p = pool(f, ch);
     setFac(f, ch); B.dets = opts.dets || randomDets(p); syncDet();
     const c = pk(p.chars.filter(u => +u.pts <= 300) .length ? p.chars.filter(u => +u.pts <= 300) : p.chars); B.warlord = addUnit(c, c.models).key;
     fill(p, opts); leaders(); enhance();

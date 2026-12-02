@@ -4,7 +4,7 @@
    cmds:
      mirror   --n 40                         same random army on both sides: checks side / role / home-objective bias (expect ~50%)
      league   --armies 48 --rounds 8          random legal armies, random pairings (2 games per pairing, sides and roles swapped), Bradley-Terry ratings
-     evolve   --gens 8 --pop 12 --kids 12 --gauntlet 12   hill-climb: children are mutations of the best; fitness = score vs a fixed gauntlet of league armies
+     evolve   --gens 5 --pop 8 --kids 8 --gauntlet 10    hill-climb: children are mutations of the best; fitness = score vs a fixed gauntlet of league armies (half strong, half spread)
      validate --top 8 --fresh 24              best evolved + best league armies vs a fresh set of random armies they never trained on
    Everything is appended to <out>/games.jsonl and <out>/armies.json, so runs can be stopped and summarised (report.js). */
 const fs = require('fs'), path = require('path');
@@ -72,29 +72,81 @@ const pct = x => (100 * x).toFixed(0) + '%';
     for (let i = 0; i < n / 2; i++) { const nm = 'M' + i; if (!armies[nm]) await newArmy(nm, s => IG.random(s)); }
     saveArmies();
     const jobs = []; for (let i = 0; i < n; i++) jobs.push({ nm: 'M' + Math.floor(i / 2), roleP: i % 2 ? 'defender' : 'attacker', seed: nextSeed() });
-    const res = await pool(jobs, async (page, j) => { const b = await buildOf(page, j.nm); const r = await playGame(page, b, b, j.roleP, j.seed); const row = { tag: 'mirror', p: j.nm, a: j.nm, roleP: j.roleP, seed: j.seed, pv: r.p, av: r.a, winner: r.winner, rounds: r.rounds, err: r.err ? String(r.err).slice(0, 300) : null, ms: r.ms }; fs.appendFileSync(GAMES, JSON.stringify(row) + '\n'); return row; });
+    const res = await pool(jobs, async (page, j) => { const b = await buildOf(page, j.nm); const r = await playGame(page, b, b, j.roleP, j.seed); const row = { tag: 'mirror', p: j.nm, a: j.nm, roleP: j.roleP, seed: j.seed, pv: r.p, av: r.a, winner: r.winner, rounds: r.rounds, err: r.err ? String(r.err).slice(0, 300) : null, ms: r.ms, first: r.first, m: r.m }; fs.appendFileSync(GAMES, JSON.stringify(row) + '\n'); return row; });
     const ok = res.filter(r => ['p', 'a', 'draw'].includes(r.winner)), pw = ok.filter(r => r.winner === 'p').length + ok.filter(r => r.winner === 'draw').length / 2;
     const att = ok.reduce((a, r) => a + ((r.winner === 'p') === (r.roleP === 'attacker') ? (r.winner === 'draw' ? .5 : 1) : (r.winner === 'draw' ? .5 : 0)), 0);
     console.log(`mirror: ${ok.length} games, 'player' side won ${pct(pw / ok.length)}, Attacker won ${pct(att / ok.length)}, errors/timeouts ${res.length - ok.length}`);
   }
   if (A._ === 'league') {
-    const n = +(A.armies || 48), R = +(A.rounds || 8), names = [];
-    for (let i = 0; i < n; i++) { const nm = 'L' + i; if (!armies[nm]) await newArmy(nm, s => IG.random(s)); names.push(nm); }
+    const n = +(A.armies || 48), R = +(A.rounds || 8), names = [], pre = A.prefix || 'L';
+    /* --by detachment: army i gets detachment i of a shuffled list of every (faction, detachment) pair, cycling, so each detachment gets several armies */
+    const dl = A.by === 'detachment' ? shuffle(await P.pages[0].evaluate(() => IG.allDets())) : null;
+    for (let i = 0; i < n; i++) { const nm = pre + i; if (!armies[nm]) { if (dl) { const d = dl[i % dl.length]; await newArmy(nm, new Function('s', `return IG.random(s, { faction: ${JSON.stringify(d.f)}, dets: [${JSON.stringify(d.id)}] })`)); } else await newArmy(nm, s => IG.random(s)); } names.push(nm); }
     saveArmies();
     for (let r = 0; r < R; r++) {   /* random pairings each round (Swiss-like after round 2: pair neighbours by current rating) */
       let order = shuffle(names.slice());
-      if (r >= 2) { const t = table(names, loadGames().filter(g => g.tag === 'league')); order = t.map(x => x.n); for (let i = 0; i + 3 < order.length; i += 4) if (rng() < .5) [order[i + 1], order[i + 2]] = [order[i + 2], order[i + 1]]; }
+      if (r >= 2) { const t = table(names, loadGames().filter(g => g.tag === (A.tag || 'league'))); order = t.map(x => x.n); for (let i = 0; i + 3 < order.length; i += 4) if (rng() < .5) [order[i + 1], order[i + 2]] = [order[i + 2], order[i + 1]]; }
       const pairs = []; for (let i = 0; i + 1 < order.length; i += 2) pairs.push([order[i], order[i + 1]]);
-      await playPairs(pairs, 'league'); process.stderr.write(`round ${r + 1}/${R} done, ${((Date.now() - t0) / 60000).toFixed(1)} min\n`);
+      await playPairs(pairs, A.tag || 'league'); process.stderr.write(`round ${r + 1}/${R} done, ${((Date.now() - t0) / 60000).toFixed(1)} min\n`);
     }
-    const t = table(names, loadGames().filter(g => g.tag === 'league'));
+    const t = table(names, loadGames().filter(g => g.tag === (A.tag || 'league')));
     for (const x of t.slice(0, 15)) console.log(x.elo, pct(x.win), x.games, x.n, armies[x.n].d.faction, '|', armies[x.n].d.detachment);
   }
+  if (A._ === 'batch') {   /* one batch: --n fresh random armies plus --anchors earlier clean armies, --rounds Swiss rounds among them (tag 'batch').
+                              Anchors link the new ratings to the old ones; rank.js pools every batch. */
+    const k = Object.keys(armies).filter(n => /^B\d+_/.test(n)).reduce((a, n) => Math.max(a, +n.slice(1).split('_')[0] + 1), 0);
+    const fresh = []; for (let i = 0; i < +(A.n || 60); i++) { const nm = `B${k}_${i}`; await newArmy(nm, s => IG.random(s)); fresh.push(nm); }
+    saveArmies();
+    const gs0 = loadGames().filter(g => ['p', 'a', 'draw'].includes(g.winner)), cnt = {}; for (const g of gs0) { cnt[g.p] = (cnt[g.p] || 0) + 1; cnt[g.a] = (cnt[g.a] || 0) + 1; }
+    const anchors = shuffle(Object.keys(armies).filter(n => !armies[n].bug && !fresh.includes(n) && (cnt[n] || 0) >= 8 && /^[LB]/.test(n))).slice(0, +(A.anchors || 20));
+    const names = [...fresh, ...anchors], R = +(A.rounds || 6);
+    for (let r = 0; r < R; r++) {
+      let order = shuffle(names.slice());
+      if (r >= 2) { const t = table(names, loadGames().filter(g => g.tag === 'batch' && names.includes(g.p) && names.includes(g.a))); order = t.map(x => x.n); for (let i = 0; i + 3 < order.length; i += 4) if (rng() < .5) [order[i + 1], order[i + 2]] = [order[i + 2], order[i + 1]]; }
+      const pairs = []; for (let i = 0; i + 1 < order.length; i += 2) pairs.push([order[i], order[i + 1]]);
+      await playPairs(pairs, 'batch'); process.stderr.write(`batch ${k} round ${r + 1}/${R} done, ${((Date.now() - t0) / 60000).toFixed(1)} min\n`);
+    }
+    console.log(`batch ${k}: ${fresh.length} new armies, ${anchors.length} anchors, ${R} rounds`);
+  }
+  if (A._ === 'probe') {   /* --per N random lists for every detachment (optionally of one --faction), each played against the evolve gauntlet (2 games per opponent) */
+    const gaunt = JSON.parse(fs.readFileSync(path.join(OUT, 'gauntlet.json'), 'utf8')), per = +(A.per || 3), pre = A.prefix || 'P', tag = A.tag || 'probe';
+    const dl = (await P.pages[0].evaluate(() => IG.allDets())).filter(d => !A.faction || d.f === A.faction), ns = [];
+    for (const d of dl) for (let k = 0; k < per; k++) { const nm = `${pre}${dl.indexOf(d)}_${k}`; if (!armies[nm]) { try { await newArmy(nm, new Function('s', `return IG.random(s, { faction: ${JSON.stringify(d.f)}, dets: [${JSON.stringify(d.id)}] })`)); } catch (e) { console.error(String(e)); continue; } } ns.push(nm); }
+    saveArmies();
+    const have = new Set(loadGames().map(g => g.p + '|' + g.a)), pairs = [];
+    for (const n of ns) for (const o of gaunt) if (!have.has(n + '|' + o) && !have.has(o + '|' + n)) pairs.push([n, o]);
+    process.stderr.write(`probe: ${ns.length} armies, ${pairs.length * 2} games\n`);
+    await playPairs(pairs, tag);
+    const gs = loadGames().filter(g => g.tag === tag && ['p', 'a', 'draw'].includes(g.winner));
+    const rows = ns.map(n => { const m = gs.filter(g => g.p === n || g.a === n); const w = m.reduce((a, g) => a + (g.winner === 'draw' ? .5 : (g.winner === 'p') === (g.p === n) ? 1 : 0), 0); return { n, g: m.length, win: m.length ? w / m.length : 0 }; }).sort((a, b) => b.win - a.win);
+    for (const x of rows) console.log(pct(x.win), x.g, x.n, armies[x.n].d.faction, '|', armies[x.n].d.detachment, '|', armies[x.n].d.disposition);
+  }
+  if (A._ === 'audit') {   /* flag armies whose saved list breaks a generator rule added later (wargear swaps above the number of weapons taken); flagged armies are left out of rankings */
+    let nb = 0;
+    for (const [n, a] of Object.entries(armies)) {
+      const ch = await P.pages[0].evaluate(g => g.ros.some(r => JSON.stringify(IG.clampW(r.id, r.w, r.m) || null) !== JSON.stringify(r.w && Object.keys(r.w).length ? r.w : null)), a.g);
+      if (ch) { a.bug = 'wargear-cap'; nb++; } else delete a.bug;
+    }
+    saveArmies(); console.log(`audit: ${nb} of ${Object.keys(armies).length} armies flagged (wargear swaps above the weapons taken)`);
+  }
+  if (A._ === 'retry') {   /* re-play games that errored or timed out (same armies, sides, role and seed); the new rows are marked retry */
+    const gs = loadGames(), okKeys = new Set(gs.filter(g => ['p', 'a', 'draw'].includes(g.winner)).map(g => g.p + '|' + g.a + '|' + g.seed));
+    const jobs = gs.filter(g => !['p', 'a', 'draw'].includes(g.winner) && g.p !== g.a && !okKeys.has(g.p + '|' + g.a + '|' + g.seed));
+    const res = await pool(jobs, async (page, j) => {
+      const pb = await buildOf(page, j.p), ab = await buildOf(page, j.a), r = await playGame(page, pb, ab, j.roleP, j.seed, +(A.maxms || 240000));
+      const row = { tag: j.tag, retry: true, p: j.p, a: j.a, roleP: j.roleP, seed: j.seed, pv: r.p, av: r.a, winner: r.winner, rounds: r.rounds, err: r.err ? String(r.err).slice(0, 300) : null, ms: r.ms, first: r.first, m: r.m };
+      fs.appendFileSync(GAMES, JSON.stringify(row) + '\n'); return row;
+    });
+    console.log(`retried ${jobs.length}: ${res.filter(r => ['p', 'a', 'draw'].includes(r.winner)).length} finished`);
+  }
   if (A._ === 'evolve') {
-    const league = table(Object.keys(armies).filter(n => n[0] === 'L'), loadGames().filter(g => g.tag === 'league'));
+    const clean = n => !armies[n].bug, cleanG = g => clean(g.p) && clean(g.a);
+    const league = table(Object.keys(armies).filter(n => n[0] === 'L' && clean(n)), loadGames().filter(g => g.tag === 'league' && cleanG(g)));
     if (!league.length) throw new Error('run league first');
-    /* gauntlet: a fixed spread of league armies (every 4th by rating), so fitness is comparable between generations */
-    const G = +(A.gauntlet || 12), step = Math.max(1, Math.floor(league.length / G)), gaunt = league.filter((_, i) => i % step === 1).slice(0, G).map(x => x.n);
+    /* gauntlet: fixed league armies, so fitness is comparable between generations. Half are strong (league ranks 2, 4, 6, ...),
+       half are spread over the rest of the table, so a list must beat good armies and not just farm weak ones. */
+    const G = +(A.gauntlet || 10), nS = Math.ceil(G / 2), strong = league.filter((_, i) => i % 2 === 1).slice(0, nS), rest = league.slice(2 * nS), step = rest.length / (G - nS);
+    const gaunt = [...strong, ...Array.from({ length: G - nS }, (_, i) => rest[Math.floor(i * step + step / 2)])].filter(Boolean).map(x => x.n);
     fs.writeFileSync(path.join(OUT, 'gauntlet.json'), JSON.stringify(gaunt));
     const fit = names => { const gs = loadGames().filter(g => g.tag === 'gauntlet'); return Object.fromEntries(names.map(n => { const mine = gs.filter(g => (g.p === n && gaunt.includes(g.a)) || (g.a === n && gaunt.includes(g.p))).filter(g => ['p', 'a', 'draw'].includes(g.winner)); const sc = mine.reduce((a, g) => a + (g.winner === 'draw' ? .5 : (g.winner === 'p') === (g.p === n) ? 1 : 0), 0); return [n, { win: mine.length ? sc / mine.length : 0, games: mine.length, vp: mine.reduce((a, g) => a + (g.p === n ? g.pv - g.av : g.av - g.pv), 0) / Math.max(1, mine.length) }]; })); };
     const score = f => f.win + f.vp / 400;   /* VP margin breaks ties between equal win rates */
@@ -103,7 +155,11 @@ const pct = x => (100 * x).toFixed(0) + '%';
     await evalArmies(pop);
     const gens = +(A.gens || 8), kids = +(A.kids || 12);
     const gen0 = Object.keys(armies).filter(n => /^E\d+_/.test(n)).reduce((a, n) => Math.max(a, +n.slice(1).split('_')[0] + 1), 0);
-    if (gen0 > 0) { const f = fit(Object.keys(armies)); pop = Object.keys(armies).filter(n => !gaunt.includes(n) && f[n].games >= gaunt.length * 2).sort((a, b) => score(f[b]) - score(f[a])).slice(0, +(A.pop || 12)); }
+    if (gen0 > 0) {   /* resume: best clean armies tried so far (on the games they have), topped up to the full gauntlet */
+      const cand = Object.keys(armies).filter(n => clean(n) && !gaunt.includes(n) && (n[0] === 'E' || pop.includes(n))), f = fit(cand);
+      pop = cand.filter(n => f[n].games > 0).sort((a, b) => score(f[b]) - score(f[a])).slice(0, +(A.pop || 12)); await evalArmies(pop);
+      const f2 = fit(pop); pop.sort((a, b) => score(f2[b]) - score(f2[a]));
+    }
     for (let gi = gen0; gi < gen0 + gens; gi++) {
       const f = fit(pop), ranked = pop.slice().sort((a, b) => score(f[b]) - score(f[a])), parents = ranked.slice(0, Math.max(2, Math.ceil(ranked.length / 2))), kidsN = [];
       for (let k = 0; k < kids; k++) {
@@ -120,8 +176,12 @@ const pct = x => (100 * x).toFixed(0) + '%';
   }
   if (A._ === 'validate') {
     const gaunt = JSON.parse(fs.readFileSync(path.join(OUT, 'gauntlet.json'), 'utf8')), pop = JSON.parse(fs.readFileSync(path.join(OUT, 'pop.json'), 'utf8'));
-    const league = table(Object.keys(armies).filter(n => n[0] === 'L'), loadGames().filter(g => g.tag === 'league'));
-    const top = [...new Set([...pop.slice(0, +(A.top || 8)), ...league.slice(0, 4).map(x => x.n)])];
+    const clean = n => !armies[n].bug, cleanG = g => clean(g.p) && clean(g.a);
+    const league = table(Object.keys(armies).filter(n => n[0] === 'L' && clean(n)), loadGames().filter(g => g.tag === 'league' && cleanG(g)));
+    /* the best evolved lists plus the best league army of each of the top factions, so the final ranking is not one faction's family */
+    const facOf = n => armies[n].d.faction.replace(/ \(.*\)$/, ''), seenF = new Set(), lead = [];
+    for (const x of league) { const f = facOf(x.n); if (seenF.has(f)) continue; seenF.add(f); lead.push(x.n); if (lead.length >= +(A.leaguetop || 8)) break; }
+    const top = [...new Set([...pop.slice(0, +(A.top || 4)), ...lead])];
     const fresh = []; for (let i = 0; i < +(A.fresh || 24); i++) { const nm = 'V' + i; if (!armies[nm]) await newArmy(nm, s => IG.random(s)); fresh.push(nm); }
     saveArmies();
     const pairs = []; for (const n of top) for (const o of fresh) if (!loadGames().some(g => g.tag === 'validate' && ((g.p === n && g.a === o) || (g.a === n && g.p === o)))) pairs.push([n, o]);
