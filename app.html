@@ -6811,6 +6811,7 @@ function aiPlace(u) {
   const spreadPt = p => p.spread === 'x' ? { x: p.x + jit, y: p.y } : p.spread === 'y' ? { x: p.x, y: p.y + jit } : { x: p.x + jit * .6, y: p.y + jit * .6 };
   if (inf) pref = { x: (OBJ[0].x + fr.x) / 2 + jit * .5, y: (OBJ[0].y + fr.y) / 2 + jit * .3 };
   else if (aiCentreGoal(u)) pref = { x: BW / 2, y: BH / 2 };   /* Inexorable Conquest: terminators set up as close to the centre as the zone allows */
+  else if (AI_HOME.deploy && aiHomeUnit(u) && aiOppHome()) { const oh = aiOppHome(); pref = { x: oh.x, y: oh.y }; }   /* the rest set up as close to the enemy home objective as the zone allows */
   else if (u.role === 'hold') { const o = pick([OBJ[1], OBJ[1], OBJ[3], OBJ[4]].filter(Boolean).concat(OBJ[0] ? [OBJ[0]] : [])); pref = { x: o.x, y: o.y }; }
   else pref = spreadPt(fr);
   if (aiCanSetup(u)) {
@@ -7925,6 +7926,11 @@ function aiLookGoal(u, foes) {
 }
 const inexMission = () => !AI2.noInex && !!(G.pri && G.pri.ai === 'Inexorable Conquest');
 const coachOn = u => (ai2(u) && AI2.coach) || inexMission();
+/* Inexorable Conquest pays 10 VP for the enemy home objective: every unit but the terminators pushes for it.
+   AI_HOME switches each part of the push (deploy toward it, run at it, ride the transport onto it, clear it in the Charge phase, always run on the last turn); safe = how close an enemy may get before a loaded transport drops its cargo. */
+const AI_HOME = { deploy: true, run: true, ride: true, charge: true, last: true, safe: 9 };
+const aiHomeUnit = u => inexMission() && !(u.kw || []).includes('terminator');
+const aiOppHome = () => priCtx('ai').oppHome;
 /* missions that score a unit near the centre; the AI keeps the one unit that scores it (or its only unit on the enemy home in Inexorable Conquest) from charging off the post */
 const AI_CENTRE_PRI = ['Inexorable Conquest', 'Strike From On High', 'Defenders of the Golden Throne'];
 const aiCentreUnit = u => u.placed && !u.reserve && u.x >= 0 && !u.shocked && !tcfg(u) && Math.hypot(u.x - BW / 2, u.y - BH / 2) - u.r <= 3;
@@ -7987,6 +7993,10 @@ function aiMove(u) {
     const { o, stay } = SL ? (x => ({ o: x, stay: objIn(u, x) }))(aiAny(OBJ)) : LK ? LK : pickHoldObjective(u);
     if (stay) { u.stayed = true; log(`${u.name} holds the ${o.name} objective.`, 'ai'); return; }
     gx = o.x; gy = o.y; stop = Math.max(0.2, (o.poly ? Math.min(o.R, 1.2) : OBJ_R) + u.r - 0.8); label = `toward the ${o.name} objective`; goalObj = o;
+    if (AI_HOME.run && !SL && !LK && aiHomeUnit(u) && o === aiOppHome() && !tcfg(u) && !u.advanced && !stinkNear(u) && !minefieldNear(u)) {   /* Inexorable Conquest: run at the enemy home objective while there is nothing close to fight, and always on the last turn */
+      const far = Math.hypot(gx - u.x, gy - u.y) - stop > allow + 0.5, quiet = !foes.some(e => edge(u, e) <= allow + 9);
+      if (far && (quiet || (AI_HOME.last && G.round >= 5))) { const r = advRoll(u); allow += r; u.advanced = true; log(`${u.name} advances (rolled ${r}).`, 'ai'); }
+    }
   }
   const th = rgThru(u), opts = canFly(u) ? (isHover(u) ? [{ skies: true, goalUnit: gu }] : [{ goalUnit: gu, thru: th }, { skies: true, goalUnit: gu }]) : [{ goalUnit: gu, thru: th }];
   let pick = null;
@@ -8236,6 +8246,7 @@ async function aiCharge(u) {
   if (!foes.length) return false;
   const nearest = Math.min(...foes.map(e => edge(u, e)));
   if (u.role === 'hold' && nearest > 7) return false;
+  if (AI_HOME.ride && aiHomeUnit(u) && tcfg(u) && cargoOf(u).length) return false;   /* a loaded transport heading for the enemy home objective does not charge */
   if (nearest <= 12 && aiSlip() && GR() < .5) { log(`${u.name} holds back and does not charge.`, 'ai'); return false; }   /* lower difficulty: a missed charge */
   let a, b, roll;
   const keep = aiPostKeep(u), cOk = e => { const sp = chargeSpot(u, e, roll); return !!sp && (!keep || keep(sp.x, sp.y)); };
@@ -8259,6 +8270,7 @@ async function aiCharge(u) {
   if (!tg.length) { try { tg = await rgExecutioners(u, roll, tg); } catch (e) { } }
   if (!tg.length) { const ct = cptaTargets('ai', u, roll); if (ct.length && G.cp.ai >= 2 - cpLate() && useStrat('ai', 'come-to-their-aid', 1, u)) { roll = Math.min(12, roll + 2); log(`The AI uses Come to Their Aid: ${u.name} adds 2 to its Charge roll (now ${roll}").`, 'ai'); tg = ct; } }
   tg.sort((x, y) => expDmg(u, u.melee, y, false, false) - expDmg(u, u.melee, x, false, false));
+  if (AI_HOME.charge && aiHomeUnit(u) && aiOppHome()) { const oh = aiOppHome(), onH = e => objIn(e, oh) ? 0 : 1; tg.sort((x, y) => onH(x) - onH(y)); }   /* Inexorable Conquest: clear the enemy home objective first */
   await confirmRoll(`AI ${u.name}: charge roll`, [a, b], tg.length ? `${roll}": charging ${tg[0].name}` : `${roll}": the charge fails`, u, tg[0] || null);
   if (tg.length) tg = await eceAiCharge(u, tg);
   if (tg.length) await reactMoves('oppcharge', u);
@@ -9159,11 +9171,13 @@ function aiDisembarkCoached() {
     const cargo = cargoOf(t); if (!cargo.length) continue;
     const objs = OBJ.filter(o => o.kind !== 'home' || controller(o) !== 'ai'), nearO = objs.length ? objs.slice().sort((a, b) => Math.hypot(t.x - a.x, t.y - a.y) - Math.hypot(t.x - b.x, t.y - b.y))[0] : null;
     const d = nearO ? Math.hypot(t.x - nearO.x, t.y - nearO.y) - OBJ_R : 99, near = Math.min(...foes.map(e => edge(t, e)));
-    if (!(d <= 7 || near <= 14 || G.round >= 4)) continue;
+    const oh = AI_HOME.ride && aiHomeUnit(t) ? aiOppHome() : null;   /* Inexorable Conquest: ride all the way to the enemy home objective, then drop the cargo onto it */
+    if (oh) { const dh = Math.hypot(t.x - oh.x, t.y - oh.y) - t.r - OBJ_R; if (!(dh <= 3 || near <= AI_HOME.safe || G.round >= 5 || (G.round >= 2 && (t.movedDist || 0) < 1))) continue; }   /* or before the enemy can charge it and force a combat disembark */
+    else if (!(d <= 7 || near <= 14 || G.round >= 4)) continue;
     if (t.advanced && !hasFx(t, 'transport-adv') && t.cfTurn !== G.turnNo) continue;
     for (const u of cargo) {
       const spots = landingSpots(t, u, hasFx(t, 'rg-rapid6') ? 6 : 3, false); if (!spots.length) continue;
-      const tg = nearO || foes[0], best = spots.sort((p, q) => Math.hypot(p.x - tg.x, p.y - tg.y) - Math.hypot(q.x - tg.x, q.y - tg.y))[0];
+      const tg = oh || nearO || foes[0], best = spots.sort((p, q) => Math.hypot(p.x - tg.x, p.y - tg.y) - Math.hypot(q.x - tg.x, q.y - tg.y))[0];
       doDisembark(t, u, t.moved ? 'rapid' : 'tactical', best);
     }
   }

@@ -4,6 +4,45 @@ Death Guard (Maggot Lords) against every other Combat Patrol, AI vs AI self-play
 
 How to rerun: `cd tools/selfplay && TAG=X W=4 bash runall.sh` (needs `app.html` at the repo root; `python3 balan2.py cpf_X` summarises). `node smoke.js` plays one game per patrol and reports errors.
 
+## Results, AI pushes for the enemy home objective (build 2026.12.02-0100)
+
+Change: in Inexorable Conquest (Maggot Lords' primary, 10 VP for the enemy home objective) every AI unit except the terminators now pushes for that objective. They deploy as close to it as the zone allows, Advance toward it while no enemy is within reach (and always on the last turn), the loaded Chaos Rhino drives all the way to it and drops its cargo there (earlier only if an enemy gets within 9", it gets stuck, or it is round 5), a loaded transport no longer charges, and charges go first at enemy units standing on that objective. The terminators still take the centre. Only the AI playing Maggot Lords is affected; other missions are unchanged. Switches: `AI_HOME` in app.html.
+
+Maggot Lords against each patrol, 80 games per pairing, seed 2001, `node tools/sp/run.js --defreact 1`. Old is main at d808c6f (build 2026.11.30-2200). 3,680 games, 0 errors or stalls. Standard error about ±5 points per row.
+
+| Opponent | Old DG win % | New DG win % | DG avg VP old → new | Opponent avg VP old → new |
+|---|---|---|---|---|
+| claw-of-ascension | 91 | **94** | 17.8 → 21.1 | 6.8 → 6.1 |
+| askars-wolfpack | 71 | **86** | 6.6 → 9.6 | 1.8 → 1.4 |
+| prism-of-zadophon | 60 | **77** | 16.8 → 20.3 | 13.2 → 12.6 |
+| callous-blades | 62 | **75** | 3.8 → 5.4 | 3.1 → 1.6 |
+| bane-slayers-bulwark | 69 | **75** | 14.6 → 15.5 | 10.9 → 9.1 |
+| ardmob | 67 | **74** | 17.2 → 22.4 | 13.1 → 14.8 |
+| the-vardenghast-swarm | 66 | **71** | 12.6 → 15.6 | 10.0 → 10.6 |
+| frenzied-reavers | 55 | **67** | 7.6 → 10.2 | 5.6 → 5.8 |
+| coven-of-agonies | 58 | **64** | 14.6 → 18.6 | 13.2 → 14.0 |
+| amonhotekhs-guard | 34 | **47** | 17.1 → 20.9 | 21.6 → 20.6 |
+| vow-sworn-of-vedrenn | 39 | **44** | 5.1 → 7.4 | 6.9 → 8.0 |
+| kygharils-protectors | 28 | **44** | 11.4 → 15.6 | 21.4 → 19.2 |
+| assault-force | 20 | **44** | 11.2 → 16.2 | 18.2 → 16.6 |
+| sudden-dawn-cadre | 35 | **41** | 16.4 → 19.6 | 21.0 → 19.7 |
+| inquisitors-hand | 15 | **41** | 11.9 → 11.9 | 20.6 → 13.9 |
+| zarkans-daemonkin | 23 | **39** | 13.2 → 15.5 | 18.0 → 15.3 |
+| tristraens-gilded-blades | 28 | **34** | 15.5 → 18.7 | 23.9 → 24.1 |
+| purge-corps-deltic-9 | 19 | **34** | 16.4 → 19.2 | 26.9 → 22.2 |
+| crowes-sanctifiers | 14 | **30** | 12.9 → 16.3 | 25.5 → 23.3 |
+| sanguinary-spearhead | 23 | **28** | 2.8 → 4.5 | 10.2 → 11.1 |
+| drayden-s-lance | 12 | **28** | 13.9 → 12.9 | 28.4 → 20.9 |
+| sanctuary-guardians | 13 | **22** | 14.8 → 17.6 | 29.6 → 26.3 |
+| vengeful-brethren | 1 | **9** | 6.4 → 11.4 | 36.3 → 34.5 |
+| **Average** | **39** | **51** | | |
+
+- Death Guard's win rate rises against all 23 patrols (average 39% → 51%). DG scores more VP in 21 of 23 pairings, and opponents score less in most.
+- Vengeful Brethren goes from 1% to 9%. Still very lopsided: Death Guard is usually tabled by round 4 and Seize Their Strongholds pays the Brethren 10-15 VP a turn, so the matchup needs a handicap (the average margin is still about 23 VP) rather than more AI work.
+- No pairing reaches 0% or 100%. Highest is Claw of Ascension at 94%, then Askar's Wolfpack at 86%.
+- Even matchups (40-60%) are now Amonhotekh's Guard, Assault Force, Vow-Sworn, Kygharil's Protectors, Sudden Dawn Cadre and Inquisitor's Hand.
+- Tried and dropped: sending the terminators to the enemy home too (no gain), and a one-unit home push for the other 5 VP home missions (Duff 'Em Up, Architects of Agony), which made Coven of Agonies worse (63% → 79% for DG in 40 games).
+
 ## Results, build 2026.11.30-0215 (PR #4 rules coverage + PR #5 weapon-profile fix)
 
 Fix in PR #5: Combat Patrol weapons with several profiles ("Plasma incinerator - Standard / - Supercharge", "Manreaper - Sweep / - Strike", Vaultswords, psychic powers) now fire or swing one profile per model; before, every profile was used. 49 profiles in 20 patrols. (An Oath of Moment change was reverted: Wahapedia lists Oath of Moment for the Vengeful Brethren, so Space Marine patrols keep it.)
