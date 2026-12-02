@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.02-1605';
+  const VERSION = '2026.12.02-1628';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -13200,7 +13200,7 @@ function modelsGroupSvg(u, pos, opacity, rots) {
   for (const m of ms) {
     const p = P(m), x = p.x.toFixed(2), y = p.y.toFixed(2), sh = shAt(m, p, rots && rots.has(m.id) ? rots.get(m.id) : undefined); let key = null;
     const lk = (!m.leader && u.looks && arch === 'plague_marine') ? pmxKey(u.looks[m.pose]) : null;
-    const aKey = m.leader ? lArchOf(u, m, larch) : arch, fk = lk || (aKey ? (aKey === 'blightlord' || POSE_FAMILIES[aKey] ? poses[m.pose % poses.length] : aKey) : null), hullArch = fk && MINI_ARCH[fk] && MINI_ARCH[fk].hull, hsp = hullArch ? ensureSprite(fk, side, pal) : null, hmeta = hsp ? MODELS.sprMeta[hsp] : null;
+    const aKey = m.leader ? lArchOf(u, m, larch) : arch, fk = lk || (aKey ? poseKeyOf(aKey, arch, poses, m.pose) : null), hullArch = fk && MINI_ARCH[fk] && MINI_ARCH[fk].hull, hsp = hullArch ? ensureSprite(fk, side, pal) : null, hmeta = hsp ? MODELS.sprMeta[hsp] : null;
     if (TOK.on && !(upl && ms.length === 1)) { out.push(tokModel(u, m, p, sh, side)); out.push(woundRing(u, m, p, sh)); continue; }
     if (sh.hw || sh.hh) {   // an oval or a hull
       out.push(shapeEl(sh, `mb ${side} plain shape`));
@@ -13209,7 +13209,7 @@ function modelsGroupSvg(u, pos, opacity, rots) {
       const f = Math.cos(sh.rot) * (sh.hw + sh.rho * .6), g = Math.sin(sh.rot) * (sh.hw + sh.rho * .6);
       out.push(`<path class="mfront ${side}" d="M ${(p.x + f).toFixed(2)} ${(p.y + g).toFixed(2)} l ${(-Math.cos(sh.rot) * .55 + Math.sin(sh.rot) * .4).toFixed(2)} ${(-Math.sin(sh.rot) * .55 - Math.cos(sh.rot) * .4).toFixed(2)} l ${(-Math.sin(sh.rot) * .8).toFixed(2)} ${(Math.cos(sh.rot) * .8).toFixed(2)} z"/>`);
     } else {
-      const a = m.leader ? lArchOf(u, m, larch) : arch; if (a) { const k = lk || ((a === 'blightlord' || POSE_FAMILIES[a]) ? poses[m.pose % poses.length] : a); key = ensureSprite(k, side, pal); }
+      const a = m.leader ? lArchOf(u, m, larch) : arch; if (a) { const k = lk || poseKeyOf(a, arch, poses, m.pose); key = ensureSprite(k, side, pal); }
       if (key) out.push(`<circle class="mb ${side}" cx="${x}" cy="${y}" r="${m.r.toFixed(2)}"/><use href="#${key}" transform="translate(${(p.x - m.r).toFixed(2)} ${(p.y - m.r).toFixed(2)}) scale(${(2 * m.r).toFixed(3)})"/><circle class="mring ${side}" cx="${x}" cy="${y}" r="${m.r.toFixed(2)}"/>`);
       else if (upl && ms.length === 1) out.push(`<clipPath id="mc${u.id}"><circle cx="${x}" cy="${y}" r="${m.r.toFixed(2)}"/></clipPath><image href="${upl}" x="${(p.x - m.r).toFixed(2)}" y="${(p.y - m.r).toFixed(2)}" width="${(2 * m.r).toFixed(2)}" height="${(2 * m.r).toFixed(2)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#mc${u.id})"/><circle class="mring ${side}" cx="${x}" cy="${y}" r="${m.r.toFixed(2)}"/>`);
       else out.push(`<circle class="mb ${side} plain" cx="${x}" cy="${y}" r="${m.r.toFixed(2)}"/>`);
@@ -18335,6 +18335,8 @@ const miniArchOf = (n, f) => { const t = String(n || ''); const list = XN_LISTS[
 
 /* units that use several poses: the models take them in turn, so a squad does not look cloned */
 const POSE_FAMILIES = Object.assign({ blightlord: 5, plague_marine: 10, poxwalker: 10, plaguebearer: 2 }, SM_POSES, NID_POSES, XN_POSES);
+/* the figure key for one model: a posed family takes the squad's pose list when it is the squad's own figure, else its own (an attached Leader can have poses when the squad has none) */
+const poseKeyOf = (a, arch, poses, i) => { i = i || 0; if (!(a === 'blightlord' || POSE_FAMILIES[a])) return a; const ps = (a === arch && poses) ? poses : miniPoses(a, i + 1); return ps[i % ps.length]; };
 const miniPoses = (a, n) => POSE_FAMILIES[a] === 10 ? Array.from({ length: n }, (_, i) => a + ((i * 7) % 10)) : POSE_FAMILIES[a] ? Array.from({ length: n }, (_, i) => a + ((i * 2 + (i > POSE_FAMILIES[a] - 1 ? 1 : 0)) % POSE_FAMILIES[a])) : Array(n).fill(a);
 function miniPack(n, b) {
   const out = []; let k = 0;
@@ -20493,7 +20495,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
           const rc = (S && mu === u && bad.has(m.id)) ? [1, .25, .2] : (S && mu === u && S.sel.has(m.id)) ? [1, .82, .3] : (SIDEC[side] || [1, 1, 1]);
           if (!hull0) ringB(mb, p.x, gy0 + .13, p.y, m.r, rc, 24); else ring(mb, p.x, gy0 + .13, p.y, Math.max(sh.hw, sh.hh || 0) + sh.rho - .05, Math.max(sh.hw, sh.hh || 0) + sh.rho + .06, SIDEC[side] || [1, 1, 1], 32); drawn++; continue; }
         if (!a) { generic(p, m, sh, side, S && mu === u && S.sel.has(m.id)); drawn++; continue; }
-        const lk = (!m.leader && u.looks && arch === 'plague_marine') ? pmxKey(u.looks[m.pose]) : null, k = lk || ((a === 'blightlord' || POSE_FAMILIES[a]) ? poses[m.pose % poses.length] : a);
+        const lk = (!m.leader && u.looks && arch === 'plague_marine') ? pmxKey(u.looks[m.pose]) : null, k = lk || poseKeyOf(a, arch, poses, m.pose);
         if (!MINI_ARCH[k]) { generic(p, m, sh, side, S && mu === u && S.sel.has(m.id)); drawn++; continue; } const hull = !!(sh.hw || sh.hh), gy = (H(p.x, p.y) + (p.e || 0));
         let sc, yaw;
         if (hull) { sc = (sh.hw + sh.rho) * 2 / 2.6; yaw = -(sh.rot || 0); }
