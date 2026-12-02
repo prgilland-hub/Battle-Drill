@@ -12,46 +12,47 @@ NOTE = {
  'Relic Shield': ('X', 'in the profile'), 'Praesidium Shield': ('X', 'in the profile'), 'Shield Drone': ('X', 'in the profile'), 'Regimental Standard': ('X', 'in the profile'),
  'Forceshield': ('X', 'in the profile'), 'Shimmershield': ('X', 'in the profile'), 'Weavefield Crest': ('X', 'in the profile'), 'Transport': ('X', 'transports are simulated'),
  'Combat Squad': ('X', 'list building'), 'Master of War': ('✓', 'free counter-charge, roll capped at 6; you are asked'),
- 'Sentinel Storm': ('✓', 'shoots again once per battle (same target if it can, otherwise the nearest); you are asked'), 'Grot Infestation': ('N', 'returning a destroyed unit to reserves'),
+ 'Sentinel Storm': ('✓', 'shoots again once per battle (same target if it can, otherwise the nearest); you are asked'), 'Grot Infestation': ('✓', 'pass 3: back into Strategic Reserves at full strength with Deep Strike, once per battle (used before round 5)'),
  'Spiritseer': ('✓', 'Lone Operative when on its own near a Wraith Construct'), 'Lord of Murder': ('✓', 'Lone Operative near Frenzied Reavers Infantry'),
- 'Gate of Infinity': ('P', 'units arrive from reserves; ingress options are not'), 'Cabal of Sorcerers': ('✓', 'Rituals simulated by the Thousand Sons engine'),
+ 'Gate of Infinity': ('✓', 'pass 3: end of the opponent\'s Fight phase, up to 2 units into Strategic Reserves; you are asked, the AI teleports units far from objectives and enemies'), 'Cabal of Sorcerers': ('✓', 'Rituals simulated by the Thousand Sons engine'),
  'Target Uploaded': ('✓', 'part of For the Greater Good (Markerlight)'), 'Rapid Disembark': ('✓', '6" set-up distance'),
- 'Orders': ('P', 'Astra Militarum Orders engine; Master Vox and Warrior Elite only partly'), 'Warrior Elite': ('N', 'extra Order'), 'Vox-caster': ('✓', 'CP gain on 5+'),
+ 'Orders': ('✓', 'pass 3: up to 2 Orders a round (they never fired before: the rule text did not parse); Master Vox 24"'), 'Warrior Elite': ('✓', 'pass 3: second Order picked automatically at the start of a phase, both sides'), 'Vox-caster': ('✓', 'CP gain on 5+'),
  'Doctrina Imperatives': ('✓', 'picked automatically each round for both sides (Conqueror once most units are within 9" of the enemy)'), 'Imperative Overload': ('✓', 'unit closest to the fight'),
- 'Shadow in the Warp / Synapse': ('P', 'Synapse simulated by the Tyranid engine; Shadow in the Warp is not'), 'Skulking Horrors': ('P', 'you are asked; the AI makes no reactive moves'),
+ 'Shadow in the Warp / Synapse': ('✓', 'pass 3: the Terror of Vardenghast now gives Synapse while leading; Shadow in the Warp once per battle'), 'Skulking Horrors': ('✓', 'you are asked; the AI moves too'),
  'Prioritised Efficiency': ('✓', 'Yield Points; Hostile Acquisition below 7 YP, Fortify Takeover from 7'), 'Assigned Agents': ('X', 'list building (allies in non-Agents armies)'),
- 'Dark Pacts': ('✓', 'army-rules module'), 'Daemonic Patrons': ('✓', 'Critical Wounds on 3+, loses a model if nothing dies; AI uses it when it wounds on 4+'), 'Master Outrider': ('✓', 'you are asked; the AI moves toward an objective'),
- 'Bladeguard': ('P', 'always takes the attack option'), 'Divine Guidance': ('✓', 'once per turn per army, first attack that turn'),
- 'Engulfing Flames': ('P', '[ANTI-INFANTRY 3+] approximated as +1 to Wound vs Infantry, once per battle'), 'Spirit Mark': ('P', 'Sustained Hits 1 on the Wraithblades every fight'),
- 'Tears of Isha': ('P', 'heals 2 wounds each Command phase'), "Seer's Hand": ('P', 'heals 2 wounds each Command phase; Precision not'),
- 'Psychic Guidance': ('✓', ''), 'Bio-stimulus': ('✓', 'FNP 6+ within 6"'), 'Fear Incarnate': ('P', '-1 Ld aura; the extra Battle-shock test is not'),
- 'Mechanical Guidance': ('P', "re-rolls this unit's own Wound rolls once per turn"), 'From Golden Light': ('P', 'engine reserve-end rule'),
+ 'Dark Pacts': ('✓', 'optional; Lethal Hits against targets it wounds on 5+, otherwise Sustained Hits 1; skipped when a failed test could wipe the unit'), 'Daemonic Patrons': ('✓', 'Critical Wounds on 3+, loses a model if nothing dies; AI uses it when it wounds on 4+'), 'Master Outrider': ('✓', 'you are asked; the AI moves toward an objective'),
+ 'Bladeguard': ('✓', 'attack option when it fights first in a turn, defence option when it is attacked first'), 'Divine Guidance': ('✓', 'once per turn per army, first attack that turn'),
+ 'Engulfing Flames': ('✓', '[ANTI-INFANTRY 3+], once per battle'), 'Spirit Mark': ('✓', 'start of your Movement phase: Sustained Hits 1 against the nearest visible enemy until your next Movement phase'),
+ 'Tears of Isha': ('✓', 'returns a model, or heals D3'), "Seer's Hand": ('✓', 'end of your Movement phase: heals D3 and [PRECISION]'),
+ 'Psychic Guidance': ('✓', ''), 'Bio-stimulus': ('✓', 'FNP 6+ within 6"'), 'Fear Incarnate': ('✓', '-1 Ld aura and the extra Battle-shock test'),
+ 'Mechanical Guidance': ('✓', 'once per turn, first Purge Corps unit within 12" that wounds on 4+ or worse'), 'From Golden Light': ('P', 'engine reserve-end rule'),
  'Experienced Veterans': ('✓', 'Damage and Attacks re-rolls'), 'Co-ordinated Eradication': ('✓', 'AI and player: first good target'),
  'Committed to the Ritual': ('✓', '+1 Ld on objectives; Binding Ritual in army-rules module'), 'Indomitable Resolve': ('✓', 'OC in profiles; Combat Doctrines engine'),
  'Creeping Rot': ('✓', 'Scouts in profiles'), 'Rapid Manoeuvres': ('✓', ''), 'Fearless and Unrelenting': ('✓', 'one Battle-shock re-roll per turn; reserves timing too'),
  'Strike from the Warp': ('✓', 'after arriving from reserves'), 'Nimble Strikes': ('P', 'through enemy models (not Monsters/Vehicles); friendly models still block'), 'Pain Enlivens': ('✓', 'army-rules module'),
  'Hidden Hunters': ('✓', '-3" detection range'), 'Graceful Warriors': ('✓', ''), "'Ard As Nails": ('✓', 'while Waaagh! is active'),
- 'Overwhelming Charge': ('P', '6" pile-in/consolidate instead of D3+3"'), 'Dutiful Defenders': ('✓', 'Heroic Intervention discount'),
- 'Divine Endurance': ('✓', 'the unit near the Champion that needs it'), 'Sanctified Auspexes': ('✓', ''), 'Foresight of the Changer': ('P', 'you are asked; the AI makes no reactive moves'),
+ 'Overwhelming Charge': ('✓', 'D3+3" pile-in'), 'Dutiful Defenders': ('✓', 'Heroic Intervention discount'),
+ 'Divine Endurance': ('✓', 'the unit near the Champion that needs it'), 'Sanctified Auspexes': ('✓', ''), 'Foresight of the Changer': ('✓', 'you are asked; the AI moves too'),
  'Proximity Scanners': ('✓', '+1 A after disembarking'), "Drayden's Drill": ('✓', 'snap shooting hits on 4+'), 'Psychoclastic Overload': ('✓', ''), 'Superior Soulcraft': ('✓', ''),
- 'Empowered Mechanisms': ('✓', '[ANTI-INFANTRY 4+] and Attacks re-rolls'), 'Lone Hunter': ('P', '+1 T and Stealth; Lone Operative 9" not'),
+ 'Empowered Mechanisms': ('✓', '[ANTI-INFANTRY 4+] and Attacks re-rolls'), 'Lone Hunter': ('✓', '+1 T, Stealth, Lone Operative 9"'),
  'Rallying War Cry': ('✓', 'when 2+ models are lost'), 'Divine Miracle': ('✓', 'when 4+ wounds are lost'), 'Call Up the Reserves': ('✓', 'most damaged unit, 4+ wounds lost'), 'Miniaturised Autosimulacra': ('✓', 'most damaged unit, 4+ wounds lost'),
- 'Inexorable Executioners': ('✓', 'offered when a target is only reachable through enemy models'), 'Born Hunters': ('P', 'you are asked; the AI makes no reactive moves'), 'Veteran Skirmishers': ('P', 'you are asked; the AI makes no reactive moves'), 'Alert to Danger': ('P', 'you are asked; the AI makes no reactive moves'),
+ 'Inexorable Executioners': ('✓', 'offered when a target is only reachable through enemy models'), 'Born Hunters': ('✓', 'you are asked; the AI uses it too'), 'Veteran Skirmishers': ('✓', 'you are asked; the AI uses it too'), 'Alert to Danger': ('✓', 'you are asked; the AI uses it too'),
  'Psi-Reactive Ammunition': ('X', 'Psychic keyword has no effect against these patrols'), 'Point-Blank Fusillade': ('✓', 'lets an engaged unit shoot'),
- 'Swift Embarkation': ('N', 'embark at end of Fight phase'), 'Preservation Imperatives': ('✓', 'you are asked; the AI moves toward an objective'),
- 'Come to Their Aid': ('✓', 'bespoke charge-roll code'), 'Gilded Spear': ('P', '6" consolidation instead of D3+3"'), 'Exigent Assignments': ('P', '6" consolidation instead of D3+3"'),
- 'Skulking Hunters': ('P', 'AI uses it; not offered to the player'), 'Brute Speed': ('P', 'player card only; the AI does not use it'),
+ 'Swift Embarkation': ('✓', 'you are asked; the AI embarks a threatened unit that is off objectives'), 'Preservation Imperatives': ('✓', 'you are asked; the AI moves toward an objective'),
+ 'Come to Their Aid': ('✓', 'bespoke charge-roll code'), 'Gilded Spear': ('✓', 'D3+3" consolidation'), 'Exigent Assignments': ('✓', 'D3+3" consolidation'),
+ 'Skulking Hunters': ('✓', 'AI uses it; you are asked at the start of the AI\'s Shooting phase'), 'Brute Speed': ('✓', 'player card; the AI turns an Advance roll of 1-2 into a 6 from round 2'),
  'Show No Mercy': ('P', 'AI uses it automatically; the player version is automatic too when you have 2+ CP'), 'Daemonic Frenzy': ('P', 'AI uses it automatically; the player version is automatic too when you have 2+ CP'),
- 'Suppressing Storm': ('P', 'AI uses it; you are asked after each shooting attack'), 'Bestial Dominance': ('P', 'AI only'),
+ 'Suppressing Storm': ('P', 'AI uses it; you are asked after each shooting attack'), 'Bestial Dominance': ('✓', 'AI uses it; you are asked after the attack'),
  'Warp-tainted Shells': ('X', 'Psychic keyword added; no effect against these patrols'), 'Extra Platin\'': ('✓', 'profile'), 'Guided Jump': ('✓', 'profile'),
  'Prey on the Weak': ('✓', 'profile'), 'Heavy Munitions': ('✓', 'profile'), 'Battle-line Veterans': ('✓', 'profile'), 'Medi-pack': ('✓', 'profile (FNP 6+)'),
- 'Sevenfold Chant': ('✓', ''), 'Waaagh!': ('✓', 'Ork engine (AI calls it from round 2)'), 'Infused with the Blessings of Nurgle': ('✓', ''), 'Master Vox': ('✓', ''),
+ 'Sevenfold Chant': ('✓', ''), 'Pact of Excess / Thrill Seekers': ('✓', 'shoot and charge after an Advance or Fall Back, with both targeting limits; Pact of Excess only limits list building'), 'Waaagh!': ('✓', 'Ork engine (AI calls it from round 2)'), 'Infused with the Blessings of Nurgle': ('✓', ''), 'Master Vox': ('✓', ''),
 }
+NOTE_P = {('cp-vow-sworn-of-vedrenn', 'Bladeguard'): ('P', 'always takes the attack option (save re-rolls need a new hook)')}
 ENH_OK = {'Divine Protection', 'Martial Perfection', 'Noisome Veil', 'Fearsome Presence', 'Bane of the Craven', 'Invigorating Agonies'}
 CODE = {'✓': 'yes', 'P': 'partly', 'N': '**no**', 'X': 'n/a'}
 tot = {'✓': 0, 'P': 0, 'N': 0, 'X': 0}
-def row(kind, name, ok, note=''):
-    st, nt = NOTE.get(name, (('✓' if ok else 'N'), note))
+def row(kind, name, ok, note='', pid=''):
+    st, nt = NOTE_P.get((pid, name)) or NOTE.get(name, (('✓' if ok else 'N'), note))
     if STRICT and st != 'X' and not (st == '✓' and nt in ('', 'army-rules module')): st, nt = ('✓' if ok else 'N'), ''
     tot[st] += 1
     return f'| {kind} | {name} | {CODE[st]} | {nt} |'
@@ -67,6 +68,6 @@ for p in d:
     for a in p['abil']:
         if a['name'] in (p['rule'],) or a['text'].startswith('Enhancement:'): continue
         kind = 'Army rule' if a['text'].startswith('Army rule') or a['name'] in ('Dark Pacts', 'Battle Focus', 'Cult Ambush', 'Pain tokens', 'For the Greater Good', 'Blessings of Khorne', 'Pact of Excess / Thrill Seekers') else 'Ability'
-        out.append(row(kind, a['name'], bool(a['fx']) or nameH(a['name'])))
+        out.append(row(kind, a['name'], bool(a['fx']) or nameH(a['name']), pid=p['id']))
 print(f"Totals: {tot['✓']} simulated, {tot['P']} partly, {tot['N']} not simulated, {tot['X']} no game effect.\n")
 print('\n'.join(out))

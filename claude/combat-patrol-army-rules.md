@@ -7,10 +7,10 @@ Code: `tools/army-rules/ca.js` (one module, inserted after `findBuild`) and `too
 
 | Patrol | Army rule | How it plays |
 |---|---|---|
-| Zarkan's Daemonkin | Dark Pacts | Now applies (faction is Heretic Astartes). Chaos Icon re-roll and Unholy Bloodshed wired up. |
+| Zarkan's Daemonkin | Dark Pacts | Now applies (faction is Heretic Astartes). Chaos Icon re-roll and Unholy Bloodshed wired up. Pass 3: checked against the page ("can make a Dark Pact", Leadership test first, D3 mortal wounds on a fail, then choose). The pact is skipped when a failed test would probably wipe out a unit with 2 wounds or fewer left, and Lethal Hits is picked when the likely target needs 5+ to wound, otherwise Sustained Hits 1. |
 | Maggot Lords, Frenzied Reavers, Prism of Zadophon | (no Dark Pacts) | **Fix:** the engine gave Dark Pacts to Death Guard, World Eaters and Thousand Sons. The 11th-edition rule is Heretic Astartes only, so they no longer make Pacts (in every game mode). |
 | Frenzied Reavers | Blessings of Khorne, Bloodshed Points | Start of each round: 8D6 + 1D6 per Bloodshed Point, up to two Blessings until the end of the round. Icon of Khorne units gain Bloodshed Points for kills. All six Blessings work (+1 charge, 6" pile-in/consolidate, Total Carnage fight-on 4+, Sustained Hits 1, Lethal Hits, Devastating Wounds vs Infantry). |
-| Callous Blades | Thrill Seekers | Units can shoot and charge after Advancing or Falling Back. |
+| Callous Blades | Thrill Seekers, Pact of Excess | Units can shoot and charge after Advancing or Falling Back, but (pass 3) not at a unit they started the turn engaged with, or one another unit already charged or attacked this phase. Pact of Excess only stops you taking a Legions of Excess army, so it has no game effect. |
 | Prism of Zadophon | Cult Ritual mission (Binding Ritual) | Round 2+, once per turn: a Prism model in range of an unbound objective attempts a Warp Charge 7 ritual at the start of the Shooting phase (Channel the Warp and Perils apply). Success binds it for 10 VP. Uses up Doombolt that turn. AI does this first. Cabal of Sorcerers rituals were already simulated. |
 | Coven of Agonies | Power from Pain | Tokens: +1 each Command phase, +1 per enemy unit destroyed, +1 per enemy failed Battle-shock, +1 when a Coven unit dies, Pain Adept (4+), Torture Device, Pain Engine refund (5+). Spent automatically: Wracks 3 melee Attacks, Haemonculus +1 Damage (approximates D3 -> 3), Talos fight-on 2+, Cronos +2" Move (only with 2+ tokens). |
 | Sudden Dawn Cadre | For the Greater Good | Start of Shooting: one Observer Spots the best enemy target; other units get +1 BS against it, and [IGNORES COVER] if the Observer has MARKERLIGHT. |
@@ -22,9 +22,9 @@ Both sides spend tokens automatically (Pain, Battle Focus, Blessing choice) and 
 
 ## Assumptions and gaps
 
-- **Blessings of Khorne dice:** only Warp Blades (double 5+) is in the page text; the rest are images. Assumed: Unbridled Bloodlust double 1+, Rage-Fuelled Invigoration double 2+, Martial Excellence double 3+, Total Carnage double 4+, Decapitating Strikes triple 1+. Edit `CA_BLESS` in `ca.js` if the cards say otherwise.
+- **Blessings of Khorne dice (still unconfirmed, 2026-12-02):** only Warp Blades (double 5+) is in the page text; the rest are images. Assumed: Unbridled Bloodlust double 1+, Rage-Fuelled Invigoration double 2+, Martial Excellence double 3+, Total Carnage double 4+, Decapitating Strikes triple 1+. Edit `CA_BLESS` in `ca.js` if the cards say otherwise.
 - **Battle Focus tokens:** the page lists Incursion 2 / Strike Force 4 / Onslaught 6, not Combat Patrol; 2 assumed.
-- **Not simulated:** Thrill Seekers' targeting limits after an Advance/Fall Back, Flitting Shadows, Star Engines, Opportunity Seized, the Wracks "4 Attacks + Hazardous" option, Cult Ambush markers being removed by nearby enemies, Cults of the Dark Gods (list building only), Contagion Range values (images on the page; engine values unchanged).
+- **Not simulated:** Flitting Shadows, Star Engines, Opportunity Seized, the Wracks "4 Attacks + Hazardous" option, Cult Ambush markers being removed by nearby enemies, Cults of the Dark Gods (list building only), Contagion Range values (images on the page; engine values unchanged).
 
 ## Balance check (Death Guard win % vs each patrol, 80 games each, defenders use reactions)
 
