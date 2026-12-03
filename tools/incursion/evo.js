@@ -26,7 +26,7 @@ async function pool(jobs, fn) {   /* run jobs over the open pages, one at a time
   return res;
 }
 async function newArmy(name, mkFn) {
-  for (let t = 0; t < 20; t++) {
+  for (let t = 0; t < 60; t++) {
     const s = nextSeed();
     const r = await P.pages[0].evaluate(([s, src]) => { const g = new Function('s', 'return (' + src + ')(s)')(s); const b = IG.build(g, 'x'); return { g, d: IG.describe(g), issues: b.issues }; }, [s, mkFn.toString()]);
     if (!r.issues.length && r.d.pts >= 900) { armies[name] = { name, g: r.g, d: r.d }; return armies[name]; }
