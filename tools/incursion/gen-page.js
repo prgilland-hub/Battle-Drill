@@ -11,6 +11,12 @@
   const mk = s => { s >>>= 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   let R = Math.random;
   const pk = a => a[Math.floor(R() * a.length)];
+  /* synergy bias (opts.want = { datasheet name: weight }, default weight 1): weighted pick of datasheets; pkOut picks what to drop (low weight first) */
+  let WANT = null, ENHP = null;
+  const wOf = u => WANT && u && WANT[u.name] != null ? +WANT[u.name] : 1;
+  const pkW = (a, f) => { const t = a.reduce((x, v) => x + f(v), 0); if (t <= 0) return pk(a); let r = R() * t; for (const v of a) { r -= f(v); if (r <= 0) return v; } return a[a.length - 1]; };
+  const pkU = a => WANT ? pkW(a, wOf) : pk(a);
+  const pkOut = es => WANT ? pkW(es, e => 1 / Math.max(.05, wOf(libOf(e)))) : pk(es);
   const clone = x => JSON.parse(JSON.stringify(x));
   const libById = new Map();
   IG.load = function (lib, dets) {
@@ -129,7 +135,7 @@
       const det = curDet(), wantChar = B.roster.filter(e => isChar(libOf(e))).length < (opts.chars || 2) && R() < .35;
       const cands = (wantChar ? p.chars : p.troops).filter(u => roomFor(u, size, det) && +u.pts <= left);
       if (!cands.length) { if (wantChar) continue; break; }
-      const u = pk(cands), mx = maxModelsOf(u), m = (u.models > 1 && mx > u.models && R() < .4 && ptsOf(u, mx) <= left) ? mx : u.models;
+      const u = pkU(cands), mx = maxModelsOf(u), m = (u.models > 1 && mx > u.models && R() < .4 && ptsOf(u, mx) <= left) ? mx : u.models;
       addUnit(u, m);
     }
   }
@@ -143,7 +149,7 @@
     for (const e of chars.sort(() => R() - .5)) {
       if (room <= 0) break; if (R() < .25) continue;
       const ok = d.enh.filter(x => !(x.name in B.enh) && !enhIsUpgrade(x) && enhEligible(x.text, libOf(e)) && rosterPts() + (+x.pts || 0) <= LIMIT);
-      if (!ok.length) continue; B.enh[pk(ok).name] = e.key; room--;
+      if (!ok.length) continue; const pref = ok.filter(x => (ENHP || []).includes(x.name)); B.enh[(pref.length && R() < .8 ? pk(pref) : pk(ok)).name] = e.key; room--;
     }
   }
   const fdOpts = g => { setFac(g.f, g.ch); B.dets = g.dets.slice(); syncDet(); const d = curDet(); const ds = String((d && (d.dispositions && d.dispositions.join(',') || d.disposition)) || '').toLowerCase().split(/\s*,\s*/).filter(x => FD_ORDER.includes(x)); return ds.length ? ds : ['take and hold']; };
@@ -151,20 +157,30 @@
     R = mk(seed); opts = opts || {};
     const fs = opts.factions || IG.factions(), f = opts.faction || pk(fs), ch = opts.chapter != null ? opts.chapter : opts.dets ? '' : pk(chaptersFor(f)), p = pool(f, ch);
     setFac(f, ch); B.dets = opts.dets || randomDets(p); syncDet();
-    const c = pk(p.chars.filter(u => +u.pts <= 300) .length ? p.chars.filter(u => +u.pts <= 300) : p.chars); B.warlord = addUnit(c, c.models).key;
-    fill(p, opts); leaders(); enhance();
+    WANT = opts.want || null; ENHP = opts.enh || null;
+    if (opts.seedUnits && opts.seedUnits.length) {   /* synergy seed: [{ n: datasheet, max: bool, lead: index of the seed unit it leads, enh: name, wl: bool }] */
+      const keys = [];
+      for (const su of opts.seedUnits) { const u = p.units.find(x => x.name === su.n); if (!u) { keys.push(null); continue; } const m = su.max ? maxModelsOf(u) : u.models; if (rosterPts() + ptsOf(u, m) > LIMIT) { keys.push(null); continue; } keys.push(addUnit(u, m).key); }
+      opts.seedUnits.forEach((su, i) => { const k = keys[i]; if (!k) return; const e = B.roster.find(x => x.key === k);
+        if (su.lead != null && keys[su.lead]) { const o = B.roster.find(x => x.key === keys[su.lead]); if (canAttach(e, o)) e.leadTo = o.key; }
+        if (su.enh) { const d = curDet(), x = d && d.enh.find(z => z.name === su.enh); if (x && enhEligible(x.text, libOf(e)) && !enhIsUpgrade(x)) B.enh[su.enh] = e.key; }
+        if (su.wl) B.warlord = e.key; });
+      if (!B.warlord) { const c = B.roster.find(e => isChar(libOf(e))); if (c) B.warlord = c.key; }
+      if (!B.warlord) { const c = pk(p.chars.filter(u => +u.pts <= 150)); B.warlord = addUnit(c, c.models).key; }
+    } else { const c = pk(p.chars.filter(u => +u.pts <= 300) .length ? p.chars.filter(u => +u.pts <= 300) : p.chars); B.warlord = addUnit(c, c.models).key; }
+    fill(p, opts); leaders(); enhance(); WANT = null; ENHP = null;
     let g = read({ f, ch, fd: null });
     g.fd = pk(fdOpts(g));
     g = repair(g); g.seed = seed;
     return g;
   };
   /* one random change: swap / add / drop a unit, change a unit's size, re-attach a leader, re-roll enhancements, change detachment or disposition */
-  IG.mutate = function (g0, seed) {
-    R = mk(seed); const p = pool(g0.f, g0.ch); apply(g0);
-    const size = curSize(), kind = pk(['swap', 'swap', 'swap', 'add', 'drop', 'size', 'lead', 'enh', 'det', 'fd', 'warlord', 'wargear', 'wargear']);
+  IG.mutate = function (g0, seed, mo) {   /* mo: { want, enh, fixDet } bias the change toward synergy units / enhancements and keep the detachment */
+    mo = mo || {}; R = mk(seed); const p = pool(g0.f, g0.ch); apply(g0); WANT = mo.want || null; ENHP = mo.enh || null;
+    const size = curSize(), kind = pk(['swap', 'swap', 'swap', 'add', 'drop', 'size', 'lead', 'enh', mo.fixDet ? 'wargear' : 'det', 'fd', 'warlord', 'wargear', 'wargear']);
     const nonWl = B.roster.filter(e => e.key !== B.warlord);
-    if (kind === 'swap' && nonWl.length) { const e = pk(nonWl), u = libOf(e), same = (isChar(u) ? p.chars : p.troops).filter(x => x.id !== e.id); if (same.length) { const nu = pk(same); e.id = nu.id; e.models = nu.models; e.pts = +nu.pts; e.wpn = randW(nu, nu.models); e.leadTo = null; B.roster.forEach(x => { if (x.leadTo === e.key) x.leadTo = null; }); for (const n in B.enh) if (B.enh[n] === e.key) delete B.enh[n]; } }
-    else if (kind === 'drop' && nonWl.length > 1) removeFromRosterQuiet(pk(nonWl).key);
+    if (kind === 'swap' && nonWl.length) { const e = pkOut(nonWl), u = libOf(e), same = (isChar(u) ? p.chars : p.troops).filter(x => x.id !== e.id); if (same.length) { const nu = pkU(same); e.id = nu.id; e.models = nu.models; e.pts = +nu.pts; e.wpn = randW(nu, nu.models); e.leadTo = null; B.roster.forEach(x => { if (x.leadTo === e.key) x.leadTo = null; }); for (const n in B.enh) if (B.enh[n] === e.key) delete B.enh[n]; } }
+    else if (kind === 'drop' && nonWl.length > 1) removeFromRosterQuiet(pkOut(nonWl).key);
     else if (kind === 'size') { const c = B.roster.filter(e => { const u = libOf(e); return u.models > 1 && maxModelsOf(u) > u.models; }); if (c.length) { const e = pk(c), u = libOf(e); e.models = e.models === u.models ? maxModelsOf(u) : u.models; e.pts = ptsOf(u, e.models); e.wpn = randW(u, e.models); } }
     else if (kind === 'lead') { const c = B.roster.filter(e => isChar(libOf(e)) && leadsOf(libOf(e)).length); if (c.length) { const l = pk(c); l.leadTo = null; const bg = B.roster.filter(o => canAttach(l, o)); l.leadTo = R() < .2 || !bg.length ? null : pk(bg).key; } }
     else if (kind === 'enh') { B.enh = {}; enhance(); }
@@ -176,7 +192,7 @@
     g = repair(g); apply(g);
     fill(p, {}); if (kind !== 'lead') for (const l of B.roster) if (isChar(libOf(l)) && !l.leadTo && R() < .5) { const bg = B.roster.filter(o => canAttach(l, o)); if (bg.length) l.leadTo = pk(bg).key; }
     if (kind !== 'enh') enhance();
-    g = repair(read(g)); g.seed = seed; g.parent = g0.name || null;
+    g = repair(read(g)); g.seed = seed; g.parent = g0.name || null; WANT = null; ENHP = null;
     return g;
   };
   /* genome -> saved-army object, the same shape saveRoster() writes, plus its legality check */
