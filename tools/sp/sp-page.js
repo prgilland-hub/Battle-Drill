@@ -9,7 +9,7 @@
   function swap() { G.hot = { flip: false, names: ['A', 'B'] }; try { hotSwapState(); } finally { G.hot = null; } flipped = !flipped; }
   SP.swap = swap;
   const origBegin = beginTurn;
-  beginTurn = function () { if (SP.live && G.active === 'player') swap(); return origBegin.apply(this, arguments); };
+  beginTurn = function () { if (SP.live && SP.first === null && G.first) SP.first = (G.first === 'player') !== flipped ? 'p' : 'a'; try { mSnap(); } catch (e) { } if (SP.live && G.active === 'player') swap(); return origBegin.apply(this, arguments); };
   function answerPrompt(P) {
     if (P.kind === 'choice') { const o = (P.options || []).find(x => x.primary) || (P.options || [])[0]; return P.resolve(o ? o.value : null); }
     if (P.kind === 'yesno') return P.resolve(SP.defReact && P.strat && !(typeof REACT_MV !== 'undefined' && REACT_MV[P.strat]) && G.cp.player >= 2 ? 'yes' : 'no');   /* defReact: the defender uses its reactions while it has 2+ CP */
@@ -39,8 +39,8 @@
         const s = G.step;
         if (s === 'mission') nextStep();
         else if (s === 'roles') { if (!G.roll) await rollOffRoles(); else if (!G.roles) chooseRole(SP.roleP || (GR() < .5 ? 'attacker' : 'defender')); else nextStep(); }
-        else if (s === 'secondaries') nextStep();
-        else if (s === 'formations') { if (!G._spForm) { G._spForm = 1; sideAsAI(aiFormations); if (dgFaction('player') && !G.plagueChosen) { G.plague.player = PLAGUES[0][0]; G.plagueChosen = true; } } await confirmFormations(); }
+        else if (s === 'secondaries') { G.sec.player.mode = 'tactical'; await confirmSecondaries(); }   /* full games: both sides play Tactical secondaries, as the AI does */
+        else if (s === 'formations') { if (!G._spForm) { G._spForm = 1; sideAsAI(aiFormations); if (dgFaction('player') && !G.plagueChosen) { if (typeof dgAiSetup === 'function') sideAsAI(dgAiSetup); else G.plague.player = PLAGUES[0][0]; G.plagueChosen = true; }   /* the second Death Guard side makes the same formation choices as the AI (Plague, Verminous Haze); older builds: first Plague */ } await confirmFormations(); }
         else if (s === 'deploy') { if (G.deployTurn === 'player' && !G.busy) { const n = toDeploy('player').length; if (n) { sideAsAI(() => aiPlace(toDeploy('ai')[0])); G.deployTurn = 'ai'; continueDeploy(); } } }
         else if (s === 'first') { if (!G.roll) await rollFirstTurn(); else if (!G.first) chooseFirst(GR() < .5 ? 'player' : 'ai'); else nextStep(); }
         else if (s === 'scouts') { if (G.scoutPhase && G.scoutDone) { sideAsAI(aiScouts); const r = G.scoutDone; G.scoutDone = null; G.scoutPhase = false; r(); } else if (!G.scoutPhase && !G._spScoutGo) { G._spScoutGo = 1; nextStep(); } }
@@ -49,8 +49,62 @@
       return;
     }
     if (G.stage === 'battle' && G.phase === 'fight' && G.fight && G.fight.awaiting && G.fight.turn === 'player') {
-      const pk = playerFightPick(); if (pk.u) { G.fight.awaiting = false; playerFight(pk.u, pk.t); } else { G.fight.awaiting = false; G.fight.turn = 'ai'; advanceFight(); }
+      const pk = playerFightPick(); if (pk.u) { G.fight.awaiting = false; if (SP.defReact) try { sideAsAI(() => dgAiStrats(pk.u, 'fight')); } catch (e) { } playerFight(pk.u, pk.t); }   /* defReact: the defender uses its Fight-phase Stratagems as the AI would */ else { G.fight.awaiting = false; G.fight.turn = 'ai'; advanceFight(); }
     }
+  }
+  /* ---- optional per-game metrics (opts.metrics): damage, kills, survival, VP split, objective control, CP and Stratagems, rule mentions ----
+     Armies are 'p' (the first army passed to SP.play) and 'a'; side labels flip every turn, so everything is keyed by army. */
+  const armOf = side => (side === 'player') !== flipped ? 'p' : 'a';
+  const hp = u => !u || !u.alive ? 0 : (u.models > 0 ? (u.models - 1) * (+u.W || 1) + Math.max(0, +u.cur || 0) : 0) + leadersOf(u).filter(l => l.alive).reduce((a, l) => a + Math.max(0, +l.cur || 0), 0);
+  const urec = u => { const M = SP.M; if (!M || !u || u._k === undefined) return null; return M.u[u._k]; };
+  const origAttack = attack;
+  attack = async function (u, w, t) {
+    if (!SP.M) return origAttack.apply(this, arguments);
+    const h0 = hp(t), a0 = t && t.alive;
+    const r = await origAttack.apply(this, arguments);
+    const d = Math.max(0, h0 - hp(t)), ru = urec(u), rt = urec(t);
+    if (ru) { ru.dmg += d; ru.att++; if (a0 && !t.alive) ru.kills++; } if (rt) rt.hit += d;
+    return r;
+  };
+  const origUseStrat = useStrat;
+  useStrat = function (side, key) {
+    const c0 = G && G.cp ? G.cp[side] : 0, r = origUseStrat.apply(this, arguments);
+    if (r && SP.M) { const arm = armOf(side); SP.M.cp[arm] += Math.max(0, c0 - G.cp[side]); SP.M.strat[arm][key] = (SP.M.strat[arm][key] || 0) + 1; }
+    return r;
+  };
+  function mSnap() {   /* start of each turn: objective control, VP, unit deaths */
+    const M = SP.M; if (!M || G.stage !== 'battle') return;
+    for (const o of OBJ) { const c = controller(o); if (c === 'player' || c === 'ai') M.obj[armOf(c)]++; }
+    const vp = { p: 0, a: 0 }; for (const s of ['player', 'ai']) vp[armOf(s)] = vpTotal(s);
+    M.vp.push([G.round, vp.p, vp.a]);
+    mDeaths();
+  }
+  function mDeaths() { const M = SP.M; if (!M || G.stage !== 'battle') return; for (const u of G.units) { const r = urec(u); if (!r || u.alive || r.died != null) continue; r.died = G.round; if (M.firstCas[r.arm] == null) M.firstCas[r.arm] = G.round; } }
+  const origSetPhase = setPhase;
+  setPhase = function () { try { mDeaths(); } catch (e) { } return origSetPhase.apply(this, arguments); };
+  SP.mSnap = mSnap;
+  function mStart() {
+    const M = SP.M = { u: {}, cp: { p: 0, a: 0 }, strat: { p: {}, a: {} }, obj: { p: 0, a: 0 }, vp: [], firstCas: {}, meta: {} };
+    G.units.forEach((u, k) => { u._k = k; M.u[k] = { arm: u.side === 'player' ? 'p' : 'a', name: u.name, ig: u.ig || null, pts: +u.pts || 0, dmg: 0, hit: 0, att: 0, kills: 0, died: null }; });
+    M.meta = { map: G.map && G.map.key, pri: { p: G.pri && G.pri.player, a: G.pri && G.pri.ai }, fd: { p: G.fd && G.fd.player, a: G.fd && G.fd.ai } };
+  }
+  function mEnd() {
+    const M = SP.M; if (!M) return null; mSnap();
+    for (const u of G.units) { const r = urec(u); if (!r) continue; r.alive = !!u.alive && !u.reserve; r.end = hp(u); if (!u.alive && r.died == null) r.died = G.round; }
+    const by = arm => G.units.filter(u => urec(u) && urec(u).arm === arm);
+    const out = { units: Object.values(M.u), cp: M.cp, cpLeft: {}, strat: M.strat, obj: M.obj, vp: M.vp, firstCas: M.firstCas, meta: M.meta, vpSplit: {}, tabled: {}, mentions: {} };
+    for (const s of ['player', 'ai']) { const arm = armOf(s); out.cpLeft[arm] = G.cp[s]; out.vpSplit[arm] = { pri: G.vp[s].pri, sec: G.vp[s].sec }; }
+    for (const arm of ['p', 'a']) out.tabled[arm] = by(arm).every(u => !u.alive);
+    /* which named rules show up in the game log at all (a rough "did this ever trigger" check) */
+    const txt = (G.log || []).map(x => String(x.html || x.t || '')).join('\n').replace(/<[^>]+>/g, '').toLowerCase();
+    for (const arm of ['p', 'a']) {
+      const b = arm === 'p' ? SP.M.pb : SP.M.ab, names = new Set();
+      const d = b && b.detachment; if (d) { if (d.rule) names.add('Rule: ' + d.rule); for (const x of d.strats || []) names.add('Strat: ' + x.name); }
+      for (const u of b ? b.units : []) for (const a of [...(u.abilities || []), ...((u.leader && u.leader.abilities) || [])]) { const m = /^Enhancement:\s*(.+)$/i.exec(a.name || ''); if (m) names.add('Enh: ' + m[1]); else if (a.name && !/^(leader|warlord|deep strike|scouts|infiltrators|deadly demise.*|feel no pain.*|stealth|lone operative|firing deck.*|fights first|wargear:.*|invulnerable save.*|damaged:.*)$/i.test(a.name)) names.add('Ability: ' + a.name); }
+      const unitNames = G.units.map(u => String(u.name || '').toLowerCase());
+      const m = {}; for (const n of names) { const k = n.replace(/^\w+:\s*/, '').replace(/\s*\(aura\)\s*$/i, '').toLowerCase(); if (k.length <= 3 || unitNames.some(x => x.includes(k))) continue; m[n] = txt.split(k).length - 1; } out.mentions[arm] = m;   /* names that are part of a unit's name can't be told apart, so they are skipped */
+    }
+    SP.M = null; return out;
   }
   SP.play = function (pid, aid, roleP, opts) {
     opts = opts || {};
@@ -58,19 +112,25 @@
       const seed = (opts.seed !== undefined ? opts.seed : SP.seed) >>> 0;
       GR = rng(seed); Math.random = rng(seed ^ 0x9E3779B9);
       diceMode = 'off'; MODELS.manualClose = false;
-      flipped = false; SP.err = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact;
+      flipped = false; SP.err = null; SP.first = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact;
       window.onerror = (m, s, l, c, e) => { SP.err = SP.err || String(e && e.stack || m); };
-      const pb = CP_BUILDS.find(b => b.id === pid), ab = CP_BUILDS.find(b => b.id === aid);
-      NEXT_B = { p: pb, a: ab }; NEXT_CP = {}; NEXT_FD = null;
+      window.onunhandledrejection = ev => { SP.err = SP.err || ('async: ' + String(ev.reason && ev.reason.stack || ev.reason)); };
+      const pb = typeof pid === 'object' ? pid : CP_BUILDS.find(b => b.id === pid), ab = typeof aid === 'object' ? aid : CP_BUILDS.find(b => b.id === aid);
+      NEXT_B = { p: pb, a: ab }; NEXT_CP = opts.full ? null : {}; NEXT_FD = opts.fd || null;   /* opts.full: a full-rules game (Incursion / Strike Force) between saved-army objects; opts.fd = { player, ai } Force Dispositions */
       try { if (opts.setup) opts.setup(); newGame(); } catch (e) { SP.err = 'newGame: ' + (e && e.stack || e); } finally { NEXT_B = null; NEXT_CP = null; }
       if (opts.after) try { opts.after(); } catch (e) { }
+      /* defReact: the side that is not taking its turn reacts with the AI's judgement (Death Guard reactions in the app read G.autoDef;
+         other factions' reaction prompts are answered by answerPrompt) and uses its start-of-Fight Stratagems as the AI would */
+      if (G && SP.defReact) { G.autoDef = true; G.autoDefFight = elig => sideAsAI(() => { for (const u of aliveSide('ai')) if (elig.has(u.id)) dgAiStrats(u, 'fightstart'); }); }
+      SP.M = null; if (opts.metrics && G && G.units) { mStart(); SP.M.pb = pb; SP.M.ab = ab; }
       const t0 = Date.now();
       const iv = setInterval(() => {
         if (G.stage === 'over' || Date.now() - t0 > (opts.maxMs || SP.maxMs) || (SP.err && /pre /.test(SP.err))) {
           clearInterval(iv); SP.live = false;
           const vp = s => vpTotal(s), mine = flipped ? 'ai' : 'player', theirs = flipped ? 'player' : 'ai';
           const p = vp(mine), a = vp(theirs), done = G.stage === 'over';
-          res({ p, a, winner: !done ? 'timeout' : p > a ? 'p' : a > p ? 'a' : 'draw', rounds: G.round, err: SP.err, ms: Date.now() - t0 });
+          let met = null; try { met = mEnd(); } catch (e) { met = { err: String(e) }; }
+          res({ p, a, winner: !done ? 'timeout' : p > a ? 'p' : a > p ? 'a' : 'draw', rounds: G.round, err: SP.err || (!done ? `stuck at ${G.stage}/${G.step}/${G.phase}/${G.active} prompt=${G.prompt ? (G.prompt.kind || '?') + ':' + String(G.prompt.text || G.prompt.title || '').slice(0, 80) : '-'} busy=${G.busy}` : null), ms: Date.now() - t0, first: SP.first || null, m: met });
           return;
         }
         tick();

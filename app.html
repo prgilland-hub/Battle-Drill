@@ -1845,6 +1845,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 /* game-logic random stream: tests may replace GR with a seeded generator for paired A/B runs; normal play uses Math.random */
 let GR = () => Math.random();
 const d6 = () => 1 + Math.floor(GR() * 6);
+const d3 = () => Math.ceil(d6() / 2);   /* D3 roll (fightStartAll: Hammer Aflame / High Marshal, Revenants, Blessings of the Omnissiah used it before it existed) */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -5943,7 +5944,9 @@ function aiActions() {   /* the AI starts the actions its cards and mission ask 
   for (const u of aliveSide(side).slice().sort(() => Math.random() - .5)) {
     const opts = actionsFor(u).filter(a => { const o = a.obj ? OBJ.find(x => x.name === a.obj) : null; return !o || controller(o) !== 'player'; });
     if (!opts.length) continue;
-    if (canShoot(u) && shootTargets(u).length && Math.random() > .25) continue;   /* a unit that starts an action cannot shoot */
+    const sc = dgSimulAction(u), keep = !!(sc && canShoot(u) && shootTargets(u).length && G.cp.ai >= sc.cost + dgCpKeep('ai') && canStrat('ai', sc.slug, sc.cost, u));
+    if (!keep && canShoot(u) && shootTargets(u).length && Math.random() > .25) continue;   /* a unit that starts an action cannot shoot */
+    if (keep && useStrat('ai', sc.slug, sc.cost, u)) { SNAME[sc.slug] = sc.name; log(`The AI uses ${sc.name}: ${u.name} starts its action and can still shoot.`, 'ai'); startAction(u, opts[Math.floor(Math.random() * opts.length)], true); continue; }
     startAction(u, opts[Math.floor(Math.random() * opts.length)]);
   }
 }
@@ -7558,6 +7561,7 @@ async function startFight(onDone) {
   const elig = new Set(alive().filter(u => u.charged || u.heroic || isEngaged(u)).map(u => u.id));
   G.fight = { elig, turn: G.active, awaiting: false, onDone, done: false };
   for (const u of aliveSide('ai')) if (elig.has(u.id)) dgAiStrats(u, 'fightstart');
+  if (G.autoDef && typeof G.autoDefFight === 'function') try { G.autoDefFight(elig); } catch (e) { }
   log(elig.size ? 'Fight phase: pile-ins made. Picking fights, active player first.' : 'Fight phase: no units are in combat.', 'sys');
   advanceFight();
 }
@@ -8015,7 +8019,27 @@ function aiMove(u) {
   { const T = floorAt(u.x, u.y), left = allow - moved; if (T && canElev(u) && (passesRuins(u) || canFly(u)) && !u.advanced && u.ranged.length) { const f = terrFloors(T).filter(x => x <= left + 1e-6).pop(); if (f) { u.elev = f; u.movedDist += f; log(`${u.name} climbs to the ${f}" floor.`, 'ai'); } } }
 }
 /* The AI makes an Ordered Retreat when its engaged unit is losing the fight, or is a shooting unit that would do more good free to shoot next turn. */
-function aiFallBack(u) {
+/* Before an AI unit moves: if it will Fall Back from a Plague Legions unit (Tallyband Summoners) or a Contagion Engine (Contagion Engines)
+   of the player's Death Guard, the player can answer with Mireslick or Soulrot Flux, as the AI does against the player's fall backs. */
+async function dgFbGate(u) {
+  if (!G || G.stage !== 'battle' || !u.alive || !u.placed || !isEngaged(u) || !dgFaction('player')) return;
+  const foe = engagedWith(u);
+  const mire = !isMV(u) && foe.some(e => isPL(e) && e.side === 'player') && dgDetIs('player', 'Tallyband Summoners') && dgStratOf('player', 'mireslick');
+  const rot = foe.some(e => e.side === 'player' && dgEngine(e)) && dgDetIs('player', 'Contagion Engines') && dgStratOf('player', 'soulrot-flux');
+  if (!mire && !rot) return;
+  const want = aiFallBackWants(u); u.fbPre = { ph: G.phaseNo, want };
+  if (!want) return;
+  if (rot && await dgOffer('player', 'soulrot-flux', `${u.name} is falling back from your Contagion Engine.`, null)) {
+    const r = d6(), n = r === 1 ? 1 : r === 6 ? 3 : Math.ceil(d6() / 2); log(`Soulrot Flux: rolled ${r}, ${u.name} suffers ${plural(n, 'mortal wound')}.`, 'player'); applyMortal(u, n); checkEnd();
+    if (!u.alive || G.stage !== 'battle') { u.fbPre = null; return; }
+  }
+  if (mire && await dgOffer('player', 'mireslick', `${u.name} is falling back from your Plague Legions unit.`, null)) {
+    const a = d6(), b = d6();
+    if (a + b < ldOf(u)) { log(`Mireslick: ${u.name} fails its Leadership test (${a}+${b} vs ${ldOf(u)}+) and must Remain Stationary.`, 'player'); u.fbPre.want = { stuck: true }; }
+    else log(`Mireslick: ${u.name} passes its Leadership test (${a}+${b} vs ${ldOf(u)}+).`, 'player');
+  }
+}
+function aiFallBackWants(u) {
   if (u.shocked || !u.placed || isAircraft(u) || has(u, 'titanic') || u.lessonAi === 'hold') return false;
   const foes = engagedWith(u); if (!foes.length) return false;
   const ldCur = leaderUp(u) ? liveLeaders(u).reduce((a, l) => a + l.cur, 0) : 0;
@@ -8026,6 +8050,13 @@ function aiFallBack(u) {
   const holding = OBJ.some(o => objIn(u, o) && controller(o) === 'ai');
   const losing = inEV >= left * 0.6 && outEV < inEV * 0.6, shooter = rngEV > Math.max(1.5, outEV * 2) && inEV >= left * 0.25;
   if (!(losing || shooter) || (holding && outEV >= inEV * 0.7) || Math.random() > .8) return false;
+  return { losing };
+}
+function aiFallBack(u) {
+  const want = u.fbPre && u.fbPre.ph === G.phaseNo ? u.fbPre.want : aiFallBackWants(u); u.fbPre = null;
+  if (!want) return false;
+  if (want.stuck) { u.moved = true; u.stayed = true; log(`${u.name} is stuck in the mire and Remains Stationary.`, 'ai'); return true; }
+  const foes = engagedWith(u), losing = want.losing;
   const mv = moveOf(u), cx = foes.reduce((a, e) => a + e.x, 0) / foes.length, cy = foes.reduce((a, e) => a + e.y, 0) / foes.length;
   let gx = Math.max(2, Math.min(BW - 2, u.x + (u.x - cx) * 4)), gy = Math.max(2, Math.min(BH - 2, u.y + (u.y - cy) * 4));
   const safe = OBJ.filter(o => controller(o) !== 'player' && Math.hypot(o.x - u.x, o.y - u.y) <= mv + 6 && foes.every(e => Math.hypot(o.x - e.x, o.y - e.y) - e.r > 6)).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
@@ -8288,13 +8319,13 @@ async function runAI() {
   G.busy = true;
   setPhase('command'); await dgStorm('ai'); doCommand('ai'); aiCommandDecisions(); aliveSide('ai').forEach(u => cpAiStrats(u, 'command')); doReanimation('ai'); await feedTheSwarm('ai'); await neuroloids('ai'); aiShadow(); render(); await offerShadow(); dgEndCommand('ai'); smEndCommand('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'command')); scorePrimary('ai'); render(); await sleep(800); if (stop()) return;
   completeLateActions('ai'); setPhase('movement'); G.claims = new Set(); aiDisembark(); render();
-  for (const u of aliveSide('ai')) { aiMove(u); render(); await sleep(380); if (stop()) return; if (u.aiFB) { const fb = u.aiFB.map(id => G.units.find(x => x.id === id)).filter(Boolean); u.aiFB = null; await aiFellBack(u, fb); if (stop()) return; } if (u.movedDist > 0.1 && !isAircraft(u)) { await dgInfluencePlayer(u); if (stop()) return; await reactMoves('oppmove', u); if (stop()) return; } }
-  for (const u of reserves('ai')) { if (!canArriveNow(u)) continue; if (aiArrive(u)) { render(); await sleep(450); } }
+  for (const u of aliveSide('ai')) { if (u.placed && !u.reserve) dgAiStrats(u, 'premove'); await dgFbGate(u); if (stop()) return; aiMove(u); render(); await sleep(380); if (stop()) return; if (u.aiFB) { const fb = u.aiFB.map(id => G.units.find(x => x.id === id)).filter(Boolean); u.aiFB = null; await aiFellBack(u, fb); if (stop()) return; } if (u.movedDist > 0.1 && !isAircraft(u)) { await dgInfluencePlayer(u); if (stop()) return; await reactMoves('oppmove', u); if (stop()) return; } }
+  for (const u of reserves('ai')) { dgAiReserve(u); if (!canArriveNow(u)) continue; if (aiArrive(u)) { render(); await sleep(450); } }
   aiDisembarkCoached();
   dgEndMovement('ai'); tsEndMovement('ai'); aliveSide('ai').forEach(u => dgAiStrats(u, 'movement'));
   await playerEndOfMovementReactions(); if (stop()) return;
   await btHeresy(); if (stop()) return;
-  setPhase('shooting'); aiActions(); render(); await smokeScreenAsk(); if (stop()) return; try { await p3SkulkAsk(); } catch (e) { } if (stop()) return; await tsShootStart('ai'); if (stop()) return;
+  setPhase('shooting'); dgAiShootStart(); aiActions(); render(); await smokeScreenAsk(); if (stop()) return; try { await p3SkulkAsk(); } catch (e) { } if (stop()) return; await tsShootStart('ai'); if (stop()) return;
   for (const u of aliveSide('ai')) { if (await aiShoot(u)) { render(); await sleep(550); await reactMoves('oppshot', u); try { rgAiMoveAfterShot(u); } catch (e) { } } if (stop() || checkEnd()) return; }
   setPhase('charge'); render(); await dgMire('player'); if (stop()) return;
   for (const u of aliveSide('ai')) { if (await aiCharge(u)) { render(); await sleep(400); } if (stop()) return; }
@@ -8982,7 +9013,7 @@ function renderSide() {
         prompt = G.busy ? (acts.push(btn('Stuck? Unlock the shooting phase', () => { G.busy = false; G.prompt = null; log('Unlocked by hand.', 'sys'); render(); }, false, false, 'Use this only if nothing has happened for several seconds')), 'Rolling…') : u && !canShoot(u) ? `${u.name} has nothing to shoot with right now, but it can start a mission action (buttons below).` : u ? `Tick the weapons to fire, then click an enemy with a dashed ring. ${S.fired.length ? 'Weapons that haven\'t fired can pick another target.' : 'You can split fire: untick some weapons and shoot another target with them next.'}` : 'Click one of your units with a gold outline to shoot.';
         if (u && !G.busy) {
           if (!S.fired.length && has(u, 'grenades') && grenadeTargets(u).length && canStrat('player', 'explosives', 1, u)) acts.push(btn('Explosives (1 CP) instead', () => { G.mode = { type: 'grenade' }; render(); }));
-          if (!S.fired.length) for (const a of actionsFor(u)) acts.push(btn(`Action: ${a.label}`, async () => { let keep = false; const sa = detFind('adaptive-operations'); if (sa && G.phase === 'shooting' && (has(u, 'phobos') || /scout/i.test(u.name)) && canStrat('player', sa.slug, sa.cost, u) && await askStrat(sa, `Use Adaptive Operations (${sa.cost} CP)? ${u.name} starts the action but stays eligible to shoot.`) && useDetStrat(sa, u)) keep = true; startAction(u, a, keep); G.sel = null; G.shoot = null; render(); }, false, false, actTip(a)));
+          if (!S.fired.length) for (const a of actionsFor(u)) acts.push(btn(`Action: ${a.label}`, async () => { let keep = false; const sa = detFind('adaptive-operations'); if (sa && G.phase === 'shooting' && (has(u, 'phobos') || /scout/i.test(u.name)) && canStrat('player', sa.slug, sa.cost, u) && await askStrat(sa, `Use Adaptive Operations (${sa.cost} CP)? ${u.name} starts the action but stays eligible to shoot.`) && useDetStrat(sa, u)) keep = true; const sc = !keep && detFind('simultaneous-contamination'); if (sc && dgSimulAction(u) && canStrat('player', sc.slug, sc.cost, u) && await askStrat(sc, `Use Simultaneous Contamination (${sc.cost} CP)? ${u.name} starts the action but stays eligible to shoot.`) && useDetStrat(sc, u)) keep = true; startAction(u, a, keep); G.sel = null; G.shoot = null; render(); }, false, false, actTip(a)));
           if (S.fired.length) acts.push(btn('Done with this unit', async () => { finishShooting(u); await afterShootMove(u); render(); }, true));
           else acts.push(btn('Cancel', () => { G.sel = null; G.shoot = null; render(); }));
         }
@@ -9801,11 +9832,24 @@ function dgSetup() {
       if (enhHolder(u, /cornucophagus/i)) u.pgrant = PLAGUES.map(p => p[0]).find(k => k !== G.plague[side]);
     }
   }
-  if (dgFaction('ai')) {
-    const pl = G.units.filter(u => u.side === 'player'), ranged = pl.filter(u => u.role === 'hold').length;
-    G.plague.ai = ranged > pl.length / 2 ? 'skullsquirm' : 'rattlejoint';
-    if (dgDetIs('ai', 'Flyblown Host')) G.units.filter(u => u.side === 'ai' && isPM(u)).slice(0, 2).forEach(u => dgHaze(u, true));
+  dgAiSetup();
+}
+/* the AI's Declare Battle Formations choices: its Plague, and Verminous Haze on two Plague Marines units (self-play calls this for both sides) */
+function dgAiSetup() {
+  if (!dgFaction('ai')) return;
+  G.plague.ai = dgAiPlague('ai');
+  if (dgDetIs('ai', 'Flyblown Host')) G.units.filter(u => u.side === 'ai' && isPM(u)).slice(0, 2).forEach(u => dgHaze(u, true));
+}
+/* Skullsquirm against shooting armies, Rattlejoint otherwise; with Manifold Maladies, Scabrous Soulrot late in the battle when
+   two or more objectives could swing on 1 OC per enemy unit */
+function dgAiPlague(side) {
+  const foes = G.units.filter(u => u.side === other(side) && u.alive !== false), ranged = foes.filter(u => u.role === 'hold').length;
+  if (G.stage === 'battle' && (G.round || 1) >= 3) {
+    let swing = 0;
+    for (const o of OBJ) { const es = aliveSide(other(side)).filter(e => objIn(e, o)); if (!es.length) continue; const ocE = es.reduce((a, e) => a + ocOf(e, e.OC), 0), ocM = aliveSide(side).filter(v => objIn(v, o)).reduce((a, v) => a + ocOf(v, v.OC), 0); if (ocE >= ocM && ocE - ocM < es.length) swing++; }
+    if (swing >= 2) return 'scabrous';
   }
+  return ranged > foes.length / 2 ? 'skullsquirm' : 'rattlejoint';
 }
 function dgHaze(u, on) { u.hazed = on; if (on && !u.kw.includes('infiltrators')) u.kw.push('infiltrators'); if (!on) u.kw = u.kw.filter(k => k !== 'infiltrators'); }
 function dgToggleHaze(u) {
@@ -9819,7 +9863,10 @@ async function dgPickPlague(text) {
 async function dgRoundStart() {
   for (const side of ['player', 'ai']) {
     if (!dgFaction(side) || G.stage !== 'battle') continue;
-    if (dgDetIs(side, 'Champions of Contagion') && side === 'player') {
+    if (dgDetIs(side, 'Champions of Contagion') && (side === 'ai' || (G.autoDef && side === 'player'))) {   /* the AI (and the self-play side not taking its turn) */
+      const k = dgAiPlague(side);
+      if (k && k !== G.plague[side]) { G.plague[side] = k; log(`Manifold Maladies: ${side === 'ai' ? 'the AI\'s' : 'your'} Plague is now <b>${plagueName(k)}</b>.`, side); }
+    } else if (dgDetIs(side, 'Champions of Contagion') && side === 'player') {
       const k = await dgPickPlague('Manifold Maladies: pick your Plague for this battle round. It stays in force until you change it.');
       if (k && k !== G.plague.player) { G.plague.player = k; log(`Manifold Maladies: your Plague is now <b>${plagueName(k)}</b>.`, 'player'); }
     }
@@ -9829,7 +9876,7 @@ async function dgRoundStart() {
         const cands = aliveSide(other(side)).filter(e => !(e.affl || []).some(x => x.round === G.round) && aliveSide(side).every(d => edge(d, e) > 12));
         if (!cands.length) break;
         let e;
-        if (side === 'ai') e = cands.slice().sort((a, b) => totalModels(b) - totalModels(a))[0];
+        if (side === 'ai' || G.autoDef) e = cands.slice().sort((a, b) => totalModels(b) - totalModels(a))[0];   /* G.autoDef: self-play picks for both sides */
         else e = await askPlayer({ kind: 'pickunit', strat: 'miasmic', candidates: cands.map(c => c.id), text: `Miasmic Bombardment: click an enemy unit more than 12" from your army to Afflict until the end of the round (${n - i} left), or skip.` });
         if (!e) break;
         afflict(e, 'round'); log(`Miasmic Bombardment: ${e.name} is Afflicted until the end of the battle round.`, side);
@@ -9923,9 +9970,9 @@ function dgDef(flag, o) { return Object.assign({ dg: true, flag }, o); }
 Object.assign(DET_UNIT, {
   'creeping-blight': dgDef('creep', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'infantry') && canShoot(u), advice: 'Select a Death Guard Infantry unit that has not shot yet.', log: u => `${u.name} re-rolls Hit and Wound rolls against Afflicted units this phase.` }),
   'drawn-to-despair': dgDef('despair', { ctx: dgCtx.shoot, pred: u => isDGU(u) && canShoot(u), advice: 'Select a Death Guard unit that has not shot yet.', log: u => `${u.name} re-rolls Hit rolls against enemy units in the opposing deployment zone this phase.` }),
-  'font-of-filth': dgDef('filth', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'vehicle') && canShoot(u), advice: 'Select a Death Guard Vehicle that has not shot yet.', apply: u => { u.sudden = true; }, log: u => `${u.name}'s ranged weapons have Assault this phase.` }),
+  'font-of-filth': dgDef('filth', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'vehicle') && (canShoot(u) || (u.alive && u.placed && !u.shot && !!u.advanced && !isEngaged(u) && u.ranged.length > 0)), advice: 'Select a Death Guard Vehicle that has not shot yet.', apply: u => { u.sudden = true; }, log: u => `${u.name}'s ranged weapons have Assault this phase.` }),
   'droning-horror': dgDef('drone', { ctx: dgCtx.shoot, pred: u => isPM(u) && canShoot(u), advice: 'Select a Plague Marines unit that has not shot yet.', log: u => `${u.name} re-rolls Hit rolls of 1, and Wound rolls of 1 within half range, this phase.` }),
-  'mortarions-teachings': dgDef('teach', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'terminator') && canShoot(u), advice: 'Select a Terminator unit that has not shot yet.', apply: u => { u.sudden = true; }, log: u => `${u.name}'s ranged weapons have Assault and Heavy this phase.` }),
+  'mortarions-teachings': dgDef('teach', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'terminator') && (canShoot(u) || (u.alive && u.placed && !u.shot && !!u.advanced && !isEngaged(u) && u.ranged.length > 0)), advice: 'Select a Terminator unit that has not shot yet.', apply: u => { u.sudden = true; }, log: u => `${u.name}'s ranged weapons have Assault and Heavy this phase.` }),
   'blessings-of-filth': dgDef('bless', { ctx: dgCtx.both, pred: (u, fs) => isDGU(u) && leaderUp(u) && (fs ? !u.fought : canShoot(u)), advice: 'Select a Death Guard unit led by a Character (an Attached unit).', log: u => `${u.name}: unmodified Hit rolls of 5+ are Critical Hits this phase.` }),
   'malignance-magnified': dgDef('magn', { ctx: dgCtx.both, pred: (u, fs) => isDGU(u) && leaderUp(u) && (fs ? !u.fought : canShoot(u)), advice: 'Select a Death Guard unit led by a Character (an Attached unit).', log: u => `${u.name} re-rolls Hit and Wound rolls against units below Starting Strength this phase.` }),
   'fresh-vectors': dgDef('fresh', { ctx: dgCtx.both, pred: (u, fs) => dgEngine(u) && (fs ? !u.fought : canShoot(u)), advice: 'Select a Contagion Engine unit.', log: u => `${u.name} can re-roll Wound rolls of 1 this phase.` }),
@@ -9948,7 +9995,7 @@ Object.assign(DET_UNIT, {
 });
 /* 'Start of the Fight phase': no unit has fought yet */
 const dgFightNotStarted = () => !G.units.some(x => x.alive && x.fought);
-const dgCharModels = u => { const base = (LIB || []).find(l => l.faction === 'Death Guard' && l.name === (u.ds || u.name)), bodyChar = !!(base && (base.kw || []).includes('character')); return (bodyChar ? Math.max(0, u.models || 0) : 0) + (leaderUp(u) ? 1 : 0); };
+const dgCharModels = u => { const base = (LIB || []).find(l => l.faction === 'Death Guard' && l.name === (u.ds || u.name)), bodyChar = !!(base && (base.kw || []).includes('character')); return (bodyChar ? Math.max(0, u.models || 0) : 0) + (leaderUp(u) ? liveLeaders(u).length : 0); };
 Object.assign(DET_UNIT, {
   'rabid-infusion': dgDef('ff', { ctx: dgCtx.fight, pred: u => isDGU(u) && !u.fought && dgFightNotStarted() && dgCharModels(u) >= 2, advice: 'Use it at the start of the Fight phase on a Death Guard unit that includes two Character models (a Character leading a Character unit, or a unit of several Characters).', log: u => `${u.name} has Fights First this phase.` })
 });
@@ -10001,10 +10048,13 @@ async function dgFlush() {
 }
 const dgStratOf = (side, slug) => { const b = G && G.pb && (side === 'player' ? G.pb : G.ab); const s = b && b.faction === 'Death Guard' && b.detachment && (b.detachment.strats || []).find(x => slugOf(x.name) === slug); return s ? { slug, name: s.name, cost: parseInt(s.cp, 10) || 1 } : null; };
 /* offer a Stratagem: the AI just uses it when it can afford it; you are asked */
+/* Self-play (tools/sp, tools/incursion) sets G.autoDef: the side that is not taking its turn ('player') then makes its Death Guard
+   reactions with the AI's judgement instead of being asked. Never set in a normal game. */
+const dgAutoDef = side => !!(G && G.autoDef && side === 'player' && G.active !== 'player');
 async function dgOffer(side, slug, text, u) {
   const s = dgStratOf(side, slug); if (!s) return false;
   SNAME[slug] = s.name;
-  if (side === 'ai') return G.cp.ai >= s.cost && useStrat('ai', slug, s.cost, u || null);
+  if (side === 'ai' || dgAutoDef(side)) return G.cp[side] >= s.cost && useStrat(side, slug, s.cost, u || null);
   if (!canStrat('player', slug, s.cost, u || null)) return false;
   const r = await askPlayer({ kind: 'yesno', strat: slug, text: `${text} Use ${s.name} (${s.cost} CP)?`, yes: `Use ${s.name}`, no: 'No' });
   return r === 'yes' && useStrat('player', slug, s.cost, u || null);
@@ -10034,7 +10084,12 @@ function dgDestroyedHooks(u) {
   if (isPox(u) && dgDetIs(side, 'Shamblerot Vectorium') && G.phase === 'fight' && G.lastAtt && G.lastAtt.alive && G.lastAtt.side !== side) { const att = G.lastAtt; dgQ(async () => { if (att.alive && await dgOffer(side, 'smeared-with-filth', `Your ${u.name} were destroyed by ${att.name}.`, null)) { afflict(att, 'battle'); log(`Smeared with Filth: ${att.name} is Afflicted until the end of the battle.`, side); } }); }
   // Putrid Detonation: Deadly Demise without the roll
   if (dgDetIs(side, 'Virulent Vectorium') && (has(u, 'vehicle') || has(u, 'monster')) && fxGet(u, 'deadly-demise').length && dgStratOf(side, 'putrid-detonation')) {
-    if (side === 'ai') { SNAME['putrid-detonation'] = 'Putrid Detonation'; if (G.cp.ai >= 1 && useStrat('ai', 'putrid-detonation', 1, null)) { dgDeadlyDemise(u, true); return true; } return false; }
+    if (side === 'ai' || dgAutoDef(side)) {
+      const near = alive().filter(v => v !== u && edge(u, v) <= 6), foeN = near.filter(v => v.side !== side).length, ownN = near.filter(v => v.side === side).length;
+      SNAME['putrid-detonation'] = 'Putrid Detonation';
+      if (foeN > 0 && foeN >= ownN && G.cp[side] >= 1 && useStrat(side, 'putrid-detonation', 1, null)) { log(`${side === 'ai' ? 'The AI' : 'You'} use${side === 'ai' ? 's' : ''} Putrid Detonation on ${u.name}.`, side); dgDeadlyDemise(u, true); return true; }
+      return false;
+    }
     if (canStrat('player', 'putrid-detonation', 1, null)) { dgQ(async () => { if (await dgOffer('player', 'putrid-detonation', `Your ${u.name} was destroyed.`, null)) dgDeadlyDemise(u, true); else dgDeadlyDemise(u, false); }); return true; }
   }
   return false;
@@ -10043,15 +10098,44 @@ function dgDestroyedHooks(u) {
 async function dgReactTargeted(att, t) {
   if (G.stage !== 'battle' || !dgFaction(t.side) || !isDGU(t) || !t.alive) return;
   const side = t.side, fight = G.phase === 'fight', shoot = G.phase === 'shooting'; t.dg = t.dg || {};
-  const use = async (slug, text) => (side === 'ai') ? (G.cp.ai >= (dgStratOf(side, slug) || { cost: 9 }).cost + 1 && dgOffer(side, slug, text, t)) : dgOffer(side, slug, text, t);
+  const auto = side === 'ai' || dgAutoDef(side);
+  /* the AI's test: is this reaction worth its CP against this attack? (a human is simply asked) */
+  const worth = slug => { if (!auto) return true; const s = dgStratOf(side, slug); if (!s || G.cp[side] < s.cost) return false; return dgReactWorth(slug, att, t, s.cost); };   /* the CP kept back in its own turn is for these */
+  const use = async (slug, text) => worth(slug) && dgOffer(side, slug, text, t);
   if (!t.dg.resil && await use('disgustingly-resilient', `${att.name} is attacking ${t.name}.`)) { t.dg.resil = true; log(`${t.name} shrugs off damage: -1 to Damage this phase.`, side); }
-  if (leaderUp(t) && !t.dg.fort && await use('grotesque-fortitude', `${att.name} is attacking your Attached unit ${t.name}.`)) { t.dg.fort = true; log(`${t.name} gets +2 Toughness this phase.`, side); }
-  if (fight && isPox(t) && !t.dg.grip && await use('grip-of-the-walking-pox', `${att.name} is attacking your ${t.name}.`)) { t.dg.grip = att; log(`${t.name}: every Poxwalker that falls may infect ${att.name}.`, side); }
-  if (shoot && !t.dg.wall) {
+  if (leaderUp(t) && !t.dg.fort && await use('grotesque-fortitude', `${att.name} is attacking your Attached unit ${t.name}.`)) { t.dg.fort = true; log(`Grotesque Fortitude: ${t.name} gets +2 Toughness this phase.`, side); }
+  if (fight && isPox(t) && !t.dg.grip && await use('grip-of-the-walking-pox', `${att.name} is attacking your ${t.name}.`)) { t.dg.grip = att; log(`Grip of the Walking Pox: every Poxwalker of ${t.name} that falls may infect ${att.name}.`, side); }
+  if (shoot && !t.dg.wall && !isPox(t)) {
     const pox = aliveSide(side).find(v => v !== t && isPox(v) && edge(t, v) <= 3 && visible(att, v) && v.models > 0);
-    if (pox && await use('shambling-wall', `${att.name} is shooting ${t.name}, and ${pox.name} stands within 3".`)) { t.dg.wall = pox; log(`Shambling Wall: attacks on ${t.name} are soaked up by ${pox.name} this phase.`, side); }
+    if (pox) { t.dg.wallCand = pox; const ok = await use('shambling-wall', `${att.name} is shooting ${t.name}, and ${pox.name} stands within 3".`); t.dg.wallCand = null; if (ok) { t.dg.wall = pox; log(`Shambling Wall: attacks on ${t.name} are soaked up by ${pox.name} this phase.`, side); } }
   }
   if (fight && has(t, 'terminator') && !t.dg.spite && await use('undying-spite', `${att.name} is attacking your ${t.name}.`)) { t.dg.spite = true; t.dg.fightOn = { thr: 4, bonus: 0, src: 'Undying Spite' }; log(`Undying Spite: ${t.name}'s fallen models that have not fought may fight on (4+).`, side); }
+}
+/* CP the AI keeps back in its own turn for reactions in the opponent's turn (none once the battle is nearly over) */
+const dgCpKeep = side => (G.round || 1) >= 4 ? 0 : 1;
+/* wounds a unit has left (models and its Leaders) */
+const dgHP = u => !u || !u.alive ? 0 : (u.models > 0 ? (u.models - 1) * (+u.W || 1) + Math.max(0, +u.cur || 0) : 0) + (leaderUp(u) ? liveLeaders(u).reduce((a, l) => a + Math.max(0, +l.cur || 0), 0) : 0);
+/* expected damage the attacker does to t this phase, optionally with some of t's Death Guard flags set */
+function dgEV(att, t, flags) {
+  const sh = G.phase === 'shooting', ws = sh ? (att.ranged || []).filter(w => edge(att, t) <= w.range) : (att.melee || []);
+  if (!ws.length) return { ev: 0, ws };
+  const keep = t.dg; t.dg = Object.assign({}, keep || {}, flags || {});
+  let ev = 0; try { ev = expDmg(att, ws, t, sh, sh ? coverFor(t, att) : false); } catch (e) { ev = 0; } finally { t.dg = keep; }
+  return { ev, ws };
+}
+function dgReactWorth(slug, att, t, cost) {
+  const base = dgEV(att, t), hp = Math.max(1, dgHP(t)), ev = Math.min(base.ev, hp * 1.5);
+  if (ev < 1) return false;
+  const big = x => x >= cost + 0.5 || x >= hp * 0.25;   /* saves more wounds than it costs CP (plus a half), or a quarter of the unit */
+  if (slug === 'disgustingly-resilient') {   /* -1 Damage: worth it against multi-damage weapons */
+    let save = 0; for (const w of base.ws) { const d = avgDice(parseDice(String(w.D || 1))) || 1; if (d <= 1) continue; const one = (() => { try { const sh = G.phase === 'shooting'; return expDmg(att, [w], t, sh, sh ? coverFor(t, att) : false); } catch (e) { return 0; } })(); save += one / d * Math.min(1, d - 1); }
+    return big(Math.min(save, hp));
+  }
+  if (slug === 'grotesque-fortitude') return big(Math.min(ev, base.ev - dgEV(att, t, { fort: true }).ev));
+  if (slug === 'shambling-wall') { const pox = t.dg && t.dg.wallCand; return !!pox && ev >= 2 && totalModels(pox) >= 3; }
+  if (slug === 'undying-spite') return ev >= (+t.W || 1) * 1.5;
+  if (slug === 'grip-of-the-walking-pox') return ev >= 3;
+  return true;
 }
 /* Two people at one screen: when an attack lands on the other person's unit, their detachment stratagems are offered to THEM.
    The labels are swapped quietly (so the usual "your unit is being attacked" code runs for them), and the device is only
@@ -10094,7 +10178,10 @@ function dgMirePick(side) {
   if (!dgFaction(side) || !dgDetIs(side, "Mortarion's Hammer") || G.stage !== 'battle') return null;
   const veh = aliveSide(side).find(v => isDGU(v) && has(v, 'vehicle') && !isEngaged(v) && aliveSide(other(side)).some(e => edge(v, e) <= 12 && visible(v, e)));
   if (!veh) return null;
-  const tg = bigFoe(veh, e => edge(veh, e) <= 12 && visible(veh, e)); return tg ? { veh, tg } : null;
+  /* the enemy unit most likely to charge: unengaged, within 12" of a Death Guard unit, the most melee damage */
+  const tgt = (veh0) => aliveSide(other(side)).filter(e => edge(veh0, e) <= 12 && visible(veh0, e) && !isEngaged(e) && !isAircraft(e)).map(e => { const near = aliveSide(side).filter(v => v.placed && !v.reserve && edge(v, e) <= 12).sort((a, b) => edge(e, a) - edge(e, b))[0]; return { e, v: near ? expDmg(e, e.melee || [], near, false, false) : 0 }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v)[0];
+  for (const v of aliveSide(side).filter(v => isDGU(v) && has(v, 'vehicle') && !isEngaged(v))) { const t = tgt(v); if (t) return { veh: v, tg: t.e }; }
+  return null;
 }
 function dgMireApply(side, p) { p.tg.chargeMinus = G.turnNo || 0; log(`Stinking Mire: ${p.tg.name} has -1 to its charge rolls this turn.`, side); }
 async function dgMire(side) {
@@ -10155,28 +10242,60 @@ function dgAttachLeader(host, ld) {
 const mvHosts = u => aliveSide(u.side).filter(h => h !== u && isDGU(h) && !h.leader && !h.shocked && has(h, 'infantry') && !has(h, 'character') && !h.embarkedIn && edge(u, h) <= 2 + 1e-6);
 /* ---- the cards ---- */
 Object.assign(DET_UNIT, {
-  'overwhelming-generosity': dgDef('generous', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'character') && canShoot(u), advice: 'Select a Death Guard Character unit that has not shot yet.', apply: u => { const e = bigFoe(u, x => visible(u, x)); if (e) e.generous = G.phaseNo; }, log: u => 'Death Guard units shooting the biggest enemy unit you can see re-roll the dice that set how many attacks their weapons make.' }),
-  'bloodrust-deluge': dgDef('deluge', { ctx: dgCtx.shoot, pred: u => dgEngine(u) && canShoot(u), advice: 'Select a Contagion Engine that has not shot yet.', apply: u => { const e = bigFoe(u, x => visible(u, x) && edge(u, x) <= 48); if (e) { afflict(e, { src: u.id }); log(`Bloodrust Deluge: ${e.name} is Afflicted until ${u.name} has attacked.`, u.side); } }, log: u => `${u.name} sprays the enemy with bloodrust.` }),
+  'overwhelming-generosity': dgDef('generous', { ctx: dgCtx.shoot, pred: u => isDGU(u) && has(u, 'character') && canShoot(u), advice: 'Select a Death Guard Character unit that has not shot yet.', apply: u => { const e = dgGenerousPick(u); if (e) { e.generous = G.phaseNo; log(`Overwhelming Generosity: Death Guard units shooting ${e.name} re-roll the dice that set how many attacks their weapons make.`, u.side); } }, log: u => 'Death Guard units shooting the chosen enemy unit re-roll the dice that set how many attacks their weapons make.' }),
+  'bloodrust-deluge': dgDef('deluge', { ctx: dgCtx.shoot, pred: u => dgEngine(u) && canShoot(u), advice: 'Select a Contagion Engine that has not shot yet.', apply: u => { const e = dgShootables(u).filter(x => !afflicted(x)).sort((a, b) => expDmg(u, u.ranged, b, true, coverFor(b, u), true) - expDmg(u, u.ranged, a, true, coverFor(a, u), true))[0] || bigFoe(u, x => visible(u, x) && edge(u, x) <= 48); if (e) { afflict(e, { src: u.id }); log(`Bloodrust Deluge: ${e.name} is Afflicted until ${u.name} has attacked.`, u.side); } }, log: u => `${u.name} sprays the enemy with bloodrust.` }),
   'eye-of-the-swarm': dgDef('cq', { ctx: dgCtx.shoot, pred: u => isPM(u) && u.alive && u.placed && !u.shot, advice: 'Select a Plague Marines unit that has not shot yet (it can be engaged).', log: u => `${u.name}'s ranged attacks have Close-Quarters this phase.` }),
   'all-is-rot': dgDef('allRot', { ctx: dgCtx.shoot, pred: u => isPL(u) && u.alive && u.placed && !u.shot && isEngaged(u), advice: 'Select an engaged Plague Legions unit that has not shot yet.', log: u => `${u.name} can shoot as if no enemy were in Engagement Range, and rot spreads through enemy wounds.` }),
   'blighted-land': dgDef('blightf', { ctx: m => m && G.phase === 'movement', pred: u => isDGU(u) && has(u, 'vehicle'), advice: 'Select a Death Guard Vehicle in your Movement phase.', apply: u => dgBlight(u), log: u => `${u.name} poisons the ground.` }),
   'signal-pox': dgDef('signalf', { ctx: dgCtx.cmd, pred: u => isDGU(u) && (/lord of virulence/i.test(u.name) || (u.leader && /lord of virulence/i.test(u.leader.name))), advice: 'Select a Lord of Virulence in your Command phase.', apply: u => dgSignal(u), log: u => `${u.name} sends up a signal.` }),
   'mobile-vector': dgDef('mvec', { ctx: m => m && G.phase === 'movement', pred: u => isDGU(u) && has(u, 'character') && !u.leader && !u.moved && mvHosts(u).length > 0, advice: 'Select a Death Guard Character unit that is not leading and stands within 2" of an unled Death Guard infantry unit.', apply: u => { const h = mvHosts(u).sort((a, b) => edge(u, a) - edge(u, b))[0]; if (h) { dgAttachLeader(h, u); G.sel = h; log(`Mobile Vector: ${u.name} joins ${h.name} as its Leader.`, u.side); } }, log: u => `${u.name} slips into the ranks.` })
 });
+/* Blighted Land: the ruin within 24" and visible with the most enemy units within 3" (units within 6" count half: they may walk in) */
+function dgBlightPick(u) {
+  let best = null;
+  for (const t of TERRAIN) {
+    if (rectDist(u, t) > 24) continue;
+    { const c = t.poly ? { x: t.poly.reduce((a, p) => a + (p.x !== undefined ? p.x : p[0]), 0) / t.poly.length, y: t.poly.reduce((a, p) => a + (p.y !== undefined ? p.y : p[1]), 0) / t.poly.length } : { x: t.x + (t.w || 0) / 2, y: t.y + (t.h || 0) / 2 }; if (rectDist(u, t) > 0 && !visibleLegacy(u, c)) continue; }   /* visible: line of sight to its middle */
+    const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve);
+    const n = foes.filter(e => rectDist(e, t) <= 3).length, near = foes.filter(e => rectDist(e, t) > 3 && rectDist(e, t) <= 6).length, v = n + near / 2;
+    if (!best || v > best.v) best = { t, n, v };
+  }
+  return best && best.v > 0 ? best : null;
+}
 function dgBlight(u) {
-  const t = TERRAIN.filter(r => rectDist(u, r) <= 24).sort((a, b) => aliveSide(other(u.side)).filter(e => rectDist(e, b) <= 12).length - aliveSide(other(u.side)).filter(e => rectDist(e, a) <= 12).length)[0];
+  const p = dgBlightPick(u), t = p ? p.t : TERRAIN.filter(r => rectDist(u, r) <= 24)[0];
   if (!t) { log('Blighted Land: there is no terrain feature within 24".', u.side); return; }
   (G.blight = G.blight || {})[u.side] = { t, until: (G.turnNo || 0) + (G.active === u.side ? 2 : 1) };
   log(`Blighted Land: enemy units within 3" of the ruin at ${t.x.toFixed(0)}", ${t.y.toFixed(0)}" are Afflicted until the start of your next turn.`, u.side);
 }
-function dgSignal(u) {
+/* Signal Pox: the objective within 30" and visible with the most enemy units in range of it (units within 6" of it count half) */
+function dgSignalPick(u) {
   let best = null;
-  for (const o of OBJ) { if (Math.hypot(o.x - u.x, o.y - u.y) - u.r > 30 || !visibleLegacy(u, o)) continue; const n = aliveSide(other(u.side)).filter(e => objIn(e, o)).length; if (!best || n > best.n) best = { o, n }; }
-  if (!best) { log('Signal Pox: no objective is within 30" and visible to the Lord of Virulence.', u.side); return; }
+  for (const o of OBJ) {
+    if (Math.hypot(o.x - u.x, o.y - u.y) - u.r > 30 || !visibleLegacy(u, o)) continue;
+    const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve);
+    const n = foes.filter(e => objIn(e, o)).length, near = foes.filter(e => !objIn(e, o) && Math.hypot(e.x - o.x, e.y - o.y) - e.r <= (o.R || OBJ_R) + 6).length, v = n + near / 2;
+    if (!best || v > best.v) best = { o, n, v };
+  }
+  return best && best.v > 0 ? best : null;
+}
+function dgSignal(u) {
+  const best = dgSignalPick(u);
+  if (!best) { log('Signal Pox: no objective within 30" and visible to the Lord of Virulence has enemy units near it.', u.side); return; }
   (G.signal = G.signal || {})[u.side] = { o: best.o, until: (G.turnNo || 0) + (G.active === u.side ? 2 : 1) };
   log(`Signal Pox: enemy units within range of ${best.o.name} are Afflicted until the start of your next turn.`, u.side);
 }
-for (const k of ['overwhelming-generosity', 'bloodrust-deluge', 'eye-of-the-swarm', 'all-is-rot', 'blighted-land', 'signal-pox', 'mobile-vector', 'putrid-detonation', 'persistent-pests', 'stinking-mire', 'eyestinger-storm', 'grip-of-the-walking-pox', 'smeared-with-filth', 'shambling-wall', 'undying-spite', 'mireslick', 'soulrot-flux']) { if (!DG_SIM_SLUGS.includes(k)) DG_SIM_SLUGS.push(k); if (!DET_SIM.includes(k)) DET_SIM.push(k); }
+/* Overwhelming Generosity: the enemy unit (visible to the Character) that Death Guard weapons with random Attacks will do the most damage to */
+function dgGenerousPick(c) {
+  const rnd = w => /d/i.test(String(w.A || '')), shooters = aliveSide(c.side).filter(v => isDGU(v) && canShoot(v));
+  let best = null;
+  for (const e of aliveSide(other(c.side)).filter(e => e.placed && !e.reserve && visible(c, e))) {
+    let v = 0.01 * totalModels(e); for (const sh of shooters) { const ws = sh.ranged.filter(w => rnd(w) && edge(sh, e) <= w.range); if (ws.length && visible(sh, e)) v += expDmg(sh, ws, e, true, coverFor(e, sh)); }
+    if (!best || v > best.v) best = { e, v };
+  }
+  return best ? best.e : null;
+}
+for (const k of ['overwhelming-generosity', 'bloodrust-deluge', 'eye-of-the-swarm', 'all-is-rot', 'blighted-land', 'signal-pox', 'mobile-vector', 'simultaneous-contamination', 'putrid-detonation', 'persistent-pests', 'stinking-mire', 'eyestinger-storm', 'grip-of-the-walking-pox', 'smeared-with-filth', 'shambling-wall', 'undying-spite', 'mireslick', 'soulrot-flux']) { if (!DG_SIM_SLUGS.includes(k)) DG_SIM_SLUGS.push(k); if (!DET_SIM.includes(k)) DET_SIM.push(k); }
 /* ---- enhancements ---- */
 const dgLordPox = u => !!(G && isPox(u) && leaderUp(u) && enhHolder(u, /lord of the walking pox/i) === 'leader');
 function dgPhaseStart2(ph) {
@@ -10257,24 +10376,119 @@ function dgAiStrats(u, phase) {
   if (G.stage !== 'battle' || !u.alive) return;
   if (phase === 'shooting' && abIn(u, /^eater plague/i) && !(u.dg && u.dg.eater)) dgEaterPlague(u);
   const list = ((G.ab.detachment && G.ab.detachment.strats) || []).map(x => Object.assign({}, x, { slug: slugOf(x.name), cost: parseInt(x.cp, 10) || 1 }));
-  const want = phase === 'movement' ? ['blighted-land'] : phase === 'shooting' ? ['overwhelming-generosity', 'bloodrust-deluge', 'eye-of-the-swarm', 'all-is-rot', 'creeping-blight', 'droning-horror', 'drawn-to-despair', 'font-of-filth', 'mortarions-teachings', 'blessings-of-filth', 'malignance-magnified', 'fresh-vectors', 'avatars-of-decay', 'deaths-heads'] : phase === 'command' ? ['signal-pox', 'plaguesurge', 'territorial-infection', 'gnawing-hunger', 'leechspore-eruption', 'blooming-pestilence'] : phase === 'fight' ? ['grim-reapers', 'clutching-corruption', 'blessings-of-filth', 'malignance-magnified', 'fresh-vectors'] : phase === 'fightstart' ? ['rabid-infusion', 'nauseating-paroxysms'] : phase === 'charge' ? ['sickening-impact', 'shock-and-horror'] : [];
+  const want = DG_AI_WANT[phase] || [];
   const inFight = phase === 'fight' || phase === 'fightstart';
   let used = 0;
   for (const slug of want) {
     const s = list.find(x => x.slug === slug), d = DET_UNIT[slug];
-    if (!s || !d || used >= 1 || G.cp.ai < s.cost + 1 || !d.pred(u, inFight) || u.side !== 'ai') continue;
+    if (!s || !d || used >= (phase === 'charge' ? 2 : 1) || G.cp.ai < s.cost + dgCpKeep('ai') || u.side !== 'ai') continue;
+    if (!d.pred(u, inFight)) continue;
     if (inFight && !isEngaged(u) && !u.charged) continue;
-    if (slug === 'malignance-magnified' && !engagedWith(u).some(e => totalModels(e) < (e.start || totalModels(e)))) continue;
-    if (slug === 'grim-reapers' && !engagedWith(u).some(e => !has(e, 'monster') && !has(e, 'vehicle'))) continue;
-    if (slug === 'clutching-corruption' && !engagedWith(u).some(e => aliveSide('ai').some(v => v !== u && isPL(v) && engagedWith(v).includes(e)))) continue;
     if (phase === 'charge' && (!G.lastCharge || G.lastCharge.u !== u)) continue;
-    if (slug === 'creeping-blight' && !aliveSide('player').some(e => afflicted(e))) continue;
-    if (slug === 'leechspore-eruption' && woundsLostDG(u) < 2) continue;
-    if (slug === 'plaguesurge' && G.round < 2) continue;
+    if (!dgAiWorth(slug, u, phase, s.cost)) continue;
     SNAME[slug] = s.name;
     if (!useStrat('ai', slug, s.cost, u)) continue;
     if (d.apply) d.apply(u); (d.turn ? (u.dgt = u.dgt || {}) : (u.dg = u.dg || {}))[d.flag] = true; used++;
+    log(`The AI uses ${s.name}: ${d.log ? d.log(u) : u.name}`, 'ai');
   }
+}
+/* which Death Guard Stratagems the AI considers at each point of its turn (and the Fight phase of either turn) */
+const DG_AI_WANT = {
+  premove: ['mobile-vector', 'relentless-grind', 'fleshy-avalanche'],
+  movement: ['blighted-land'],
+  shooting: ['bloodrust-deluge', 'eye-of-the-swarm', 'all-is-rot', 'malignance-magnified', 'creeping-blight', 'deaths-heads', 'droning-horror', 'drawn-to-despair', 'font-of-filth', 'mortarions-teachings', 'blessings-of-filth', 'fresh-vectors', 'avatars-of-decay'],
+  command: ['signal-pox', 'plaguesurge', 'territorial-infection', 'gnawing-hunger', 'leechspore-eruption', 'blooming-pestilence'],
+  fight: ['grim-reapers', 'clutching-corruption', 'malignance-magnified', 'blessings-of-filth', 'fresh-vectors'],
+  fightstart: ['rabid-infusion', 'nauseating-paroxysms'],
+  charge: ['sickening-impact', 'shock-and-horror', 'relentless-grind']
+};
+/* enemy units u could shoot with a weapon in range */
+const dgShootables = u => aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && (visible(u, e) || engagedWith(u).includes(e)) && (u.ranged || []).some(w => edge(u, e) <= w.range));
+const dgBelowStart = e => totalModels(e) < (e.start || totalModels(e)) || (e.models > 0 && e.cur < (+e.W || 1));
+/* the AI's judgement: is this Stratagem worth using on this unit right now? */
+function dgAiWorth(slug, u, phase, cost) {
+  const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve);
+  const shootable = phase === 'shooting' ? dgShootables(u) : [];
+  const eng = engagedWith(u);
+  switch (slug) {
+    case 'malignance-magnified': return phase === 'shooting' ? shootable.some(dgBelowStart) : eng.some(dgBelowStart);
+    case 'blessings-of-filth': return phase === 'shooting' ? shootable.length > 0 : eng.length > 0;
+    case 'grim-reapers': return eng.some(e => !has(e, 'monster') && !has(e, 'vehicle'));
+    case 'clutching-corruption': return eng.some(e => aliveSide(u.side).some(v => v !== u && isPL(v) && engagedWith(v).includes(e)));
+    case 'fresh-vectors': return phase === 'shooting' ? shootable.length > 0 : eng.length > 0;
+    case 'creeping-blight': return shootable.some(e => afflicted(e));
+    case 'bloodrust-deluge': return shootable.some(e => !afflicted(e));
+    case 'eye-of-the-swarm': return isEngaged(u);   /* [CLOSE-QUARTERS] only matters while engaged */
+    case 'droning-horror': return shootable.length > 0;
+    case 'drawn-to-despair': return shootable.some(e => !has(e, 'aircraft') && zoneHas(zoneOf(other(u.side)), e.x, e.y, 0));
+    case 'font-of-filth': return !!u.advanced && u.ranged.some(w => !w.assault) && foes.some(e => visible(u, e) && u.ranged.some(w => edge(u, e) <= w.range));
+    case 'mortarions-teachings': return (!!u.advanced || (u.movedDist <= 3 && !u.arrived)) && foes.some(e => visible(u, e) && u.ranged.some(w => edge(u, e) <= w.range));
+    case 'avatars-of-decay': return foes.some(e => edge(u, e) <= 6 && !afflicted(e));
+    case 'deaths-heads': return foes.some(e => !has(e, 'vehicle') && edge(u, e) <= 8 && visible(u, e));
+    case 'all-is-rot': return true;
+    case 'signal-pox': return (dgSignalPick(u) || { n: 0 }).n >= 1;
+    case 'blighted-land': return (dgBlightPick(u) || { n: 0 }).n >= 1;
+    case 'plaguesurge': return (G.round || 1) >= 2 && foes.filter(e => !afflicted(e) && aliveSide(u.side).some(d => isDGU(d) && d.placed && edge(d, e) > contRange(d) && edge(d, e) <= Math.min(12, contRange(d) + 3))).length >= 2;
+    case 'blooming-pestilence': return foes.some(e => !afflicted(e) && edge(u, e) > contRange(u) && edge(u, e) <= contRange(u) + 3);
+    case 'territorial-infection': return OBJ.some(o => objIn(u, o) && (controller(o) !== u.side || foes.some(e => objIn(e, o))));
+    case 'gnawing-hunger': return foes.some(e => edge(u, e) <= 12);
+    case 'leechspore-eruption': return woundsLostDG(u) >= 2;
+    case 'rabid-infusion': return eng.some(e => isFF(e)) && !isFF(u);   /* only worth it when the enemy would otherwise strike first */
+    case 'nauseating-paroxysms': return eng.some(e => !e.shocked && !has(e, 'vehicle'));
+    case 'sickening-impact': return eng.length > 0;
+    case 'shock-and-horror': return eng.some(e => !e.shocked);
+    case 'relentless-grind': case 'fleshy-avalanche': return dgRuinsInWay(u);
+    case 'mobile-vector': return mvHosts(u).length > 0;
+  }
+  return true;
+}
+/* a ruin sits between this vehicle / monster and where it wants to go (nearest objective it does not hold, or nearest enemy) */
+function dgRuinsInWay(u) {
+  if (passesRuins(u) || isEngaged(u) || u.moved) return false;
+  const goal = OBJ.filter(o => controller(o) !== u.side).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0] || aliveSide(other(u.side)).sort((a, b) => edge(u, a) - edge(u, b))[0];
+  if (!goal) return false;
+  const d = Math.hypot(goal.x - u.x, goal.y - u.y); if (d < 2) return false;
+  return TERRAIN.some(r => blocksSight(r) && segCircleRect(u.x, u.y, goal.x, goal.y, r, u.r));
+}
+const segCircleRect = (x1, y1, x2, y2, r, pad) => { for (let k = 1; k < 12; k++) { const f = k / 12, x = x1 + (x2 - x1) * f, y = y1 + (y2 - y1) * f; if (distPointRect(x, y, r) <= pad) return true; } return false; };
+/* start of the AI's Shooting phase: army-wide Stratagems that pick an enemy unit (Overwhelming Generosity, Aggravus Spasms) */
+function dgAiShootStart() {
+  if (!dgFaction('ai') || G.stage !== 'battle') return;
+  const strat = slug => { const s = dgStratOf('ai', slug); return s && G.cp.ai >= s.cost + dgCpKeep('ai') ? s : null; };
+  const og = strat('overwhelming-generosity');
+  if (og) {   /* re-rolling the number of attacks helps weapons with random Attacks (D6, D3+3 ...) */
+    const shooters = aliveSide('ai').filter(v => isDGU(v) && canShoot(v)), rnd = w => /d/i.test(String(w.A || ''));
+    let best = null;
+    for (const e of aliveSide('player').filter(e => e.placed && !e.reserve)) {
+      const src = aliveSide('ai').find(c => isDGU(c) && has(c, 'character') && visible(c, e)); if (!src) continue;
+      let v = 0; for (const sh of shooters) { const ws = sh.ranged.filter(w => rnd(w) && edge(sh, e) <= w.range); if (ws.length && visible(sh, e)) v += expDmg(sh, ws, e, true, coverFor(e, sh)); }
+      if (!best || v > best.v) best = { e, v, src };
+    }
+    if (best && best.v >= 3 && useStrat('ai', 'overwhelming-generosity', og.cost, best.src)) { SNAME['overwhelming-generosity'] = og.name; best.e.generous = G.phaseNo; log(`The AI uses ${og.name}: Death Guard units shooting ${best.e.name} re-roll the dice that set how many attacks their weapons make.`, 'ai'); }
+  }
+  const ag = strat('aggravus-spasms');
+  if (ag) {   /* +6" detection range on an enemy that is hiding from the AI's guns */
+    for (const c of aliveSide('ai').filter(c => isDGU(c) && has(c, 'character') && c.placed)) {
+      const e = aliveSide('player').filter(x => x.placed && !x.reserve && edge(c, x) <= contRange(c) && visible(c, x) && isHidden(x) && x.detBoost !== G.turnNo).sort((a, b) => unitPts(b) - unitPts(a))[0];
+      if (e && aliveSide('ai').some(v => canShoot(v) && edge(v, e) > detRange(e) && edge(v, e) <= detRange(e) + 6 && v.ranged.some(w => edge(v, e) <= w.range))) {
+        if (useStrat('ai', 'aggravus-spasms', ag.cost, c)) { SNAME['aggravus-spasms'] = ag.name; e.detBoost = G.turnNo; log(`The AI uses ${ag.name}: ${e.name} gains +6" detection range this turn.`, 'ai'); }
+        break;
+      }
+    }
+  }
+}
+/* Reinforcements step: Hidden Amongst the Dead lets a Poxwalkers unit in Strategic Reserves arrive by Deep Strike */
+function dgAiReserve(u) {
+  if (!dgFaction('ai') || !isPox(u) || !u.reserve || dstrike(u) || u.leader || G.round < 2) return;
+  const s = dgStratOf('ai', 'hidden-amongst-the-dead'); if (!s || G.cp.ai < s.cost + dgCpKeep('ai')) return;
+  if (!OBJ.some(o => controller(o) !== 'ai' && !zoneHas(zoneOf('ai'), o.x, o.y, 0))) return;   /* only to reach an objective the AI does not hold */
+  if (useStrat('ai', 'hidden-amongst-the-dead', s.cost, u)) { SNAME['hidden-amongst-the-dead'] = s.name; u.dsPhase = G.phaseNo; log(`The AI uses ${s.name}: ${u.name} has Deep Strike this phase.`, 'ai'); }
+}
+/* Simultaneous Contamination: a Death Guard Character that starts an Action can still shoot */
+function dgSimulAction(u) {
+  if (!dgFaction(u.side) || !isDGU(u) || !has(u, 'character') || G.phase !== 'shooting') return false;
+  const s = dgStratOf(u.side, 'simultaneous-contamination'); if (!s) return false;
+  return s;
 }
 
 /* ============ DEATH GUARD UNIT ABILITIES ============ */
@@ -26741,7 +26955,7 @@ const CORE_GAPS = [
     'Movement is blocked by enemy units and by tall dense terrain; units moving through friendly units, and moving up and down the surface of terrain, are not tracked.',
     'Line of sight is traced from token centre to token centre.',
     'Pile-in and consolidation: you move the models yourself, while the AI moves its units automatically. Overrun fights, engaging consolidation and objective consolidation are simulated.',
-    'Death Guard: Nurgle\'s Gift is simulated: Contagion Range (3\" round 1, 6\" round 2, 9\" after, never over 12\"), Afflicted (-1 Toughness) and all three Plagues (Skullsquirm Blight, Rattlejoint Ague, Scabrous Soulrot, including the Move, Leadership and OC changes). You choose your Plague during formations. All nine detachment rules are simulated (Worldblight, Miasmic Bombardment, Manifold Maladies, Reverberant Rancidity, Numberless Horde, Deadly Vectors, Warped and Rusted Animus, Verminous Haze, Hypervirulent Strains). Enhancements simulated: Daemon Weapon of Nurgle, Furnace of Plagues, Arch Contaminator, Revolting Regeneration, Eye of Affliction, Fell Harvester, Insectile Murmuration, Rejuvenating Swarm, Talisman of Burgeoning, Witherbone Pipes, Vile Vigour, Tome of Bounteous Blessings, Lancet of the Worldsore, Cornucophagus, Host of the Hybridised Pox and Beckoning Blight. Most of the stratagems are simulated and the AI uses about a dozen of them. The rest of the Death Guard stratagems are simulated too, except three that have nothing to act on in this app: Rabid Infusion (it needs a unit with two attached Leaders, and the app attaches one), Aggravus Spasms (detection range) and Simultaneous Contamination (Actions). Some are approximated: Putrid Detonation, Persistent Pests, Smeared with Filth, Stinking Mire and Eyestinger Storm ask you when they could apply (the AI just uses them when it can afford them); Overwhelming Generosity, Bloodrust Deluge, Signal Pox, Blighted Land and Stinking Mire choose the biggest or closest eligible target, or the terrain with the most enemies, for you; Mireslick and Soulrot Flux are only used by the AI, against your fall backs; the fight back from Undying Spite happens right after the attack that killed the models. Every enhancement is simulated except Plagueveil, which changes detection range. Plague Legions units can only be taken with Tallyband Summoners, up to 500, 1000 or 1500 points, and both the muster check and the builder enforce it. Unit abilities simulated (about 55): Grotesque Regeneration, Extraction of Fresh Disease, Foul Infusion, Blistering Fusillade, Atomantic Arc-reactor, Metalophagic Infection, Hail of Corrosive Disease, Lethal Ichor, Thunderhawk cluster bombs and Bomb Rack, Horrifying Visage, Enfeebling Miasma, Death Guard Defenders and Infernal Attendants (Lone Operative, which is now simulated for every faction), Miasma of Pestilence, Malefic Impact, Daemonic Locus, Tainted Narthecium, Chaos Lord, Infectious Bloodshed, Putrescent Vitality, Silent Bodyguard, Scuttling Walker, Barrage of Filth, Explosive Blight, Putrefying Stink, Blinding Spray, Nurgle\'s Rot, Froth-spattered Frenzy, Blessed Icon of Disease, Font of Unreality, Shroud of Disease, Blight Bombardment, Pestilent Fallout, Mischief Makers, Tank Hunters, Sickening Vitality, Tocsin of Misery, Death\'s Heads, Inflamed Infections, Infected Outbreak, Spore-laced Shock Waves, Curse of the Walking Pox, Virulent Blessing, Deluge of Nurgle, Ferocious Assault, The Destroyer Hive, Eater Plague, Pinning Bombardment, Diseased Malice, Gift of Contagion, Virulent Aura, Gift of Poxes, Infused with the Blessings of Nurgle, Host of Plagues, Dessication Conduit, Seven-fold Chant, Fearsome, Death Approaches and Daemon Lord of Nurgle. The reaction abilities are simulated too: Mortarion\'s Diseased Influence (after an enemy move) and Inflamed Reprisal (after a nearby Death Guard unit is shot at), Inviolable Transport, Even In Death I Serve, Unholy Resilience, Rolling Fortress, Fire Support and Pestilent Familiar. Mortarion uses one of his Lord of the Death Guard abilities once per turn; you are asked each time one could be used. Inviolable Transport is applied automatically to the first attack doing 2 or more damage each battle round, and Rolling Fortress treats a unit as hidden when a Fellblade stands on the line between it and the attacker. Everything in Death Guard unit abilities is now simulated. Where a rule asks you to pick a target, such as Blight Bombardment, Nurgle\'s Rot and Eater Plague, the app picks the nearest or biggest eligible enemy for you.',
+    'Death Guard: Nurgle\'s Gift is simulated: Contagion Range (3\" round 1, 6\" round 2, 9\" after, never over 12\"), Afflicted (-1 Toughness) and all three Plagues (Skullsquirm Blight, Rattlejoint Ague, Scabrous Soulrot, including the Move, Leadership and OC changes). You choose your Plague during formations. All nine detachment rules are simulated (Worldblight, Miasmic Bombardment, Manifold Maladies, Reverberant Rancidity, Numberless Horde, Deadly Vectors, Warped and Rusted Animus, Verminous Haze, Hypervirulent Strains). Enhancements simulated: Daemon Weapon of Nurgle, Furnace of Plagues, Arch Contaminator, Revolting Regeneration, Eye of Affliction, Fell Harvester, Insectile Murmuration, Rejuvenating Swarm, Talisman of Burgeoning, Witherbone Pipes, Vile Vigour, Tome of Bounteous Blessings, Lancet of the Worldsore, Cornucophagus, Host of the Hybridised Pox and Beckoning Blight. All of the Death Guard stratagems are simulated, and the AI uses all of them when they are worth their CP (it weighs the damage a reaction saves, keeps 1 CP back until round 4, and only uses a Stratagem when it has something to act on). Rabid Infusion works on a unit with two Character models (for example a Biologus Putrifier joining a unit that already has a Leader); Aggravus Spasms and Plagueveil change detection range; Simultaneous Contamination lets a Character that starts an Action still shoot. Some are approximated: Putrid Detonation, Persistent Pests, Smeared with Filth, Stinking Mire and Eyestinger Storm ask you when they could apply; Overwhelming Generosity picks the enemy unit your random-Attacks weapons will hurt most, Bloodrust Deluge the enemy the Engine hurts most, Signal Pox and Blighted Land the objective or ruin with the most enemy units in or near it, and Stinking Mire the enemy unit most likely to charge; Mireslick and Soulrot Flux are offered to whichever side has the Plague Legions unit or Contagion Engine when an enemy unit falls back from it; the fight back from Undying Spite happens right after the attack that killed the models. The AI also changes its Plague each round with Manifold Maladies. Every enhancement is simulated. Plague Legions units can only be taken with Tallyband Summoners, up to 500, 1000 or 1500 points, and both the muster check and the builder enforce it. Unit abilities simulated (about 55): Grotesque Regeneration, Extraction of Fresh Disease, Foul Infusion, Blistering Fusillade, Atomantic Arc-reactor, Metalophagic Infection, Hail of Corrosive Disease, Lethal Ichor, Thunderhawk cluster bombs and Bomb Rack, Horrifying Visage, Enfeebling Miasma, Death Guard Defenders and Infernal Attendants (Lone Operative, which is now simulated for every faction), Miasma of Pestilence, Malefic Impact, Daemonic Locus, Tainted Narthecium, Chaos Lord, Infectious Bloodshed, Putrescent Vitality, Silent Bodyguard, Scuttling Walker, Barrage of Filth, Explosive Blight, Putrefying Stink, Blinding Spray, Nurgle\'s Rot, Froth-spattered Frenzy, Blessed Icon of Disease, Font of Unreality, Shroud of Disease, Blight Bombardment, Pestilent Fallout, Mischief Makers, Tank Hunters, Sickening Vitality, Tocsin of Misery, Death\'s Heads, Inflamed Infections, Infected Outbreak, Spore-laced Shock Waves, Curse of the Walking Pox, Virulent Blessing, Deluge of Nurgle, Ferocious Assault, The Destroyer Hive, Eater Plague, Pinning Bombardment, Diseased Malice, Gift of Contagion, Virulent Aura, Gift of Poxes, Infused with the Blessings of Nurgle, Host of Plagues, Dessication Conduit, Seven-fold Chant, Fearsome, Death Approaches and Daemon Lord of Nurgle. The reaction abilities are simulated too: Mortarion\'s Diseased Influence (after an enemy move) and Inflamed Reprisal (after a nearby Death Guard unit is shot at), Inviolable Transport, Even In Death I Serve, Unholy Resilience, Rolling Fortress, Fire Support and Pestilent Familiar. Mortarion uses one of his Lord of the Death Guard abilities once per turn; you are asked each time one could be used. Inviolable Transport is applied automatically to the first attack doing 2 or more damage each battle round, and Rolling Fortress treats a unit as hidden when a Fellblade stands on the line between it and the attacker. Everything in Death Guard unit abilities is now simulated. Where a rule asks you to pick a target, such as Blight Bombardment, Nurgle\'s Rot and Eater Plague, the app picks the nearest or biggest eligible enemy for you.',
     'Space Marines: Oath of Moment now applies to every Space Marine army and Combat Doctrines to Gladius Task Force, even when the army was built in the app. Detachment rules simulated: Combat Doctrines, Shield of the Imperium, Armoured Wrath (one re-roll per phase, used on the first failed roll), Close-range Eradication, Lightning Assault, Shadow Masters, Extremis-level Threat (a button in your Command phase, once per battle), Interlocking Tactics (auspex scanned), Rapid-drop Deployment (you pick the units that get Deep Strike during formations), Adaptive Defence (terrain and Entrenched), Rapid Deployment (disembarked units move D6\", or D3+3\" from a Heavy Transport), Target Sighted (Tank Aces advance 6\" without a roll and re-roll Damage), Imperator Unleashed, Skystrike (Speeders arrive in round 1) and Psychic Disciplines (chosen each battle round). Enhancements simulated: Artificer Armour, The Honour Vehement, Adept of the Codex (a button), Fire Discipline (Sustained Hits only), Indomitable Fury and Honour Indefatigable (return on a 2+), Fleet Commander (markers are placed for you), Stoic Defender, Architect of War, Target Augury Web, The Flesh is Weak, Adept of the Omnissiah, Master of Machine War, Champion of Humanity, War-tempered Artifice, Forged in Battle, Adamantine Mantle, Fury of the Storm, Hunter\'s Instincts, The Blade Driven Deep, Ghostweave Cloak, Execute and Redeploy (a button, you only), Shadow War Veteran, The Imperium\'s Sword, Fear Made Manifest, Rites of War (the bearer\'s +1 OC only), Iron Resolve, Eye of the Primarch, Hero of the Chapter, Blades of Valour, Omnivox Bombast, Laurels of Thunder, Veteran of the Vanguard, Honour Indefatigable, Spy-skull Data Link, Liberator, Tip of the Spear, Shock Deployment, Armoured Commander, Redoubtable Machine Spirit, Gunnery Honours, Firestorm Coordinators, Astartes Tank Ace, Orksbane, Bellicose Weapon Spirits (Damage re-rolls only), Raptorial Cogitator Core, Shroud Field and Fusillade. Not simulated: the Subversion Assets rule and Death in the Dark, Cloaked Position and the other detection-range effects (the app has no Hidden or detection range), Avenging Angel, Celerity, Prescience, Obfuscation, Temporal Corridor, Orbital Uplink Reliquary, Defensive Mastery, Dedicated Gunship, the Advance re-rolls on Fire Discipline and Portents of Wisdom, and the once-per-battle part of Rites of War. None of the Space Marine detachment Stratagems are simulated yet. The army builder now only offers each enhancement to the units its text allows (for example Captain only).',
     'Fly: a Fly unit can Take to the Skies on a Normal, Advance, Ordered Retreat or charge move (-2" Move, free with Hover) to move over enemy units and ruins. To give that something to do, enemy units block every move and ruins block anything that is not Infantry, Beast or Swarm; a move may bend once around an obstacle and is measured along the route. Desperate Escape moves through enemy units. Scout moves, pile-ins and consolidation are not blocked. Aircraft start in strategic reserves, arrive by Ingress, never move again, go back to reserves at the end of the opponent\'s turn, cannot charge, and can only be charged or fought by Fly units; other units move through them. Aircraft are not simulated further than that (no hit-roll or cover changes, and an Aircraft with Deep Strike is treated like any other).',
     'Black Templars (11th edition faction pack v1.1, all six detachments loaded): Templar Vows are chosen by you in your first Command phase (the AI picks one) and Righteous Fervour, Purge and Sanctify, Shock and Awe, Faith-fuelled Resolve, Anointed Champion (one Hit and one Wound re-roll per fight) and Chant of Deathless Devotion are simulated. Enhancements simulated: Incendiary Animus, Oathbound Exemplar, Merciless Denunciation, Zealous Vanguard, Imperialis of the Eternal Crusade, Consecrating Aura, Orb of the Emperor\'s Aegis, Paragon of Fury, Battle-psalm Precentor, Servo-host Augury, Benediction of Fury and Guiding Omens (only Vision of Momentous Brutality and Instrument of the God-Emperor, picked for you). Stratagems with a card for your own units: Devout Push, For the Emperor\'s Honour!, Pious Enmity, Litanies of Purgation, Spoor of the Unholy, Condemnatory Info-screed, Slayers of Abominations, Blade of Detestation, Castigate the Demagogues and Rite of Perfervid Wrath. Stratagems that ask you when the moment comes: Recitation of the Revered, Blessed Hull, Reclaim Our Honour!, Dread Crusaders, Fuelled by Faith (asked after the mortal wound lands, so it covers the rest of the phase), Refusal to Yield (the Ancient or its unit returns at the end of the phase), Heresy Begets Retribution (offered once, after the AI\'s Movement phase, for the nearest Chaplain or Judiciar), Perfervid Intervention (offered for your best-placed unit) and A Ceaseless Cause (offered for your largest eligible unit; you click where it moves). Not simulated: Hearts Hardened to Duty (consolidation always moves toward the enemy here, so it would change nothing), Uncompromising Egress, Gauntlet of the God-Emperor, Focused Hatred, Unsparing Execution (the AI never Falls Back), the enhancements Warden of Honour, Herald of Sacred Slaughter and Adaptable Executioner, and the Marshal\'s Household upgrades (the builder can\'t attach upgrades to non-Character units). The AI doesn\'t use detachment stratagems. Datasheet abilities simulated: Litanies of the Devout, Temple Relics (a button for each Chaplain Grimaldus unit, assuming his Cenobyte Servitors are alive), Exhortation of Rage, Litany of Hate, Remorseless Persecution, Recitation of Faith, Terminatus Assault, Condemnatory Annihilation, Righteous Zeal (a surge toward the shooter, or toward the nearest objective in a Vindication Task Force), Suppression Fire, Sentinel Protocols, Hammer of Wrath and Exploit Their Cowardice (it only triggers when your unit Falls Back from an AI Black Templar unit). Approximations: Abhor the Witch re-rolls the Charge roll whenever an enemy Psyker is within 12\" and does not force the charge onto it; Suffer Not the Unclean covers charging after a Fall Back but not the Pile-in clause; Uphold the Honour covers holding objectives but not Actions; the Advance re-roll is taken automatically on a 1-3; Perfervid Intervention gives no Fights First; Heirs of Sigismund\'s army restrictions (no Psykers, banned datasheets) are not enforced. Not simulated: Teleport Homer.',
