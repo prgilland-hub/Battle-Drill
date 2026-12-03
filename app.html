@@ -1235,6 +1235,8 @@ html[data-look="cog"] .muted{color:var(--muted)}
 .kt-tray .res{margin-top:6px;font-weight:600}
 .kt-tray .die.cvr{background:var(--you);border-color:var(--you);color:#fff}
 .kt-panel{display:flex;flex-direction:column;gap:12px}
+/* desktop: side panel scrolls inside its own box so the page fits the viewport */
+@media (min-width:981px){.kt-panel{position:sticky;top:8px;max-height:calc(100vh - 90px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}}
 .kt-prompt{font-size:1.02rem}
 .kt-prompt b.big{font:700 1.15rem "Barlow Condensed",system-ui,sans-serif}
 .kt-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -1244,6 +1246,9 @@ html[data-look="cog"] .muted{color:var(--muted)}
 .kt-btns .why{display:block;font-size:.72rem;font-weight:400;opacity:.85}
 .kt-opt{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
 .kt-opt small{color:var(--muted);font-weight:400}
+.kt-opt small{font-size:.82rem;line-height:1.25;text-transform:none;letter-spacing:normal}
+.btn.primary.kt-opt small,.btn.primary.kt-opt b{color:inherit;opacity:.92;font-weight:500}
+.btn.primary.kt-opt b{opacity:1;font-weight:700}
 .kt-bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin:3px 0}
 .kt-bar i{display:block;height:100%;background:var(--good)}
 .kt-bar.low i{background:var(--bad)}
@@ -30318,7 +30323,9 @@ function uMenu() {
 function render() {
   const root = document.getElementById('kt-root'); if (!root) return;
   const pre = UI.coachPre ? UI.coachPre() : null;
+  const oldPanel = root.querySelector('.kt-panel'), panelTop = oldPanel ? oldPanel.scrollTop : 0;
   root.innerHTML = (UI.screen === 'battle' && G) ? uBattle() : UI.screen === 'gsetup' ? uGuidedSetup() : uMenu();
+  const newPanel = panelTop && root.querySelector('.kt-panel'); if (newPanel) newPanel.scrollTop = panelTop;
   if (UI.coachPost) UI.coachPost(pre);
 }
 UI.render = render;
