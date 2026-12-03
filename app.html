@@ -29207,6 +29207,17 @@ function shootableWeapons(op, act) {
     && !(op.team === 'aod' && act.shot === 1 && /heavy bolter|sniper rifle/i.test(w.n) && act.lastShoot && /heavy bolter|sniper rifle/i.test(act.lastShoot.n) && act.ap < 2));
 }
 KT.shootableWeapons = shootableWeapons;
+/* Ranged weapons a Heavy rule rules out this activation, with the reason, so the weapon picker can show them greyed out instead of hiding them. */
+function heavyBlockedWeapons(op, act, kinds) {
+  act = act || G.act;
+  const a = kinds ? { movedKinds: new Set([...act.movedKinds, ...kinds]) } : act;
+  const nm = { repo: 'Reposition', dash: 'Dash', fall: 'Fall Back', charge: 'Charge' };
+  return op.weapons.filter(w => w.t === 'r' && wUsable(w, op) && !heavyOK(op, w, a)).map(w => {
+    const mk = [...a.movedKinds].filter(k => !(w.R.heavy === 'dash' && k === 'dash') && !(w.R.heavy === 'repo' && k === 'repo'));
+    return { w, why: `Heavy${w.R.heavy === 'dash' ? ' (Dash only)' : w.R.heavy === 'repo' ? ' (Reposition only)' : ''}: moved (${mk.map(k => nm[k] || k).join(', ')}) this activation` };
+  });
+}
+KT.heavyBlockedWeapons = heavyBlockedWeapons;
 
 async function perform(c) {
   const act = G.act, op = act.op, s = op.side;
@@ -30082,13 +30093,15 @@ function uDoAction(id, ploy) {
     const cells = new Map(), parts = [];
     for (const [x, y, c] of KT.reachCells(R, op)) { cells.set(x + ',' + y, c); parts.push(`M${x - 0.25} ${y - 0.25}h.5v.5h-.5z`); }
     UI.sub = { kind: 'move', id, mv: kind, R, op, cells, d: parts.join(''), dest: null };
-    UI.note = cells.size ? '' : 'There is nowhere to go.';
+    const hb = cells.size && !act.shot ? KT.heavyBlockedWeapons(op, act, [kind]).filter(b => !KT.heavyBlockedWeapons(op, act).some(x => x.w === b.w)) : [];
+    UI.note = !cells.size ? 'There is nowhere to go.' : hb.length ? `Note: after this move ${op.name} can't shoot ${[...new Set(hb.map(b => b.w.n.replace(/\s*\(.*\)$/, '')))].join(', ')} this activation (Heavy). Shoot first, or Dash instead.` : '';
     schedule(); return;
   }
   if (id === 'shoot' || id === 'freeshoot') {
     let ws = KT.shootableWeapons(op, act);
     if (id === 'freeshoot') ws = ws.filter(w => /dakka/i.test(w.n));
     const opts = ws.map(w => ({ w, n: uTargetsFor('shoot', op, w).length }));
+    if (id === 'shoot') for (const b of KT.heavyBlockedWeapons(op, act)) opts.push({ w: b.w, n: 0, why: b.why });
     const usable = opts.filter(o => o.n > 0);
     if (usable.length === 1) { uPickWeapon(id, usable[0].w.id); return; }
     UI.sub = { kind: 'weapon', id, opts }; schedule(); return;
@@ -30201,7 +30214,7 @@ function uTurnPanel(req, who, cp) {
     return s;
   }
   if (sub && sub.kind === 'weapon') {
-    s += `<p>Choose a weapon.</p><div class="kt-btns">${sub.opts.map(o => `<button class="btn kt-opt" data-act="weapon" data-id="${o.w.id}"${o.n ? '' : ' disabled'}><b>${uEsc(o.w.n)}</b><small>A${o.w.a} · ${KT.hitStat(op, o.w)}+ · ${o.w.dn}/${o.w.dc}${o.w.txt ? ' · ' + uEsc(o.w.txt) : ''}${o.n ? '' : ' · no targets'}</small></button>`).join('')}<button class="btn small" data-act="back">Back</button></div>`;
+    s += `<p>Choose a weapon.</p><div class="kt-btns">${sub.opts.map(o => `<button class="btn kt-opt" data-act="weapon" data-id="${o.w.id}"${o.n ? '' : ' disabled'}><b>${uEsc(o.w.n)}</b><small>A${o.w.a} · ${KT.hitStat(op, o.w)}+ · ${o.w.dn}/${o.w.dc}${o.w.txt ? ' · ' + uEsc(o.w.txt) : ''}${o.n ? '' : ' · ' + uEsc(o.why || 'no targets')}</small></button>`).join('')}<button class="btn small" data-act="back">Back</button></div>`;
     return s;
   }
   if (sub && sub.kind === 'target') {
