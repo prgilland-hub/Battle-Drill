@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.03-0136';
+  const VERSION = '2026.12.03-0225';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -10884,7 +10884,7 @@ function dgEV(att, t, flags) {
 function dgReactWorth(slug, att, t, cost) {
   const base = dgEV(att, t), hp = Math.max(1, dgHP(t)), ev = Math.min(base.ev, hp * 1.5);
   if (ev < 1) return false;
-  const big = x => x >= Math.max(1.5, hp * 0.2) || x >= 3 * cost;   /* saves a fifth of the unit, or 3 wounds per CP */
+  const big = x => x >= cost + 0.5 || x >= hp * 0.25;   /* saves more wounds than it costs CP (plus a half), or a quarter of the unit */
   if (slug === 'disgustingly-resilient') {   /* -1 Damage: worth it against multi-damage weapons */
     let save = 0; for (const w of base.ws) { const d = avgDice(parseDice(String(w.D || 1))) || 1; if (d <= 1) continue; const one = (() => { try { const sh = G.phase === 'shooting'; return expDmg(att, [w], t, sh, sh ? coverFor(t, att) : false); } catch (e) { return 0; } })(); save += one / d * Math.min(1, d - 1); }
     return big(Math.min(save, hp));
