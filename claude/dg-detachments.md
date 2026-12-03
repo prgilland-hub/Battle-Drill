@@ -49,3 +49,8 @@ about 2 standard errors (their Soulrot Flux / Mireslick now also fire, and Blood
 detachment-vs-opponent matchup is at 0% or 100%. The old build spent CP on Disgustingly Resilient whenever it could (the
 harness said "yes" to every prompt); the new AI is pickier, which is the likely reason Virulent Vectorium dipped.
 The reaction threshold was relaxed slightly after this run (save more wounds than CP + 0.5, or a quarter of the unit).
+
+## Combat Patrol regression (Maggot Lords vs 22 patrols, 40 games each, seed 2001, defenders react)
+Old build vs new build, same harness: every patrol within about 1.5 standard errors (largest moves: Vardenghast Swarm
+73% → 60%, Sudden Dawn Cadre 43% → 55%, Askar's Wolfpack 84% → 75%), 0 errors or timeouts, no patrol newly at 0% or 100%
+(Vengeful Brethren stays at 8%, Claw of Ascension 91% → 93%).
