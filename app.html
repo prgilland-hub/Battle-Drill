@@ -1235,6 +1235,8 @@ html[data-look="cog"] .muted{color:var(--muted)}
 .kt-tray .res{margin-top:6px;font-weight:600}
 .kt-tray .die.cvr{background:var(--you);border-color:var(--you);color:#fff}
 .kt-panel{display:flex;flex-direction:column;gap:12px}
+/* desktop: side panel scrolls inside its own box so the page fits the viewport */
+@media (min-width:981px){.kt-panel{position:sticky;top:8px;max-height:calc(100vh - 90px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}}
 .kt-prompt{font-size:1.02rem}
 .kt-prompt b.big{font:700 1.15rem "Barlow Condensed",system-ui,sans-serif}
 .kt-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -30318,7 +30320,9 @@ function uMenu() {
 function render() {
   const root = document.getElementById('kt-root'); if (!root) return;
   const pre = UI.coachPre ? UI.coachPre() : null;
+  const oldPanel = root.querySelector('.kt-panel'), panelTop = oldPanel ? oldPanel.scrollTop : 0;
   root.innerHTML = (UI.screen === 'battle' && G) ? uBattle() : UI.screen === 'gsetup' ? uGuidedSetup() : uMenu();
+  const newPanel = panelTop && root.querySelector('.kt-panel'); if (newPanel) newPanel.scrollTop = panelTop;
   if (UI.coachPost) UI.coachPost(pre);
 }
 UI.render = render;
