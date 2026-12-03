@@ -26,8 +26,9 @@ async function openPages(o) {
   }
   return { browser, pages };
 }
-/* play one full-rules game between two saved-army objects; roleP = 'attacker' | 'defender' for army p */
+/* play one full-rules game between two saved-army objects; roleP = 'attacker' | 'defender' for army p.
+   The defending side reacts (Stratagems in the opponent's turn) unless NO_DEFREACT is set; before 2026-12-03 it never did. */
 function playGame(page, pb, ab, roleP, seed, maxMs) {
-  return page.evaluate(([pb, ab, roleP, seed, maxMs]) => SP.play(pb, ab, roleP, { seed, maxMs, full: true, metrics: true, fd: { player: pb.detachment.dispositions[0], ai: ab.detachment.dispositions[0] } }), [pb, ab, roleP, seed, maxMs || 240000]).catch(e => ({ err: String(e), winner: 'error' }));
+  return page.evaluate(([pb, ab, roleP, seed, maxMs, defReact]) => SP.play(pb, ab, roleP, { seed, maxMs, full: true, metrics: true, defReact, fd: { player: pb.detachment.dispositions[0], ai: ab.detachment.dispositions[0] } }), [pb, ab, roleP, seed, maxMs || 240000, !process.env.NO_DEFREACT]).catch(e => ({ err: String(e), winner: 'error' }));
 }
 module.exports = { openPages, playGame };

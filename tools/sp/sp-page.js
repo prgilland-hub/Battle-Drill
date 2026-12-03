@@ -40,7 +40,7 @@
         if (s === 'mission') nextStep();
         else if (s === 'roles') { if (!G.roll) await rollOffRoles(); else if (!G.roles) chooseRole(SP.roleP || (GR() < .5 ? 'attacker' : 'defender')); else nextStep(); }
         else if (s === 'secondaries') { G.sec.player.mode = 'tactical'; await confirmSecondaries(); }   /* full games: both sides play Tactical secondaries, as the AI does */
-        else if (s === 'formations') { if (!G._spForm) { G._spForm = 1; sideAsAI(aiFormations); if (dgFaction('player') && !G.plagueChosen) { G.plague.player = PLAGUES[0][0]; G.plagueChosen = true; } } await confirmFormations(); }
+        else if (s === 'formations') { if (!G._spForm) { G._spForm = 1; sideAsAI(aiFormations); if (dgFaction('player') && !G.plagueChosen) { if (typeof dgAiSetup === 'function') sideAsAI(dgAiSetup); else G.plague.player = PLAGUES[0][0]; G.plagueChosen = true; }   /* the second Death Guard side makes the same formation choices as the AI (Plague, Verminous Haze); older builds: first Plague */ } await confirmFormations(); }
         else if (s === 'deploy') { if (G.deployTurn === 'player' && !G.busy) { const n = toDeploy('player').length; if (n) { sideAsAI(() => aiPlace(toDeploy('ai')[0])); G.deployTurn = 'ai'; continueDeploy(); } } }
         else if (s === 'first') { if (!G.roll) await rollFirstTurn(); else if (!G.first) chooseFirst(GR() < .5 ? 'player' : 'ai'); else nextStep(); }
         else if (s === 'scouts') { if (G.scoutPhase && G.scoutDone) { sideAsAI(aiScouts); const r = G.scoutDone; G.scoutDone = null; G.scoutPhase = false; r(); } else if (!G.scoutPhase && !G._spScoutGo) { G._spScoutGo = 1; nextStep(); } }
@@ -49,7 +49,7 @@
       return;
     }
     if (G.stage === 'battle' && G.phase === 'fight' && G.fight && G.fight.awaiting && G.fight.turn === 'player') {
-      const pk = playerFightPick(); if (pk.u) { G.fight.awaiting = false; playerFight(pk.u, pk.t); } else { G.fight.awaiting = false; G.fight.turn = 'ai'; advanceFight(); }
+      const pk = playerFightPick(); if (pk.u) { G.fight.awaiting = false; if (SP.defReact) try { sideAsAI(() => dgAiStrats(pk.u, 'fight')); } catch (e) { } playerFight(pk.u, pk.t); }   /* defReact: the defender uses its Fight-phase Stratagems as the AI would */ else { G.fight.awaiting = false; G.fight.turn = 'ai'; advanceFight(); }
     }
   }
   /* ---- optional per-game metrics (opts.metrics): damage, kills, survival, VP split, objective control, CP and Stratagems, rule mentions ----
@@ -119,6 +119,9 @@
       NEXT_B = { p: pb, a: ab }; NEXT_CP = opts.full ? null : {}; NEXT_FD = opts.fd || null;   /* opts.full: a full-rules game (Incursion / Strike Force) between saved-army objects; opts.fd = { player, ai } Force Dispositions */
       try { if (opts.setup) opts.setup(); newGame(); } catch (e) { SP.err = 'newGame: ' + (e && e.stack || e); } finally { NEXT_B = null; NEXT_CP = null; }
       if (opts.after) try { opts.after(); } catch (e) { }
+      /* defReact: the side that is not taking its turn reacts with the AI's judgement (Death Guard reactions in the app read G.autoDef;
+         other factions' reaction prompts are answered by answerPrompt) and uses its start-of-Fight Stratagems as the AI would */
+      if (G && SP.defReact) { G.autoDef = true; G.autoDefFight = elig => sideAsAI(() => { for (const u of aliveSide('ai')) if (elig.has(u.id)) dgAiStrats(u, 'fightstart'); }); }
       SP.M = null; if (opts.metrics && G && G.units) { mStart(); SP.M.pb = pb; SP.M.ab = ab; }
       const t0 = Date.now();
       const iv = setInterval(() => {

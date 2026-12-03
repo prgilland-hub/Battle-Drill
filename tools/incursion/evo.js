@@ -108,13 +108,15 @@ const pct = x => (100 * x).toFixed(0) + '%';
     }
     console.log(`batch ${k}: ${fresh.length} new armies, ${anchors.length} anchors, ${R} rounds`);
   }
-  if (A._ === 'probe') {   /* --per N random lists for every detachment (optionally of one --faction), each played against the evolve gauntlet (2 games per opponent) */
-    const gaunt = JSON.parse(fs.readFileSync(path.join(OUT, 'gauntlet.json'), 'utf8')), per = +(A.per || 3), pre = A.prefix || 'P', tag = A.tag || 'probe';
-    const dl = (await P.pages[0].evaluate(() => IG.allDets())).filter(d => !A.faction || d.f === A.faction), ns = [];
+  if (A._ === 'probe') {   /* --per N random lists for every detachment (optionally of one --faction), each played against the evolve gauntlet (2 games per opponent).
+                              --panel file: a fixed list of opponent army names instead of gauntlet.json; --split K: list k plays only panel members i with i % K == k % K
+                              (so a big panel is shared out evenly between a detachment's lists); --only a,b: just these detachment ids */
+    const gaunt = JSON.parse(fs.readFileSync(A.panel || path.join(OUT, 'gauntlet.json'), 'utf8')), per = +(A.per || 3), pre = A.prefix || 'P', tag = A.tag || 'probe', split = +(A.split || 1);
+    const dl = (await P.pages[0].evaluate(() => IG.allDets())).filter(d => (!A.faction || d.f === A.faction) && (!A.only || A.only.split(',').includes(d.id))), ns = [];
     for (const d of dl) for (let k = 0; k < per; k++) { const nm = `${pre}${dl.indexOf(d)}_${k}`; if (!armies[nm]) { try { await newArmy(nm, new Function('s', `return IG.random(s, { faction: ${JSON.stringify(d.f)}, dets: [${JSON.stringify(d.id)}] })`)); } catch (e) { console.error(String(e)); continue; } } ns.push(nm); }
     saveArmies();
     const have = new Set(loadGames().map(g => g.p + '|' + g.a)), pairs = [];
-    for (const n of ns) for (const o of gaunt) if (!have.has(n + '|' + o) && !have.has(o + '|' + n)) pairs.push([n, o]);
+    for (const n of ns) { const k = +n.split('_').pop() || 0; for (const o of gaunt.filter((_, i) => i % split === k % split)) if (!have.has(n + '|' + o) && !have.has(o + '|' + n)) pairs.push([n, o]); }
     process.stderr.write(`probe: ${ns.length} armies, ${pairs.length * 2} games\n`);
     await playPairs(pairs, tag);
     const gs = loadGames().filter(g => g.tag === tag && ['p', 'a', 'draw'].includes(g.winner));
