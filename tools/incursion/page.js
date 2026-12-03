@@ -15,6 +15,9 @@ async function openPages(o) {
     /* MINI.on = false: draw plain model discs instead of the painted miniatures. Cosmetic only, and it avoids a renderer crash
        (modelsGroupSvg: 'poses' is null when only an attached Leader has a pose family, e.g. Infernus Squad + Adrax Agatone) that hangs deployment. */
     await page.evaluate(() => { if (typeof MINI !== 'undefined') MINI.on = false; });
+    /* Build 2026.12.02-2112: fightStartAll (Black Templars Hammer Aflame / High Marshal) calls an undefined d3(), which ends
+       the game whenever such a unit starts a Fight phase engaged. Supply the missing helper until the app defines it. */
+    await page.evaluate(() => { if (typeof d3 === 'undefined') window.d3 = () => Math.ceil(d6() / 2); });
     /* no board drawing: the same seed gives the same game with or without it (checked on 3 seeds), about 15% faster */
     if (!o.render) await page.evaluate(() => { render = function () { }; });
     await page.evaluate(drv); await page.evaluate(gen);

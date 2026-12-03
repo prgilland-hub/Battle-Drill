@@ -64,6 +64,19 @@ Blight-hauler) and one large durable infantry block.
   arquebus on Skitarii (both units), Forgefiend ectoplasma cannons.
 - **Going first:** +12.7 points (90% interval +9.9 to +13.5); the biggest single effect after faction.
 
+### After three batches of new random armies (4,724 games, 501 armies, build 2026.12.02-2112)
+180 more random armies (3 batches of 60, each with 20 earlier armies as anchors, Swiss pairings). Batches 1 and 2 were cut
+short by machine restarts (29 and 360 of 480 games). The picture is stable:
+- **Factions:** top Death Guard +30.2 (31 armies), Space Marines +16.8 (20), Chaos Knights +15.6 (16); bottom Black
+  Templars -19.0 (16), T'au Empire -17.7 (19), World Eaters -14.7 (20).
+- **Detachments:** top Ordo Xenos Alien Hunters +26.8, Might of the Moritoi (Custodes) +21.6, Cryptek Conclave (Necrons)
+  +18.4; bottom Synaptic Nexus (Tyranids) -23.6, Chorus of Condemnation (Sororitas) -20.6, Paragons of Putrescence -20.6.
+- **Dispositions:** Purge the Foe +8.0 best, Priority Assets -9.7 worst (108 armies).
+- **Units:** top Desolation Squad, Aggressors, Salamanders Lieutenant, Mawloc, Allarus Custodians; bottom Black Templars
+  Terminator Assault Squad, Tiger Shark, Grey Knights Stormraven, Fenrisian Wolves, Trygon.
+- **New armies to watch** (12 games each): Tyranids Vanguard Onslaught and Crusher Stampede 83%, Adeptus Mechanicus
+  Rad-Zone Corps 92%, Sororitas Sacred Champions 92%, Salamanders Devastator Brethren 88%.
+
 ### Health
 12 of 4,036 games errored (all re-played cleanly), 22 games ended 0-0, 24% of games ended in a tabling. One army scored
 0% (V0, World Eaters Butchers of Khorne, 24 games). 45 of 240 early lists used the builder wargear bug and are left out.
@@ -113,6 +126,8 @@ Full tables: [incursion-ranking.md](incursion-ranking.md).
 - **Spore Mines placeholder weapon** (data): Biovores spawn Spore Mines whose library profile has Damage "-", which
   crashes the AI's damage estimate (`avgDice`). The harness drops unparsable weapon profiles on load; 12 datasheets
   with such profiles are never picked.
+- **Undefined `d3()`** (app, build 2026.12.02-2112): `fightStartAll` (Black Templars Hammer Aflame / High Marshal)
+  calls a `d3` helper that does not exist, ending the game. The harness defines it; 48 such games were re-played.
 - **Harness**: full-rules self-play used to skip secondary missions for both sides; both now play Tactical.
 
 ## Caveats
