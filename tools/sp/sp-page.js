@@ -75,6 +75,12 @@
   function mSnap() {   /* start of each turn: objective control, VP, unit deaths */
     const M = SP.M; if (!M || G.stage !== 'battle') return;
     for (const o of OBJ) { const c = controller(o); if (c === 'player' || c === 'ai') M.obj[armOf(c)]++; }
+    for (const u of G.units) { const r = urec(u); if (r && r.res === undefined) r.res = !!u.reserve; }   /* started the battle in Reserves (Deep Strike etc.) */
+    /* deployment: at the first snapshot (start of the first turn, before anyone moves) the distance from each deployed unit to its own home objective and to the nearest enemy unit */
+    try { for (const u of alive()) { const r = urec(u); if (!r || r.dep || u.reserve) continue; const home = OBJ.find(o => o.name === (u.side === 'player' ? 'Your home' : 'AI home')), en = alive().filter(e => e.side !== u.side && !e.reserve);
+      r.dep = { home: home ? +Math.hypot(u.x - home.x, u.y - home.y).toFixed(1) : null, enemy: en.length ? +Math.min(...en.map(e => Math.hypot(u.x - e.x, u.y - e.y))).toFixed(1) : null }; } } catch (e) { }
+    /* per unit: snapshots spent on an objective, split into its own home, the enemy home and the others (mid) */
+    try { for (const u of alive()) { const r = urec(u); if (!r || u.reserve) continue; const o = OBJ.find(o => objIn(u, o)); if (!o) continue; const mine = u.side === 'player' ? 'Your home' : 'AI home', theirs = u.side === 'player' ? 'AI home' : 'Your home'; const k = o.name === mine ? 'home' : o.name === theirs ? 'enemy' : 'mid'; r.obj = r.obj || { home: 0, mid: 0, enemy: 0 }; r.obj[k]++; } } catch (e) { }
     const vp = { p: 0, a: 0 }; for (const s of ['player', 'ai']) vp[armOf(s)] = vpTotal(s);
     M.vp.push([G.round, vp.p, vp.a]);
     mDeaths();

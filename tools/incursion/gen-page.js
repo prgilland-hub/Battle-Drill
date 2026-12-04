@@ -111,7 +111,8 @@
     const d = curDet(), seen = new Set();
     for (const [n, k] of Object.entries(B.enh)) {
       const e = B.roster.find(x => x.key === k), x = d && d.enh.find(z => z.name === n), u = e && libOf(e);
-      if (!e || !x || !u || !isChar(u) || u.role === 'Epic Hero' || enhIsUpgrade(x) || !enhEligible(x.text, u) || seen.has(k) || seen.size >= size.enh) { delete B.enh[n]; continue; }
+      /* Upgrades ("PLAGUE MARINES unit only", e.g. Flyblown Host) go on any eligible unit, as the builder allows; other enhancements on characters */
+      if (!e || !x || !u || (!isChar(u) && !enhIsUpgrade(x)) || u.role === 'Epic Hero' || !enhEligible(x.text, u) || seen.has(k) || seen.size >= size.enh) { delete B.enh[n]; continue; }
       seen.add(k);
     }
     /* points: drop random non-warlord units until it fits */
@@ -145,10 +146,11 @@
   function enhance() {
     const size = curSize(), d = curDet(); if (!d || !d.enh || !d.enh.length) return;
     const n = Object.keys(B.enh).length; let room = size.enh - n;
-    const chars = B.roster.filter(e => { const u = libOf(e); return isChar(u) && u.role !== 'Epic Hero' && !Object.values(B.enh).includes(e.key); });
-    for (const e of chars.sort(() => R() - .5)) {
+    /* characters take enhancements; any unit (character or not) may take an Upgrade it is eligible for */
+    const holders = B.roster.filter(e => { const u = libOf(e); return u.role !== 'Epic Hero' && !Object.values(B.enh).includes(e.key) && (isChar(u) || d.enh.some(x => enhIsUpgrade(x) && enhEligible(x.text, u))); });
+    for (const e of holders.sort(() => R() - .5)) {
       if (room <= 0) break; if (R() < .25) continue;
-      const ok = d.enh.filter(x => !(x.name in B.enh) && !enhIsUpgrade(x) && enhEligible(x.text, libOf(e)) && rosterPts() + (+x.pts || 0) <= LIMIT);
+      const ok = d.enh.filter(x => !(x.name in B.enh) && (isChar(libOf(e)) || enhIsUpgrade(x)) && enhEligible(x.text, libOf(e)) && rosterPts() + (+x.pts || 0) <= LIMIT);
       if (!ok.length) continue; const pref = ok.filter(x => (ENHP || []).includes(x.name)); B.enh[(pref.length && R() < .8 ? pk(pref) : pk(ok)).name] = e.key; room--;
     }
   }
@@ -163,7 +165,7 @@
       for (const su of opts.seedUnits) { const u = p.units.find(x => x.name === su.n); if (!u) { keys.push(null); continue; } const m = su.max ? maxModelsOf(u) : u.models; if (rosterPts() + ptsOf(u, m) > LIMIT) { keys.push(null); continue; } keys.push(addUnit(u, m).key); }
       opts.seedUnits.forEach((su, i) => { const k = keys[i]; if (!k) return; const e = B.roster.find(x => x.key === k);
         if (su.lead != null && keys[su.lead]) { const o = B.roster.find(x => x.key === keys[su.lead]); if (canAttach(e, o)) e.leadTo = o.key; }
-        if (su.enh) { const d = curDet(), x = d && d.enh.find(z => z.name === su.enh); if (x && enhEligible(x.text, libOf(e)) && !enhIsUpgrade(x)) B.enh[su.enh] = e.key; }
+        if (su.enh) { const d = curDet(), x = d && d.enh.find(z => z.name === su.enh); if (x && enhEligible(x.text, libOf(e)) && (isChar(libOf(e)) || enhIsUpgrade(x))) B.enh[su.enh] = e.key; }
         if (su.wl) B.warlord = e.key; });
       if (!B.warlord) { const c = B.roster.find(e => isChar(libOf(e))); if (c) B.warlord = c.key; }
       if (!B.warlord) { const c = pk(p.chars.filter(u => +u.pts <= 150)); B.warlord = addUnit(c, c.models).key; }

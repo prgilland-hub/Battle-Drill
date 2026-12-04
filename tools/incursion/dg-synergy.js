@@ -47,12 +47,12 @@ module.exports = {
       'Verminous Haze: two Plague Marines units get Infiltrators -> early objective grabs.',
       'Droning Horror / Eye of the Swarm: Plague Marines shooting re-rolls and shooting while engaged -> Plague Marines with special guns.',
       'Nauseating Paroxysms: battle-shock an enemy engaged with Plague Marines.',
-      'Enhancements Insectile Murmuration and Plagueveil are for Plague Marines units (on their Leader).'
+      'Insectile Murmuration and Plagueveil are Upgrades for a Plague Marines unit itself (not a Character).'
     ],
     want: { 'Plague Marines': 4, 'Lord of Poxes': 2, 'Plague Surgeon': 1.5, 'Biologus Putrifier': 1.5, 'Foul Blightspawn': 1.5, 'Myphitic Blight-hauler': 1.5, 'Chaos Predator Destructor': 1.5, 'Blightlord Terminators': .5, 'Deathshroud Terminators': .5, 'Poxwalkers': .5 },
     enh: ['Insectile Murmuration', 'Plagueveil'],
     seeds: [
-      { name: 'two led Plague Marines squads', seedUnits: [{ n: 'Lord of Poxes', lead: 1, enh: 'Insectile Murmuration', wl: true }, { n: 'Plague Marines', max: true }, { n: 'Plague Surgeon', lead: 3, enh: 'Plagueveil' }, { n: 'Plague Marines', max: true }] },
+      { name: 'two led Plague Marines squads', seedUnits: [{ n: 'Lord of Poxes', lead: 1, wl: true }, { n: 'Plague Marines', max: true, enh: 'Insectile Murmuration' }, { n: 'Plague Surgeon', lead: 3 }, { n: 'Plague Marines', max: true, enh: 'Plagueveil' }] },
       { name: 'three Plague Marines squads + armour', seedUnits: [{ n: 'Lord of Poxes', lead: 1, wl: true }, { n: 'Plague Marines' }, { n: 'Plague Marines' }, { n: 'Plague Marines' }, { n: 'Chaos Predator Destructor' }, { n: 'Myphitic Blight-hauler' }] },
       { name: 'Daemon Prince + Plague Marines', seedUnits: [{ n: 'Daemon Prince of Nurgle', wl: true }, { n: 'Plague Marines', max: true }, { n: 'Foul Blightspawn', lead: 1 }, { n: 'Plague Marines' }, { n: 'Myphitic Blight-hauler' }] }
     ]

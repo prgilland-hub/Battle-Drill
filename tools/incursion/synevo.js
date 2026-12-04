@@ -62,7 +62,7 @@ async function make(name, fn, extra) {
   const summary = {};
   for (const [di, det] of dets.entries()) {
     const S = SYN[det]; if (!S) { console.error('no synergy entry for ' + det); continue; }
-    const want = JSON.stringify(S.want), enh = JSON.stringify(S.enh), pre = 'Y' + di + '_';
+    const want = JSON.stringify(S.want), enh = JSON.stringify(S.enh), pre = (A.pre || 'Y') + di + '_';
     /* 1. synergy seeds */
     for (const [ti, tpl] of S.seeds.entries()) for (let v = 0; v < +(A.vars || 2); v++) {
       const nm = `${pre}S${ti}_${v}`; if (armies[nm]) continue;
@@ -73,6 +73,8 @@ async function make(name, fn, extra) {
     const sc = {}; for (const g of srcGames) { if (g.tag !== 'dets' || !OK(g)) continue; for (const s of ['p', 'a']) { const n = g[s]; if (!/^D/.test(n) || src[n].d.detachment !== det) continue; const x = sc[n] = sc[n] || { w: 0, n: 0 }; x.n++; x.w += g.winner === 'draw' ? .5 : g.winner === s ? 1 : 0; } }
     const best = Object.entries(sc).filter(([, x]) => x.n >= 12).sort((a, b) => b[1].w / b[1].n - a[1].w / a[1].n).slice(0, +(A.top || 4)).map(([n]) => n);
     for (const n of best) if (!armies[n]) armies[n] = Object.assign({}, src[n], { origin: 'random (detachment test)', root: n });
+    /* --also a,b: earlier lists (already in <out>/armies.json) that join this detachment's population, e.g. the best of a previous run */
+    for (const n of (A.also || '').split(',').filter(Boolean)) if (armies[n] && armies[n].d.detachment === det && !best.includes(n)) best.push(n);
     save();
     let pop = Object.keys(armies).filter(n => (n.startsWith(pre + 'S') || best.includes(n)));
     await evalVs(pop, gaunt, 'syn');
