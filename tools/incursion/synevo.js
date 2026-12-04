@@ -78,7 +78,7 @@ async function make(name, fn, extra) {
     await evalVs(pop, gaunt, 'syn');
     /* 3. evolution */
     const mine = () => Object.keys(armies).filter(n => n.startsWith(pre) || best.includes(n));
-    const gen0 = mine().filter(n => n.startsWith(pre + 'X')).reduce((a, n) => Math.max(a, +n.split('_')[1] + 1), 0);
+    const gen0 = mine().filter(n => n.startsWith(pre + 'X')).reduce((a, n) => Math.max(a, +n.split('_')[1].slice(1) + 1), 0);
     { const f = fit(mine(), gaunt, 'syn'); pop = mine().filter(n => f[n].games >= gaunt.length).sort((a, b) => score(f[b]) - score(f[a])).slice(0, +(A.pop || 8)); }
     for (let gi = gen0; gi < +(A.gens || 4); gi++) {
       const f = fit(pop, gaunt, 'syn'), parents = pop.slice().sort((a, b) => score(f[b]) - score(f[a])).slice(0, Math.max(2, Math.ceil(pop.length / 2))), kids = [];
