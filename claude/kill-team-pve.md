@@ -14,6 +14,22 @@ Source list: a Reddit-compiled CSV, "Kill Team 24ed. Compendium of mission packs
 
 Self-play (tools/kt/joint-sim.js, kill team AI vs NPOs, 6 games per pairing, no turning point limit): Angels of Death, Plague Marines and Legionaries won 72/72, usually by turning point 2-3 with 0-1 losses. Kommandos won 21/24 (3/6 vs the Heavy squad). As written, 90 wounds of NPOs is easy for elite teams; a harder setting (higher wounds limit) is a possible follow-up.
 
+## Checked against the official packs (Pete's zip, Dec 2026)
+
+- The zip has the Warhammer Community PDFs: Deadly Sniper, Typhon, Lieutenant Titus, Tomb World (+ killzone), Shadowhunt, Terror on Devlan, Ambull, Archivist, Volkus Compound, Blood and Zeal, Hivestorm, KT Lite, Ctesiphus Expedition, update logs. The core-book Joint Ops chapter (Breach, Sabotage, Escape) is not in it; those still come from Wahapedia.
+- The Deadly Sniper pack reprints the same NPO datacards and Brawler/Marksman behaviours word for word, so the Breach NPOs match.
+- Turning points: no Joint Ops mission in these packs has a turning-point limit; battles end on their victory conditions (Sniper Surrounded lets the players choose to end after TP3). So "No limit" is the correct default; 4 and 6 stay as optional house rules.
+- Small differences in the Deadly Sniper version of the priorities: Shoot = not obscured, not in cover, closest, wounded, ready (no marker step); Fight = most likely to incapacitate, then ready; Marksman fallback spot = "appropriate to better win the mission". The app keeps the core-book version for Breach/Sabotage/Escape.
+- Ambull pack: players start with 2 CP and NPOs gain none.
+- No Joint Ops or NPO errata in the core rules or mission pack update logs.
+
+## Built: Joint Ops: Sabotage and Escape
+
+- Sabotage (90W): Sabotage action (1 AP, not TP1, not in enemy control range, marker you control). Win when every marker is sabotaged. Reinforcements at two R markers in the NPO drop zone (placement is our choice; the map is not in text).
+- Escape (77W; forces trimmed by dropping the smallest NPOs): an operative escapes when its base reaches the NPO (right) edge; the board has no off-table space. Win if more than 50% escaped once none are left.
+- Reinforcements: each Strategy phase, if half the NPOs are down, two random incapacitated non-Heavies or one Heavy return (Conceal, in cover if possible).
+- Self-play, 4 games per pairing: Sabotage AoD 12/12, PM 12/12, Kommandos 5/12. Escape AoD 16/16, PM 15/16, Legionaries 15/16, Kommandos 5/16.
+
 ## Feasibility of the rest (in suggested order)
 
 1. Joint Ops: Sabotage. Same NPOs. Needs the Sabotage action (1 AP, not TP1, marker you control) and reinforcements at Reinforcement markers. Rules text is on Wahapedia. Easy.
