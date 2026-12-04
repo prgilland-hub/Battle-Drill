@@ -28239,7 +28239,14 @@ const NPO_SETS = {
 };
 const NPO_WOUNDS_LIMIT = 90;
 const npoSetWounds = id => Object.entries(NPO_SETS[id].list).reduce((s, [k, n]) => s + NPO_CARDS[k].w * n, 0);
-const npoOps = id => { const out = []; for (const [k, n] of Object.entries(NPO_SETS[id].list)) for (let i = 0; i < n; i++) out.push({ ...NPO_CARDS[k], k: k + '_' + i }); return out; };
+function npoOps(id, limit) {
+  const out = []; for (const [k, n] of Object.entries(NPO_SETS[id].list)) for (let i = 0; i < n; i++) out.push({ ...NPO_CARDS[k], k: k + '_' + i });
+  /* over the mission's wounds limit: drop the smallest operatives (from the end of the list) until it fits */
+  while (limit && out.reduce((a, o) => a + o.w, 0) > limit && out.length > 1) { const mn = Math.min(...out.map(o => o.w)); out.splice(out.map(o => o.w).lastIndexOf(mn), 1); }
+  return out;
+}
+const npoListWounds = (id, limit) => npoOps(id, limit).reduce((a, o) => a + o.w, 0);
+KT.npoListWounds = npoListWounds;
 TEAMS.npo = {
   id: 'npo', name: 'Hostile NPOs', faction: 'Non-player operatives', color: '#7a4a2a', npo: true, astartes: false,
   blurb: 'Joint Ops enemies. They follow fixed Brawler and Marksman behaviours instead of an AI.',
@@ -28255,6 +28262,10 @@ KT.NPO_CARDS = NPO_CARDS; KT.NPO_SETS = NPO_SETS; KT.npoSetWounds = npoSetWounds
 const JOINT_OPS = {
   breach: { id: 'breach', name: 'Joint Ops: Breach', short: 'Wipe out every NPO before they wipe you out.', limit: 90,
     how: 'Your kill team fights a force of non-player operatives (NPOs) with up to 90 wounds in total, set up in cover in the enemy drop zone. You win as soon as every NPO is incapacitated. You lose if all your operatives are incapacitated.' },
+  sabotage: { id: 'sabotage', name: 'Joint Ops: Sabotage', short: 'Sabotage every objective marker.', limit: 90, reinf: 'marker',
+    how: 'NPOs with up to 90 wounds defend the killzone. Sabotage (1 AP, not in turning point 1, not within control range of an enemy): sabotage an objective marker you control that is not sabotaged yet. You win as soon as every objective marker is sabotaged; you lose if all your operatives are incapacitated. Reinforcements: in each Strategy phase, if half the NPOs are incapacitated, two incapacitated NPOs (or one Heavy) return in cover within 3" of a Reinforcement marker (R).' },
+  escape: { id: 'escape', name: 'Joint Ops: Escape', short: 'Get more than half your team off the NPO edge.', limit: 77, reinf: 'zone',
+    how: 'NPOs with up to 77 wounds block the way. Your operatives escape by moving over the NPO killzone edge (the right-hand edge) and are removed. The battle ends when none of your operatives are left in the killzone: you win if more than 50% of them escaped. Reinforcements: in each Strategy phase, if half the NPOs are incapacitated, two incapacitated NPOs (or one Heavy) return in cover in the NPO drop zone, more than 6" from your operatives. In this app an operative escapes when its base reaches that edge.' },
 };
 KT.JOINT_OPS = JOINT_OPS;
 
@@ -28839,6 +28850,7 @@ function specialActions(op, a) {
   const out = [], er = inERAny(op), add = (id, label, cost, ok, why) => out.push({ id, label, cost, ok: ok && a.ap >= cost, why: ok ? (a.ap >= cost ? '' : 'Not enough AP') : why, special: true });
   const once = id => !a.done[id];
   for (const m of missionActions(op, a)) out.push(m);
+  for (const m of jointActions(op, a)) out.push(m);
   if (op.ab.includes('miasma')) add('miasma', 'Poisonous Miasma', 1, once('miasma') && !er && validMiasma(op).length > 0, 'No target or in melee');
   if (op.ab.includes('vitality')) add('vitality', 'Putrescent Vitality', 1, once('vitality') && !er && !G.used[op.side].vitality && friendsOf(op).some(f => f.w < f.maxW && gap(op, f) <= 3), 'No wounded friend within 3"');
   if (op.ab.includes('getitdun') || op.ab.includes('listenin')) add('support', op.ab.includes('getitdun') ? 'Get it Dun!' : 'Listen In', 1, once('support') && !er && !a.counter && friendsOf(op).some(f => f.team === 'kom' && gap(op, f) <= 6 && sight(op, f).vis), 'No friend within 6"');
@@ -28961,7 +28973,7 @@ async function commandReroll(side, dice, label, fixup) {
 /* ---------------- game set-up ---------------- */
 const JOINT_TP_CAP = 12;   /* Joint Ops gives no turning point limit; this only stops a stalled game */
 function newGame(cfg) {
-  if (cfg.joint) TEAMS.npo.ops = npoOps(NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed');
+  if (cfg.joint) TEAMS.npo.ops = npoOps(NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed', JOINT_OPS[cfg.joint].limit);
   const layout = LAYOUTS[cfg.layout || 'cross'];
   G = {
     mode: cfg.mode || 'ai', layout, tp: 0, maxTp: cfg.maxTp || 4, phase: 'setup', init: 0, cp: [2, 2], vp: [0, 0], kills: [0, 0],
@@ -28969,7 +28981,8 @@ function newGame(cfg) {
     ops: [], log: [], act: null, fx: [{}, {}], used: [{}, {}], pool: [{}, {}], demiseQ: [], over: null, ctrl: cfg.ctrl, pace: cfg.pace == null ? 1 : cfg.pace, skip: false,
     markers: layout.markers.map((p, i) => ({ id: i, x: p[0], y: p[1], ctl: null, apl: [0, 0] })), turnSide: 0, lesson: cfg.lesson || null, rolls: [],
   };
-  if (cfg.joint) { G.joint = JOINT_OPS[cfg.joint]; G.npoSet = NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed'; G.maxTp = cfg.maxTp || JOINT_TP_CAP; G.tpLimit = cfg.maxTp || 0; }
+  if (cfg.joint) { G.joint = JOINT_OPS[cfg.joint]; G.npoSet = NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed'; G.maxTp = cfg.maxTp || JOINT_TP_CAP; G.tpLimit = cfg.maxTp || 0;
+    G.jm = { sab: G.markers.map(() => false), reinf: G.joint.reinf === 'marker' ? [{ x: W - 1.5, y: 4.5 }, { x: W - 1.5, y: H - 4.5 }] : [], escaped: 0 }; }
   G.ops = buildOps(0, G.sides[0].team, G.sides[0].opts).concat(buildOps(1, G.sides[1].team, G.sides[1].opts));
   if (cfg.roster) cfg.roster.forEach((keys, s) => { if (keys) G.ops = G.ops.filter(o => o.side !== s || keys.includes(o.k)); });
   return G;
@@ -29008,10 +29021,62 @@ function autoPlace(side, ops) {
 }
 KT.autoPlace = autoPlace;
 
+/* Joint Ops reinforcements: if half the NPOs are incapacitated, two incapacitated NPOs (not Heavies) or one Heavy return */
+function npoReinforce() {
+  const all = G.ops.filter(o => o.side === 1), down = all.filter(o => o.dead);
+  if (!down.length || down.length * 2 < all.length) return;
+  const heavy = o => /^heavy/.test(o.k), first = down[Math.floor(RNG() * down.length)];
+  const back = heavy(first) ? [first] : [first].concat(down.filter(o => o !== first && !heavy(o)).sort(() => RNG() - 0.5).slice(0, 1));
+  const players = G.ops.filter(o => alive(o) && o.side === 0);
+  for (const op of back) {
+    let best = null, bs = -1e9;
+    const anchor = G.jm.reinf.length ? G.jm.reinf[Math.floor(RNG() * G.jm.reinf.length)] : null, z = dropZone(1);
+    for (let t = 0; t < 300; t++) {
+      let x, y;
+      if (anchor) { const a = RNG() * Math.PI * 2, d = RNG() * 3; x = anchor.x + Math.cos(a) * d; y = anchor.y + Math.sin(a) * d; }
+      else { x = z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r); y = op.r + RNG() * (H - 2 * op.r); }
+      x = Math.round(x / CELL) * CELL; y = Math.round(y / CELL) * CELL;
+      const me = { x, y, r: op.r, side: 1 };
+      if (x - op.r < -1e-6 || x + op.r > W + 1e-6 || y - op.r < -1e-6 || y + op.r > H + 1e-6) continue;
+      if (anchor ? Math.hypot(x - anchor.x, y - anchor.y) > 3 + 1e-6 : (x - op.r < z.x0 - 1e-6)) continue;
+      if (G.layout.terrain.some(R => dRect(x, y, R) < op.r)) continue;
+      if (G.ops.some(o => o !== op && alive(o) && gap(me, o) < 0)) continue;
+      if (!anchor && players.some(o => gap(me, o) <= 6)) continue;
+      if (players.some(o => gap(me, o) <= 1)) continue;
+      const cover = players.every(e => { const ti = terrainInfo(e, me); return !ti.vis || ti.cover || ti.obscured; });
+      const sc = (cover ? 5 : 0) + RNG();
+      if (sc > bs) { bs = sc; best = [x, y]; }
+    }
+    if (!best) continue;
+    Object.assign(op, { dead: false, w: op.maxW, poison: false, aplNext: 0, counteracted: false, ready: true });
+    op.weapons.forEach(w => { w.used = 0; });
+    placeOp(op, best[0], best[1]);
+    log(1, `Reinforcements: ${op.name} returns.`, 'sys');
+  }
+}
+/* Joint Ops: an operative of the players escapes when its base reaches the NPO killzone edge */
+function jointAfterMove(op) {
+  if (!G.joint || G.joint.id !== 'escape' || op.side !== 0 || op.dead) return;
+  if (op.x + op.r >= W - CELL - 1e-6) {
+    op.dead = true; op.escaped = true; G.jm.escaped++;
+    log(0, `${op.name} escapes over the NPO edge (${G.jm.escaped} escaped).`, 'score');
+    if (G.act && G.act.op === op) G.act.dead = true;
+    checkWipe();
+  }
+}
+function jointActions(op, a) {
+  const out = []; if (!G.joint || G.joint.id !== 'sabotage' || op.side !== 0) return out;
+  const er = inERAny(op), m = G.markers.find(x => !G.jm.sab[x.id] && markerRange(op, x) && ctlOf(x).ctl === op.side);
+  const ok = G.tp >= 2 && !er && !!m && !a.done.sabotage;
+  out.push({ id: 'sabotage', label: 'Sabotage', cost: 1, ok: ok && a.ap >= 1, why: G.tp < 2 ? 'Not in the first turning point' : er ? 'In enemy control range' : a.done.sabotage ? 'Already done' : !m ? 'You do not control an unsabotaged marker you are at' : 'Not enough AP', special: true });
+  return out;
+}
+KT.npoReinforce = npoReinforce; KT.jointActions = jointActions;
+
 /* ---------------- phases ---------------- */
 async function runBattle() {
   if (G.lesson && G.lesson.setup) await G.lesson.setup(G);
-  else if (G.joint) { log(0, `Mission: ${G.joint.name}. ${G.joint.short} NPO force: ${NPO_SETS[G.npoSet].name} (${npoSetWounds(G.npoSet)} wounds).`, 'sys'); await deployment(); }
+  else if (G.joint) { log(0, `Mission: ${G.joint.name}. ${G.joint.short} NPO force: ${NPO_SETS[G.npoSet].name} (${npoListWounds(G.npoSet, G.joint.limit)} wounds).`, 'sys'); await deployment(); }
   else { if (!G.lesson || G.lesson.guided) await setupMission(); await deployment(); }
   while (!G.over && G.tp < G.maxTp) {
     G.tp++;
@@ -29054,6 +29119,7 @@ async function strategyPhase() {
   G.fx = [{}, {}]; G.used = [{}, {}];
   if (G.mis) { resetMissionTP(); if (G.mis.crit === 'reboot') await rebootSelect(); }
   G.ops.forEach(o => { if (alive(o)) { o.ready = true; o.counteracted = false; } });
+  if (G.joint && G.joint.reinf) npoReinforce();
   log(G.init, `Turning point ${G.tp}. CP: ${G.cp[0]} / ${G.cp[1]}.`, 'sys'); await pause(500);
   let passes = 0, cur = G.init, guard = 0;
   while (passes < 2 && guard++ < 12) {
@@ -29101,6 +29167,13 @@ async function firefightPhase() {
 }
 
 function checkWipe() {
+  if (G.joint && G.joint.id !== 'breach') {
+    if (G.ops.some(o => alive(o) && o.side === 0)) return;
+    const tot = G.ops.filter(o => o.side === 0).length, esc = G.jm.escaped;
+    if (G.joint.id === 'escape') G.over = { winner: esc * 2 > tot ? 0 : 1, reason: esc * 2 > tot ? `${esc} of ${tot} operatives escaped. Mission complete.` : `Only ${esc} of ${tot} operatives escaped. Mission failed.` };
+    else G.over = { winner: 1, reason: 'Your kill team was wiped out. Mission failed.' };
+    G.phase = 'over'; return;
+  }
   for (const s of [0, 1]) if (!G.ops.some(o => alive(o) && o.side === s)) { G.over = { winner: other(s), reason: G.joint ? (s === 1 ? 'Every NPO is incapacitated. Mission complete.' : 'Your kill team was wiped out. Mission failed.') : `${sidesName(s)} was wiped out.` }; G.phase = 'over'; }
 }
 function removeDead() {
@@ -29425,6 +29498,8 @@ function scoreTP() {
   G.ops.forEach(o => { o.ready = true; });
 }
 function finish() {
+  if (G.joint && G.joint.id === 'escape') { checkWipe(); if (G.over) return; const tot = G.ops.filter(o => o.side === 0).length, esc = G.jm.escaped; G.over = { winner: esc * 2 > tot ? 0 : 1, reason: `Out of time after turning point ${G.tp}: ${esc} of ${tot} operatives escaped. Mission ${esc * 2 > tot ? 'complete' : 'failed'}.` }; G.phase = 'over'; return; }
+  if (G.joint && G.joint.id === 'sabotage') { const n = G.jm.sab.filter(Boolean).length; G.over = { winner: 1, reason: `Out of time after turning point ${G.tp}: ${n} of ${G.markers.length} markers sabotaged. Mission failed.` }; G.phase = 'over'; return; }
   if (G.joint) { const n = G.ops.filter(o => alive(o) && o.side === 1).length; G.over = { winner: 1, reason: `Out of time: ${n} NPO${n === 1 ? '' : 's'} still standing after turning point ${G.tp}. Mission failed.` }; G.phase = 'over'; return; }
   const wnd = [0, 1].map(s => sum(G.ops.filter(o => alive(o) && o.side === s).map(o => o.w)));
   let w = G.vp[0] > G.vp[1] ? 0 : G.vp[1] > G.vp[0] ? 1 : wnd[0] > wnd[1] ? 0 : wnd[1] > wnd[0] ? 1 : null;
@@ -29496,7 +29571,7 @@ async function perform(c) {
   if (!la || !la.ok) return false;
   if (MOVES.includes(c.id)) {
     if (!doMove(op, c.id, c.x, c.y)) return false;
-    act.ap -= la.cost; touch(); await pause(300); return true;
+    act.ap -= la.cost; jointAfterMove(op); touch(); await pause(300); return true;
   }
   if (c.id === 'shoot') {
     const w = op.weapons.find(x => x.id === c.w); if (!w || !shootableWeapons(op, act).includes(w)) return false;
@@ -29526,7 +29601,7 @@ KT.doMove = doMove;
 function performFree(c) {
   const act = G.act, op = act.op; if (!act.free) return false;
   if (c.id === 'freedash' && act.free.dash) {
-    act.freeDashing = true; const ok = doMove(op, 'dash', c.x, c.y); act.freeDashing = false;
+    act.freeDashing = true; const ok = doMove(op, 'dash', c.x, c.y); act.freeDashing = false; if (ok) jointAfterMove(op);
     if (ok) { act.free.dash = false; act.movedKinds.delete('dash'); } return ok;
   }
   if (c.id === 'freeshoot' && act.free.shoot) {
@@ -29542,6 +29617,12 @@ async function performSpecial(c, la) {
   const act = G.act, op = act.op, s = op.side;
   const cost = la.cost;
   if (MISSION_IDS.has(c.id)) return missionPerform(c, op, act, cost);
+  if (c.id === 'sabotage') {
+    const m = G.markers.find(x => !G.jm.sab[x.id] && markerRange(op, x) && ctlOf(x).ctl === s); if (!m) return false;
+    act.ap -= cost; act.done.sabotage = 1; G.jm.sab[m.id] = true; log(s, `${op.name} sabotages marker ${m.id + 1}.`, 'score');
+    if (G.jm.sab.every(Boolean)) { G.over = { winner: 0, reason: 'Every objective marker is sabotaged. Mission complete.' }; G.phase = 'over'; }
+    return true;
+  }
   if (c.id === 'miasma') {
     const e = G.ops.find(x => x.id === c.tgt); if (!e || !validMiasma(op).includes(e)) return false;
     act.ap -= cost; act.done.miasma = 1;
@@ -29760,7 +29841,12 @@ function exposure(me, pos) {
 function objectiveValue(me, pos, apLeft) {
   let v = 0, near = 99;
   const apl = aplNow(me);
+  if (G.joint && me.side === 0) {
+    if (G.joint.id === 'escape') return -0.32 * Math.max(0, W - pos.r - pos.x) + (pos.x + pos.r >= W - CELL - 1e-6 ? 12 : 0);
+    if (G.joint.id === 'breach') return 0;
+  }
   for (const m of G.markers) {
+    if (G.joint && G.jm.sab[m.id]) continue;
     const d = Math.hypot(pos.x - m.x, pos.y - m.y) - me.r - MARKER_R;
     markerControl(m);
     const mine = [0, 0];
@@ -29917,6 +30003,7 @@ function candidates(op, act) {
       else if (a.id === 'senddata') out.push({ c: { id: 'senddata' }, v: sv + 3 });
       else out.push({ c: { id: a.id }, v: sv + 1.5 + (a.id === 'download' && G.tp >= 3 ? 1.5 : 0) + (a.id === 'loot' && M.lootVP[ms] < 2 ? 0.6 : 0) });
     }
+    if (a.id === 'sabotage') out.push({ c: { id: 'sabotage' }, v: stateValue(op, op, act.ap - 1, act, 0) + 6 });
     if (a.id === 'dakkadash') out.push({ c: { id: 'dakkadash' }, v: stateValue(op, op, act.ap - 1, act, 0) + 3.2 });
     if (a.id === 'optics') out.push({ c: { id: 'optics' }, v: stateValue(op, op, act.ap - 1, act, 0) + 0.8 });
     if (a.id === 'freedash') {
@@ -30252,6 +30339,11 @@ function uBoard() {
   for (const m of g.markers) {
     s += `<circle class="mk${m.ctl != null ? ' c' + m.ctl : ''}" cx="${m.x}" cy="${m.y}" r="${KT.MARKER_R}"/><text class="mk-t" x="${m.x}" y="${m.y + 0.2}">${m.id + 1}</text>`;
   }
+  if (g.joint && g.jm) {
+    g.markers.forEach(m => { if (g.jm.sab[m.id]) s += `<text class="mk-s" x="${m.x}" y="${m.y + KT.MARKER_R + 0.75}">sabotaged</text>`; });
+    g.jm.reinf.forEach(r => { s += `<circle class="bn" cx="${r.x}" cy="${r.y}" r="${KT.MARKER_R}"/><text class="mk-t" x="${r.x}" y="${r.y + 0.2}">R</text>`; });
+    if (g.joint.id === 'escape') s += `<line x1="${W}" y1="0" x2="${W}" y2="${H}" stroke="var(--brass)" stroke-width="0.25" stroke-dasharray="0.6 0.4"/>`;
+  }
   if (g.mis) {
     g.markers.forEach(m => {
       const sc = g.mis.sec[m.id]; if (sc != null) s += `<circle class="sec s${sc}" cx="${m.x}" cy="${m.y}" r="${KT.MARKER_R + 0.28}"/>`;
@@ -30442,8 +30534,8 @@ function uObjectives() {
   if (G.joint) {
     const g = G, left = g.ops.filter(o => !o.dead && o.side === 1), wl = left.reduce((a, o) => a + Math.max(0, o.w), 0);
     return `<div class="kt-obj"><h4>${uEsc(g.joint.name)}</h4><div class="ob"><b class="t">${uEsc(g.joint.short)}</b><small>${uEsc(g.joint.how)}${g.tpLimit ? ` House limit: the mission fails if any NPO is left after turning point ${g.tpLimit}.` : ''}</small>
-    <ul><li>NPOs left: <b>${left.length}</b> (${wl} wounds)</li><li>Your operatives standing: <b>${g.ops.filter(o => !o.dead && o.side === 0).length}</b></li></ul></div>
-    <div class="ob"><b class="t">How NPOs act</b><small>Brawlers: Fight, else Charge the closest operative, else move towards it, using cover. Marksmen: Fall Back to cover if in melee, else Shoot, else move to cover with a clear shot. The objective markers are not scored; NPOs prefer targets near them.</small></div></div>`;
+    <ul><li>NPOs left: <b>${left.length}</b> (${wl} wounds)</li><li>Your operatives standing: <b>${g.ops.filter(o => !o.dead && o.side === 0).length}</b></li>${g.joint.id === 'sabotage' ? `<li>Markers sabotaged: <b>${g.jm.sab.filter(Boolean).length}</b> of ${g.markers.length}</li>` : ''}${g.joint.id === 'escape' ? `<li>Escaped: <b>${g.jm.escaped}</b> of ${g.ops.filter(o => o.side === 0).length} (need more than half)</li>` : ''}</ul></div>
+    <div class="ob"><b class="t">How NPOs act</b><small>Brawlers: Fight, else Charge the closest operative, else move towards it, using cover. Marksmen: Fall Back to cover if in melee, else Shoot, else move to cover with a clear shot. ${g.joint.id === 'breach' ? 'The objective markers are not scored; NPOs prefer targets near them.' : ''}</small></div></div>`;
   }
   const g = G, k = g.kills || [0, 0], mv = [0, 1].map(s => g.vp[s] - k[s]), nm = s => uEsc(uSide(s));
   const mk = g.markers.map(m => { const c = uMarkerCtl(m); return `<li>Marker ${m.id + 1}: ${c == null ? 'nobody controls it' : '<b>' + nm(c) + '</b> controls it'}</li>`; }).join('');
@@ -30561,7 +30653,7 @@ function uRoster() {
   for (const sd of [0, 1]) {
     s += `<div style="font-weight:600;color:${uCol(sd)};margin-top:${sd ? 6 : 0}px">${uEsc(uSide(sd))}${G.sides[sd].human ? '' : G.joint && sd === 1 ? ' (NPO rules)' : ' (AI)'}</div>`;
     for (const o of G.ops.filter(x => x.side === sd)) {
-      const st = o.dead ? 'down' : [o.order === 'engage' ? 'E' : 'C', !o.ready && G.phase === 'fire' ? 'done' : '', o.poison ? 'psn' : ''].filter(Boolean).join(' ');
+      const st = o.escaped ? 'escaped' : o.dead ? 'down' : [o.order === 'engage' ? 'E' : 'C', !o.ready && G.phase === 'fire' ? 'done' : '', o.poison ? 'psn' : ''].filter(Boolean).join(' ');
       s += `<div class="r s${sd}${o.dead ? ' dead' : ''}${!o.ready && !o.dead && G.phase === 'fire' ? ' spent' : ''}${UI.sel === o.id ? ' sel' : ''}" data-pick="${o.id}"><span class="n">${uNum(o)}</span><span>${uEsc(o.name)}</span><span class="st">${o.dead ? 'down' : Math.max(0, o.w) + '/' + o.maxW + ' · ' + st}</span></div>`;
     }
   }
@@ -30694,9 +30786,10 @@ function uOptSelect(slot) {
   const t = TEAMS[UI.cfg['team' + slot]], o = t.opts; if (!o) return '';
   return `<div class="kt-form">${Object.keys(o).map(k => { const cur = (UI.cfg['opts' + slot] || {})[k] || o[k].def; return `<label>${uEsc(o[k].label)}<select data-act="opt" data-slot="${slot}" data-k="${k}">${o[k].values.map(v => `<option${v === cur ? ' selected' : ''}>${uEsc(v)}</option>`).join('')}</select></label>`; }).join('')}</div>`;
 }
+function uNpoList(id, limit) { const c = {}; npoOps(id, limit).forEach(o => { c[o.name] = (c[o.name] || 0) + 1; }); return Object.entries(c).map(([n, x]) => x + ' × ' + uEsc(n)).join(', '); }
 function uJointPick() {
   const c = UI.cfg, J = JOINT_OPS[c.mission];
-  const sets = Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === c.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="npoSet" data-id="${n.id}"><b>${uEsc(n.name)} (${npoSetWounds(n.id)} wounds)</b><span>${uEsc(n.blurb)}</span><span>${Object.entries(n.list).map(([k, x]) => x + ' × ' + uEsc(NPO_CARDS[k].name)).join(', ')}</span></button>`).join('');
+  const sets = Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === c.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="npoSet" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, J.limit)} wounds)</b><span>${uEsc(n.blurb)}</span><span>${uNpoList(n.id, J.limit)}</span></button>`).join('');
   const tps = [[0, 'No limit (as written)'], [4, '4 turning points'], [6, '6 turning points']];
   return `<p class="kt-note">${uEsc(J.how)} NPOs are not the AI: each one follows its Brawler or Marksman behaviour from the Joint Ops rules. Wounds limit: ${J.limit}.</p><div class="kt-grid" style="grid-template-columns:1fr">${sets}</div>
   <div class="kt-form"><label>Turning point limit<select data-act="jointTp">${tps.map(([v, l]) => `<option value="${v}"${+c.jointTp === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
