@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.05-0142';
+  const VERSION = '2026.12.05-0401';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -8148,7 +8148,7 @@ function arriveWhy(u) { if (u.cpRes) return `Combat Patrol reserves: wholly with
 function tryArrive(x, y) {
   const u = G.sel;
   if (!arriveOk(u, x, y)) { flash(`Can't set up there. ${arriveWhy(u)}`); return false; }
-  u.x = x; u.y = y; u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
+  u.x = x; u.y = y; u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
   log(`${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, u.side);
   G.sel = null; G.mode = null; G.msg = '';
   return true;
@@ -8843,7 +8843,7 @@ function aiArrive(u) {
       cs.push({ x, y, d: score });
     }
     cs.sort((a, b) => a.d - b.d);
-    if (aiSetupModels(u, 'arrive', cs.slice(0, 24))) { u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`The AI\'s ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai'); return true; }
+    if (aiSetupModels(u, 'arrive', cs.slice(0, 24))) { u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`The AI\'s ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai'); return true; }
   }
   for (let x = u.r + .3; x <= BW - u.r - .3; x += 1.5) for (let y = u.r + .3; y <= BH - u.r - .3; y += 1.5) {
     if (!arriveOk(u, x, y)) continue;
@@ -8853,7 +8853,7 @@ function aiArrive(u) {
     if (!best || score < best.s) best = { x, y, s: score };
   }
   if (!best) return false;
-  u.x = best.x; u.y = best.y; u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
+  u.x = best.x; u.y = best.y; u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
   log(`The AI's ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai');
   return true;
 }
@@ -13899,7 +13899,7 @@ function mmCommit() {
     if (m.kind === 'deploy') { u.placed = true; G.sel = null; G.mode = null; G.msg = ''; log(`You deploy ${u.name}.`, 'player'); G.deployTurn = 'ai'; continueDeploy(); return true; }
     if (m.kind === 'scout') { u.scouted = true; log(`${u.name} makes a ${far.toFixed(1)}" scout move.`, 'player'); G.sel = null; G.mode = null; render(); return true; }
     const P = G.prompt, ing = c && c.kind === 'ingress';
-    const done = () => { u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'player'); };
+    const done = () => { u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'player'); };
     if (ing) { if (useStrat('player', 'ingress', 1, u)) done(); if (P) P.resolve('done'); else render(); return true; }
     done(); G.sel = null; G.mode = null; G.msg = ''; render(); return true;
   }
