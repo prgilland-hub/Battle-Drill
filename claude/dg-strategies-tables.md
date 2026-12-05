@@ -18,8 +18,8 @@
 | Lord of Poxes | 54% | 62% | +2 | -8 | 658 | 9 |
 | Tallyman | 49% | 62% | +1 | -13 | 344 | 4 |
 | Myphitic Blight-hauler | 66% | 52% | +1 | +13 | 1896 | 31 |
-| Lord of Virulence | 72% | 53% | +1 | +19 | 1240 | 20 |
 | Malignant Plaguecaster | 72% | 58% | +1 | +14 | 494 | 8 |
+| Lord of Virulence | 72% | 53% | +1 | +19 | 1240 | 20 |
 | Chaos Rhino | 65% | 59% | +0 | +6 | 864 | 15 |
 | Defiler | 64% | 58% | +0 | +5 | 1176 | 17 |
 | Foul Blightspawn | 64% | 59% | -0 | +4 | 616 | 11 |
@@ -68,8 +68,8 @@
 | Plague Marines: 1 heavy plague weapon | 65% | 50% | +3 | +16 | 2174 | 32 |
 | Plague Marines: 1 bubotic weapons | 66% | 50% | +2 | +16 | 2078 | 34 |
 | Plague Marines: 1 power fist | 59% | 61% | +2 | -2 | 1236 | 20 |
-| Chaos Predator Destructor: 1 havoc launcher | 70% | 59% | +1 | +11 | 390 | 5 |
 | Chaos Predator Destructor: 1 combi-bolter | 70% | 59% | +1 | +11 | 390 | 5 |
+| Chaos Predator Destructor: 1 havoc launcher | 70% | 59% | +1 | +11 | 390 | 5 |
 | Plague Marines: 1 plague belcher | 65% | 56% | +1 | +9 | 1570 | 27 |
 | Plague Marines: 1 plasma gun | 61% | 60% | +1 | +2 | 1272 | 20 |
 | Chaos Predator Annihilator: 2 lascannons | 57% | 61% | +0 | -3 | 398 | 8 |
@@ -93,27 +93,27 @@ Damage = wounds dealt per 100 pts of the unit (with its Leaders); alive = still 
 | Chaos Land Raider | 1984 | 8.1 | 73% | 3.1 / 2.9 / 0.0 | 2.8 | 66% |
 | Plagueburst Crawler | 590 | 7.9 | 66% | 3.6 / 1.9 / 0.0 | 3.0 | 58% |
 | Myphitic Blight-hauler | 2686 | 7.5 | 44% | 1.7 / 2.0 / 0.0 | 6.7 | 66% |
-| Plague Marines (led) | 2194 | 7.2 | 45% | 0.6 / 3.1 / 0.0 | 6.7 | 59% |
+| Plague Marines (led) | 2196 | 7.2 | 45% | 0.6 / 3.1 / 0.0 | 6.7 | 59% |
 | Lord of Poxes | 172 | 6.6 | 13% | 0.1 / 1.5 / 0.0 | 5.2 | 49% |
 | Foetid Bloat-drone with Heavy Blight Launcher | 856 | 6.6 | 30% | 1.5 / 1.9 / 0.0 | 6.0 | 52% |
+| Blightlord Terminators | 172 | 6.3 | 49% | 0.0 / 0.0 / 0.0 | 4.6 | 38% |
 | Helbrute | 1422 | 6.2 | 30% | 1.0 / 1.5 / 0.0 | 4.9 | 58% |
-| Blightlord Terminators (led) | 102 | 6.0 | 34% | 1.0 / 1.9 / 0.0 | 4.7 | 27% |
+| Daemon Prince of Nurgle with Wings | 86 | 6.0 | 42% | 0.0 / 0.0 / 0.0 | 3.9 | 41% |
+| Blightlord Terminators (led) | 172 | 5.5 | 61% | 0.6 / 1.1 / 0.0 | 3.7 | 31% |
 | Daemon Prince of Nurgle | 960 | 5.4 | 51% | 0.9 / 2.9 / 0.0 | 2.4 | 56% |
-| Deathshroud Terminators | 39 | 5.1 | 0% | 0.0 / 0.0 / 0.0 | 7.2 | 18% |
-| Typhus | 162 | 5.0 | 0% | 0.0 / 0.0 / 0.0 | 6.0 | 48% |
-| Blightlord Terminators | 88 | 4.6 | 0% | 0.0 / 0.0 / 0.0 | 7.1 | 19% |
+| Deathshroud Terminators | 86 | 5.3 | 55% | 0.0 / 0.0 / 0.0 | 4.4 | 34% |
+| Typhus | 258 | 5.3 | 37% | 0.0 / 0.0 / 0.0 | 4.3 | 57% |
+| Deathshroud Terminators (led) | 86 | 4.8 | 64% | 0.0 / 0.0 / 0.0 | 4.2 | 22% |
 | Chaos Predator Annihilator | 656 | 4.4 | 46% | 3.1 / 1.5 / 0.0 | 5.2 | 48% |
-| Daemon Prince of Nurgle with Wings | 50 | 4.3 | 0% | 0.0 / 0.0 / 0.0 | 5.5 | 24% |
-| Deathshroud Terminators (led) | 31 | 4.1 | 0% | 0.0 / 0.0 / 0.0 | 6.4 | 0% |
-| Lord of Virulence | 722 | 4.0 | 0% | 0.0 / 0.0 / 0.0 | 5.4 | 58% |
+| Lord of Virulence | 1240 | 4.4 | 42% | 0.0 / 0.0 / 0.0 | 3.6 | 72% |
 | Foetid Bloat-drone | 688 | 2.9 | 27% | 1.6 / 1.7 / 0.0 | 7.6 | 47% |
-| Plague Drones | 55 | 2.4 | 0% | 0.0 / 0.0 / 0.0 | 13.0 | 30% |
+| Plague Drones | 86 | 2.9 | 36% | 0.0 / 0.0 / 0.0 | 11.1 | 38% |
 | Chaos Rhino | 1150 | 2.3 | 35% | 2.1 / 1.4 / 0.0 | 9.5 | 58% |
 | Tallyman | 258 | 1.6 | 9% | 0.0 / 1.3 / 0.0 | 5.5 | 58% |
 | Icon Bearer | 86 | 1.5 | 5% | 0.0 / 0.6 / 0.0 | 6.2 | 60% |
 | Biologus Putrifier | 28 | 1.3 | 14% | 0.6 / 0.7 / 0.0 | 4.5 | 64% |
 | Chaos Spawn | 1518 | 1.0 | 14% | 0.6 / 1.8 / 0.0 | 8.8 | 66% |
-| Nurglings | 75 | 0.9 | 0% | 0.0 / 0.0 / 0.0 | 26.1 | 36% |
+| Nurglings | 86 | 0.9 | 13% | 0.0 / 0.0 / 0.0 | 24.4 | 38% |
 | Poxwalkers | 400 | 0.7 | 4% | 0.0 / 1.4 / 0.0 | 14.2 | 44% |
 
 ## Stratagems (DG side)
@@ -172,8 +172,8 @@ CP spent per game: 7.3 in wins, 6.9 in losses.
 | unit turn-starts on enemy home | 0.1 | 0.0 |
 | primary VP | 32.7 | 18.2 |
 | secondary VP | 21.8 | 13.1 |
-| units lost | 3.6 | 5.7 |
-| enemy units destroyed | 6.5 | 4.4 |
+| units lost | 3.3 | 5.5 |
+| enemy units destroyed | 6.4 | 4.1 |
 | units starting in Reserves | 0.7 | 0.7 |
 | deployed: average distance to own home objective (") | 14.2 | 13.3 |
 | deployed: average distance to nearest enemy (") | 23.4 | 23.9 |

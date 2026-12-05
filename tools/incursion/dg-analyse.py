@@ -30,6 +30,7 @@ for g in games:
         n = g[s]
         if not isdg(n): continue
         m = g['m']; o = 'a' if s == 'p' else 'p'
+        for u in m['units']: u['alive'] = bool(u.get('alive')) or (u.get('end') or 0) > 0   # games before 2026-12-05 marked units that arrived from Reserves as not alive
         us = [u for u in m['units'] if u['arm'] == s]
         rows.append(dict(g=g, s=s, n=n, w=res(g, s), us=us, opp=g[o], oppdg=isdg(g[o]), m=m, det=armies[n]['d']['detachment']))
 out = []
@@ -71,7 +72,7 @@ P('\n## Unit performance (per unit fielded)\n\nDamage = wounds dealt per 100 pts
 U = collections.defaultdict(lambda: dict(n=0, dmg=0, pts=0, alive=0, hit=0, oh=0, om=0, oe=0, w=0, objn=0))
 for r in rows:
     for u in r['us']:
-        if not u.get('ig') or (u.get('died') is None and not u.get('alive')): continue   # no list entry, or a Character merged into another unit during the game
+        if not u.get('ig'): continue
         k = u['ig']['ds'] + (' (led)' if u['ig']['lead'] else '')
         x = U[k]; x['n'] += 1; x['dmg'] += u['dmg']; x['pts'] += u['pts'] or 1; x['alive'] += 1 if u.get('alive') else 0; x['hit'] += u['hit']; x['w'] += r['w']
         if 'obj' in u or 'res' in u:

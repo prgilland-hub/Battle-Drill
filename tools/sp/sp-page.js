@@ -80,7 +80,7 @@
     try { for (const u of alive()) { const r = urec(u); if (!r || r.dep || u.reserve) continue; const home = OBJ.find(o => o.name === (u.side === 'player' ? 'Your home' : 'AI home')), en = alive().filter(e => e.side !== u.side && !e.reserve);
       r.dep = { home: home ? +Math.hypot(u.x - home.x, u.y - home.y).toFixed(1) : null, enemy: en.length ? +Math.min(...en.map(e => Math.hypot(u.x - e.x, u.y - e.y))).toFixed(1) : null }; } } catch (e) { }
     /* per unit: snapshots spent on an objective, split into its own home, the enemy home and the others (mid) */
-    try { for (const u of alive()) { const r = urec(u); if (!r || u.reserve) continue; const o = OBJ.find(o => objIn(u, o)); if (!o) continue; const mine = u.side === 'player' ? 'Your home' : 'AI home', theirs = u.side === 'player' ? 'AI home' : 'Your home'; const k = o.name === mine ? 'home' : o.name === theirs ? 'enemy' : 'mid'; r.obj = r.obj || { home: 0, mid: 0, enemy: 0 }; r.obj[k]++; } } catch (e) { }
+    try { for (const u of alive()) { const r = urec(u); if (!r || !u.placed || u.embarkedIn) continue; const o = OBJ.find(o => objIn(u, o)); if (!o) continue; const mine = u.side === 'player' ? 'Your home' : 'AI home', theirs = u.side === 'player' ? 'AI home' : 'Your home'; const k = o.name === mine ? 'home' : o.name === theirs ? 'enemy' : 'mid'; r.obj = r.obj || { home: 0, mid: 0, enemy: 0 }; r.obj[k]++; } } catch (e) { }
     const vp = { p: 0, a: 0 }; for (const s of ['player', 'ai']) vp[armOf(s)] = vpTotal(s);
     M.vp.push([G.round, vp.p, vp.a]);
     mDeaths();
@@ -96,7 +96,7 @@
   }
   function mEnd() {
     const M = SP.M; if (!M) return null; mSnap();
-    for (const u of G.units) { const r = urec(u); if (!r) continue; r.alive = !!u.alive && !u.reserve; r.end = hp(u); if (!u.alive && r.died == null) r.died = G.round; }
+    for (const u of G.units) { const r = urec(u); if (!r) continue; r.alive = !!u.alive && !!u.placed;   /* the app keeps u.reserve set after a unit arrives from Reserves, so placed is the on-table test */ r.end = hp(u); if (!u.alive && r.died == null) r.died = G.round; }
     const by = arm => G.units.filter(u => urec(u) && urec(u).arm === arm);
     const out = { units: Object.values(M.u), cp: M.cp, cpLeft: {}, strat: M.strat, obj: M.obj, vp: M.vp, firstCas: M.firstCas, meta: M.meta, vpSplit: {}, tabled: {}, mentions: {} };
     for (const s of ['player', 'ai']) { const arm = armOf(s); out.cpLeft[arm] = G.cp[s]; out.vpSplit[arm] = { pri: G.vp[s].pri, sec: G.vp[s].sec }; }

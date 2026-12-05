@@ -62,9 +62,14 @@ Death Lord's Chosen 39%, Contagion Engines 37%, Champions 36%, Tallyband 33%, Pa
    of Virulence as Warlord.
 5. **Durable, cheap, objective units.** Chaos Land Raider survives 73% of games and sits on objectives; Chaos Spawn (cheap, mostly
    standing on middle objectives) +4 within detachment (+12 raw); Myphitic Blight-hauler and Predator Destructor are efficient (8-9 wounds per 100 pts).
-6. **Units that under-perform:** Poxwalkers (-8 within detachment, 4% survive), Blightlord and Deathshroud Terminators (0-27% win
-   when fielded, little damage), Daemon Prince with Wings (24%), Plague Drones, Nurglings, Predator Annihilator (worse than the
-   Destructor), Plague Surgeon, Mortarion (-13 in the detachment test).
+6. **Units that under-perform:** Poxwalkers (-8 within detachment, 4% survive), Daemon Prince with Wings, Plague Drones,
+   Nurglings, Predator Annihilator (worse than the Destructor), Plague Surgeon, Mortarion (-13 in the detachment test).
+   **Terminators are tough but poor value here, not weak.** Corrected numbers (an earlier "0% survive" was a metrics bug, see
+   below): in the detachment test (55-58 random lists, ~900 games each) Blightlords survived 71% of games and Deathshroud 77%
+   (84-93% with a Leader), more than Plague Marines (45-62%). But they dealt 5.1-7.5 wounds per 100 pts against 8.4-12.8 for
+   Plague Marines, and lists with them won 4-6 points less than the same detachment without them. The AI always Deep Strikes
+   them (75-100% start in Reserves), so they miss turn 1 and rarely stand on objectives. The hard-test rates for Terminators
+   (22-38%) come from only 4 weak random lists and should not be trusted.
 7. **Wargear:** heavy plague weapons on Plague Marines (+12 within detachment, 2,744 games) and plasma guns (+7); Predator
    Destructor with heavy bolters (+5).
 8. **Enhancements matter little.** None moved the win rate reliably (samples of 50-130 games, effects between -15 and +12), and the
@@ -80,3 +85,9 @@ Death Lord's Chosen 39%, Contagion Engines 37%, Champions 36%, Tallyband 33%, Pa
 - Per-list rates are ±10 points; the patterns above come from 3,200 DG army-games (hard test) and 2,877 (detachment test).
 - Same-list Stratagem effects use few games per list for rarely used Stratagems.
 - No app code changed, so no new build was published.
+- **Metrics bug, fixed 2026-12-05:** the app keeps `u.reserve` set after a unit arrives from Reserves (Deep Strike), and the
+  harness used that flag, so units that arrived were counted as not alive at the end and their objective time was not counted.
+  `sp-page.js` now uses `u.placed`; `dg-analyse.py` treats any unit with wounds left at the end as alive. Terminators and other
+  Deep Strikers were most affected. The same flag looks like an **app bug**: about 70 checks use `placed && !reserve` to mean
+  "on the table" (Hidden, many auras and target picks), so a unit that arrived from Reserves can never be Hidden and is skipped
+  by those rules. Not fixed yet (app change: needs an old-vs-new win-rate comparison).
