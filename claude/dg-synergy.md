@@ -1,5 +1,7 @@
 # Death Guard detachment synergies: seeded list evolution (2026-12-04)
 
+See also: `claude/dg-strategies.md` (2026-12-05) for the harder test, more evolution and the strategies found.
+
 Tools: `tools/incursion/dg-synergy.js` (synergy map, datasheet weights, enhancement preferences, seed lists) and
 `tools/incursion/synevo.js` (seeded evolution). Data: `/mnt/project-files/data/dg-syn/`.
 

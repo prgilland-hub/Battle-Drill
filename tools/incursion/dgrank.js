@@ -77,7 +77,10 @@ const allDG = () => Object.keys(armies).filter(isDG);
   if (A._ === 'evolve') {
     const EL = path.join(OUT, 'elite.json');
     if (!fs.existsSync(EL)) fs.writeFileSync(EL, JSON.stringify(table(contenders).slice(0, +(A.elite || 6)).map(x => x.n)));
-    const elite = J(EL), opps = [...hard, ...elite];
+    /* --hardn N: only the N hard-set armies that scored best against the contenders (saves time; fitness stays comparable within the run) */
+    const HN = path.join(OUT, 'hardn.json');
+    if (!fs.existsSync(HN)) { const fh = fit(hard, contenders); fs.writeFileSync(HN, JSON.stringify(hard.slice().sort((a, b) => fh[b].win - fh[a].win).slice(0, +(A.hardn || hard.length)))); }
+    const elite = J(EL), opps = [...J(HN), ...elite];
     for (const det of A.only.split(',')) {
       const S = SYN[det] || { want: null, enh: null }, di = det.replace(/[^A-Za-z]/g, '').slice(0, 4), pre = `R${di}_`;
       const mine = () => allDG().filter(n => armies[n].d.detachment === det && (contenders.includes(n) || n.startsWith(pre)));

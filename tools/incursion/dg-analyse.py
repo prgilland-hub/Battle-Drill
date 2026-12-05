@@ -82,14 +82,22 @@ for k, x in sorted(U.items(), key=lambda kv: -kv[1]['dmg'] / kv[1]['pts']):
     P(f"| {k} | {x['n']} | {100 * x['dmg'] / x['pts']:.1f} | {pct(x['alive'] / x['n'])} | {on} | {100 * x['hit'] / x['pts']:.1f} | {pct(x['w'] / x['n'])} |")
 
 # stratagems
-P('\n## Stratagems (DG side)\n\n| Stratagem | games used | uses/game when used | win when used | win when not used |\n|---|---|---|---|---|')
+P('\n## Stratagems (DG side)\n\n"Same list" compares games of the same list with and without the Stratagem (it controls for the list and detachment; a Stratagem used only when things go badly, like a re-roll or a defensive one, shows as negative).\n\n| Stratagem | games used | uses/game when used | win when used | win when not used | same list |\n|---|---|---|---|---|---|')
+bylist = collections.defaultdict(list)
+for r in rows: bylist[r['n']].append(r)
+def samelist(k):
+    num = den = 0
+    for n, rs in bylist.items():
+        u = [r['w'] for r in rs if k in ((r['m'].get('strat') or {}).get(r['s'], {}))]; nu = [r['w'] for r in rs if k not in ((r['m'].get('strat') or {}).get(r['s'], {}))]
+        if len(u) >= 3 and len(nu) >= 3: wgt = min(len(u), len(nu)); num += wgt * (sum(u) / len(u) - sum(nu) / len(nu)); den += wgt
+    return f'{"+" if num >= 0 else ""}{100 * num / den:.0f}' if den >= 20 else '-'
 st = collections.defaultdict(lambda: [0, 0, 0])
 for r in rows:
     for k, c in (r['m'].get('strat') or {}).get(r['s'], {}).items(): x = st[k]; x[0] += 1; x[1] += c; x[2] += r['w']
 for k, (gn, c, w) in sorted(st.items(), key=lambda kv: -kv[1][0]):
     if gn < 20: continue
     no = [r['w'] for r in rows if k not in ((r['m'].get('strat') or {}).get(r['s'], {}))]
-    P(f'| {k} | {gn} ({pct(gn / len(rows))}) | {c / gn:.1f} | {pct(w / gn)} | {pct(sum(no) / len(no)) if no else "-"} |')
+    P(f'| {k} | {gn} ({pct(gn / len(rows))}) | {c / gn:.1f} | {pct(w / gn)} | {pct(sum(no) / len(no)) if no else "-"} | {samelist(k)} |')
 cpw = [r['m'].get('cp', {}).get(r['s'], 0) for r in rows if r['w'] == 1]; cpl = [r['m'].get('cp', {}).get(r['s'], 0) for r in rows if r['w'] == 0]
 if cpw and cpl: P(f'\nCP spent per game: {sum(cpw) / len(cpw):.1f} in wins, {sum(cpl) / len(cpl):.1f} in losses.')
 
