@@ -30,11 +30,21 @@ Self-play (tools/kt/joint-sim.js, kill team AI vs NPOs, 6 games per pairing, no 
 - Reinforcements: each Strategy phase, if half the NPOs are down, two random incapacitated non-Heavies or one Heavy return (Conceal, in cover if possible).
 - Self-play, 4 games per pairing: Sabotage AoD 12/12, PM 12/12, Kommandos 5/12. Escape AoD 16/16, PM 15/16, Legionaries 15/16, Kommandos 5/16.
 
+## Built: Deadly Sniper pack (3 missions) and coach support
+
+- Rules from the official Deadly Sniper PDF. Killzone: Volkus is not in the app, so a stand-in "Stronghold" board (walled Stronghold B on the NPO side, nest in the middle) is used; positions are our approximation of the maps.
+- Sniper NPO: never moves/activates, Conceal; replaces an NPO activation when loaded and it has a valid target; no obscuring; reloads at the Ready step and after D6 player activations. Elevated view approximated by sight from points 1" around the nest.
+- 1 Sniper's Alley: Pick Up Marker (officer, carrier hits 1 worse), escape over your own edge; loss check for NPOs within 2" / no friendly within 6".
+- 2 Flank the Sniper: escape over the NPO edge (>50%). Reserve and the campaign carry-over are not simulated.
+- 3 Sniper Surrounded: stronghold control by APL; Seek Light inside; players may end after TP3; reinforcements from TP3 near edge centres; NPOs stay inside until players are within 6" (Defend the Stronghold, our reading). Flanking Forces and the barricade are not simulated.
+- Self-play (3 games per pairing): mission 1 mostly won by marines, mission 2 is the hardest (about 30% wins), mission 3 mostly won.
+- Coach: the Guided game can pick any of these missions; the coach gets sniper/officer/stronghold state and the pack's rules.
+
 ## Feasibility of the rest (in suggested order)
 
 1. Joint Ops: Sabotage. Same NPOs. Needs the Sabotage action (1 AP, not TP1, marker you control) and reinforcements at Reinforcement markers. Rules text is on Wahapedia. Easy.
 2. Joint Ops: Escape (77W). Escape over the NPO edge, reinforcements from the NPO drop zone edge, win if more than half escape. Easy-medium.
-3. Deadly Sniper pack (3 connected missions). Adds a Sniper NPO, stronghold reinforcements, rescue marker. Wahapedia has a Deadly Sniper page. Medium.
+3. Deadly Sniper pack: built (see above).
 4. Volkus Compound 1-2 (attack/defend the stronghold, stockade door). Needs a compound layout with a door. Medium.
 5. Joint Ops: Shrine World (3 connected: cultist NPOs, Knife Fighter, Heavy Cultist, relic carrying). Needs datacards and relic rules from the pack. Medium.
 6. Procession of the Firing Scroll (NPO activation cards). Medium-hard.

@@ -28205,6 +28205,18 @@ const LAYOUTS = {
     markers: [[15, 11], [10.5, 17.5], [19.5, 4.5]],
   },
 };
+LAYOUTS.stronghold = {
+  id: 'stronghold', name: 'Stronghold (Deadly Sniper stand-in)', pve: true,
+  blurb: 'A walled stronghold on the NPO side with a sniper nest in the middle. Used by the Deadly Sniper missions in place of Killzone: Volkus.',
+  terrain: [
+    { x: 21.5, y: 6, w: 2.5, h: 0.5, t: 'wall' }, { x: 26, y: 6, w: 2.5, h: 0.5, t: 'wall' }, { x: 21.5, y: 15.5, w: 2.5, h: 0.5, t: 'wall' }, { x: 26, y: 15.5, w: 2.5, h: 0.5, t: 'wall' },
+    { x: 21.5, y: 6, w: 0.5, h: 3, t: 'wall' }, { x: 21.5, y: 13, w: 0.5, h: 3, t: 'wall' },
+    { x: 24.4, y: 9.4, w: 0.5, h: 3.2, t: 'light' }, { x: 23, y: 7.4, w: 1.2, h: 1, t: 'heavy' }, { x: 23, y: 13.6, w: 1.2, h: 1, t: 'heavy' }, { x: 27, y: 8, w: 1, h: 1, t: 'light' }, { x: 27, y: 13, w: 1, h: 1, t: 'light' },
+    { x: 8, y: 4, w: 3, h: 2, t: 'heavy' }, { x: 8, y: 16, w: 3, h: 2, t: 'heavy' }, { x: 13, y: 9, w: 1, h: 4, t: 'light' }, { x: 16.5, y: 2.5, w: 0.6, h: 5, t: 'wall' }, { x: 16.5, y: 14.5, w: 0.6, h: 5, t: 'wall' },
+    { x: 4, y: 10.5, w: 2, h: 1, t: 'light' }, { x: 19, y: 10.5, w: 1, h: 1, t: 'light' }, { x: 24, y: 1.5, w: 2, h: 1, t: 'light' }, { x: 24, y: 19.5, w: 2, h: 1, t: 'light' },
+  ],
+  markers: [[15, 11]],
+};
 KT.LAYOUTS = LAYOUTS;
 
 /* ===== Kill Team: Joint Ops NPOs (non-player operatives) =====
@@ -28260,14 +28272,25 @@ TEAMS.npo = {
 KT.NPO_CARDS = NPO_CARDS; KT.NPO_SETS = NPO_SETS; KT.npoSetWounds = npoSetWounds; KT.NPO_WOUNDS_LIMIT = NPO_WOUNDS_LIMIT;
 /* Joint Ops missions. Only Breach so far. */
 const JOINT_OPS = {
-  breach: { id: 'breach', name: 'Joint Ops: Breach', short: 'Wipe out every NPO before they wipe you out.', limit: 90,
+  breach: { id: 'breach', name: 'Joint Ops: Breach', win: 'wipe', short: 'Wipe out every NPO before they wipe you out.', limit: 90,
     how: 'Your kill team fights a force of non-player operatives (NPOs) with up to 90 wounds in total, set up in cover in the enemy drop zone. You win as soon as every NPO is incapacitated. You lose if all your operatives are incapacitated.' },
-  sabotage: { id: 'sabotage', name: 'Joint Ops: Sabotage', short: 'Sabotage every objective marker.', limit: 90, reinf: 'marker',
+  sabotage: { id: 'sabotage', name: 'Joint Ops: Sabotage', win: 'sabotage', short: 'Sabotage every objective marker.', limit: 90, reinf: 'marker',
     how: 'NPOs with up to 90 wounds defend the killzone. Sabotage (1 AP, not in turning point 1, not within control range of an enemy): sabotage an objective marker you control that is not sabotaged yet. You win as soon as every objective marker is sabotaged; you lose if all your operatives are incapacitated. Reinforcements: in each Strategy phase, if half the NPOs are incapacitated, two incapacitated NPOs (or one Heavy) return in cover within 3" of a Reinforcement marker (R).' },
-  escape: { id: 'escape', name: 'Joint Ops: Escape', short: 'Get more than half your team off the NPO edge.', limit: 77, reinf: 'zone',
+  escape: { id: 'escape', name: 'Joint Ops: Escape', win: 'escape', edge: 'right', short: 'Get more than half your team off the NPO edge.', limit: 77, reinf: 'zone',
     how: 'NPOs with up to 77 wounds block the way. Your operatives escape by moving over the NPO killzone edge (the right-hand edge) and are removed. The battle ends when none of your operatives are left in the killzone: you win if more than 50% of them escaped. Reinforcements: in each Strategy phase, if half the NPOs are incapacitated, two incapacitated NPOs (or one Heavy) return in cover in the NPO drop zone, more than 6" from your operatives. In this app an operative escapes when its base reaches that edge.' },
 };
-KT.JOINT_OPS = JOINT_OPS;
+/* Joint Ops: Deadly Sniper mission pack (Warhammer Community PDF). Killzone: Volkus is not in this app, so a stand-in board with a
+   walled Stronghold B and a vantage nest is used; the Sniper's elevated view is approximated by drawing its sight from points around the nest. */
+const SH_BOX = { x0: 21.5, x1: 28.5, y0: 6, y1: 16 }, SH_NEST = { x: 25.8, y: 11 };
+JOINT_OPS.sniper1 = { id: 'sniper1', name: 'Deadly Sniper 1: Sniper\'s Alley', win: 'rescue', edge: 'left', short: 'Rescue the wounded officer (marker 1) and carry it off your own edge.', limit: 90, reinf: 'stronghold', sniper: true, layout: 'stronghold', npoZone: 'stronghold',
+  how: 'A Sniper NPO sits in its nest in Stronghold B, with up to 90 wounds of other NPOs set up in the stronghold. Pick Up Marker (1 AP) the objective marker: its carrier\'s weapons hit 1 worse. Your operatives can escape over your own (left) killzone edge. The battle ends when none of your operatives are left in the killzone: you win if the carrier escaped with the marker. If an NPO is within 2" of the marker at the start of a turning point, and at its end an NPO is still within 2" and none of your operatives are within 6" of it, you lose. Reinforcements: if half the NPOs (not the Sniper) are down, two (or one Heavy) return in the stronghold within 6" of the NPO edge.' };
+JOINT_OPS.sniper2 = { id: 'sniper2', name: 'Deadly Sniper 2: Flank the Sniper', win: 'escape', edge: 'right', short: 'Get more than half your team off the NPO edge, under the Sniper\'s gun.', limit: 90, reinf: 'stronghold', sniper: true, layout: 'stronghold', npoZone: 'deep',
+  how: 'The Sniper NPO sits in its nest in Stronghold B; up to 90 wounds of other NPOs are spread through the NPO half of the board. Your operatives escape by reaching the NPO (right) killzone edge. The battle ends when none of your operatives are left: you win if more than 50% escaped. Reinforcements: if half the NPOs (not the Sniper) are down, two (or one Heavy) return in the stronghold within 6" of the NPO edge. Not simulated: Reserve set-up, and the campaign link to mission 3.' };
+JOINT_OPS.sniper3 = { id: 'sniper3', name: 'Deadly Sniper 3: Sniper Surrounded', win: 'stronghold', short: 'Take Stronghold B: more APL wholly inside it than the NPOs when the battle ends.', limit: 90, reinf: 'edges', reinfFrom: 3, sniper: true, layout: 'stronghold', npoZone: 'stronghold', defend: true,
+  how: 'The Sniper NPO and up to 90 wounds of other NPOs hold Stronghold B, and they stay to defend it. No Escape: when one of your operatives wholly inside the stronghold shoots an NPO also wholly inside it, its ranged weapons have Seek Light (so the Sniper can be targeted). At the end of any turning point after the third you may end the battle; it also ends if your team is wiped out. You win if the total APL of your operatives wholly inside the stronghold is greater than the NPOs\'. Reinforcements from turning point 3: if half the NPOs (not the Sniper) are down, two (or one Heavy) return within 4" of the centre of a random NPO killzone edge. Not simulated: Flanking Forces set-up and the barricade.' };
+const SNIPER_CARD = { k: 'sniper', name: 'Sniper', beh: 'sniper', apl: 1, move: 0, save: 3, w: 12, base: 32, ab: ['sniperNest'],
+  weapons: [wp('Sniper rifle', 'r', 4, 2, 3, 3, 'Devastating 3,Heavy,Silent'), wp('Gun butt', 'm', 3, 4, 2, 3, '')] };
+KT.JOINT_OPS = JOINT_OPS; KT.SH_BOX = SH_BOX;
 
 /* ===== Kill Team: retail teams (generated by build_teams.py from Wahapedia datacards) ===== */
 const RAW_TEAMS = [["Kasrkin","Astra Militarum","Seek & Destroy / Security",["Skill at Arms","Rapid Fire","Tactical Command","Medic!","Medikit","Melta Mine","Proximity Mine","Camo Cloak","Auspex Scan","Battle Comms","Adaptive Equipment","Strategy and firefight ploys","Faction equipment"],[["Kasrkin Sergeant",1,3,6,4,9,1,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Hot-shot lasgun","r",4,3,3,4,""],["Hot-shot laspistol","r",4,3,3,4,"Range 8"],["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,3,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Chainsword","m",4,3,4,5,""],["Power weapon","m",4,3,4,6,""],["Gun butt","m",3,3,2,3,""]]],["Kasrkin Combat Medic",1,2,6,4,8,0,32,[["Hot-shot lasgun","r",4,3,3,4,""],["Gun butt","m",3,4,2,3,""]]],["Kasrkin Demo-Trooper",1,2,6,4,8,0,32,[["Hot-shot laspistol","r",4,3,3,4,"Range 8"],["Gun butt","m",3,4,2,3,""]]],["Kasrkin Gunner",1,2,6,4,8,0,32,[["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Grenade launcher (frag)","r",4,3,2,4,"Blast 2"],["Grenade launcher (krak)","r",4,3,4,5,"Piercing 1"],["Hot-shot volley gun (focused)","r",5,3,3,4,"Piercing Crits 1"],["Hot-shot volley gun (sweeping)","r",4,3,3,4,"Piercing Crits 1,Torrent 1"],["Meltagun","r",4,3,6,3,"Range 6,Devastating 4,Piercing 2"],["Plasma gun (standard)","r",4,3,4,6,"Piercing 1"],["Plasma gun (supercharge)","r",4,3,5,6,"Hot,Lethal 5+,Piercing 1"],["Gun butt","m",3,4,2,3,""]]],["Kasrkin Recon-Trooper",1,2,6,4,8,0,32,[["Hot-shot lasgun","r",4,3,3,4,""],["Gun butt","m",3,4,2,3,""]]],["Kasrkin Sharpshooter",1,2,6,4,8,0,32,[["Hot-shot marksman rifle (concealed)","r",4,2,3,3,"Devastating 3,Heavy,Silent,Concealed Position"],["Hot-shot marksman rifle (mobile)","r",4,3,3,4,""],["Hot-shot marksman rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Gun butt","m",3,4,2,3,""]]],["Kasrkin Trooper",2,2,6,4,8,0,32,[["Hot-shot lasgun","r",4,3,3,4,""],["Gun butt","m",3,4,2,3,""]]],["Kasrkin Vox-Trooper",1,2,6,4,8,0,32,[["Hot-shot lasgun","r",4,3,3,4,""],["Gun butt","m",3,4,2,3,""]]]]],["Death Korps","Astra Militarum","Seek & Destroy / Security",["Guardsmen Orders","Take Aim!","Fix Bayonets!","Dig In!","Move! Move! Move!","Medic!","Mine Layer","Siege Warfare","Strategy and firefight ploys"],[["Death Korps Watchmaster",1,2,6,5,8,1,25,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Boltgun","r",4,3,3,4,""],["Plasma pistol (standard)","r",4,4,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,4,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Relic laspistol","r",4,3,2,4,"Range 8,Lethal 5+"],["Bayonet","m",4,3,2,3,""],["Chainsword","m",4,3,4,5,""],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Death Korps Trooper",4,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]],["Death Korps Bruiser",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Trench club","m",4,3,3,3,"Shock"]]],["Death Korps Confidant",1,2,6,5,7,0,25,[["Boltgun","r",4,4,3,4,""],["Lasgun","r",4,4,2,3,""],["Chainsword","m",4,4,4,5,""]]],["Death Korps Gunner",1,2,6,5,7,0,25,[["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Grenade launcher (frag)","r",4,4,2,4,"Blast 2"],["Grenade launcher (krak)","r",4,4,4,5,"Piercing 1"],["Meltagun","r",4,4,6,3,"Range 6,Devastating 4,Piercing 2"],["Plasma gun (standard)","r",4,4,4,6,"Piercing 1"],["Plasma gun (supercharge)","r",4,4,5,6,"Hot,Lethal 5+,Piercing 1"],["Bayonet","m",3,4,2,3,""]]],["Death Korps Medic",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]],["Death Korps Sniper",1,2,6,5,7,0,25,[["Long-las (mobile)","r",4,3,3,4,""],["Long-las (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Bayonet","m",3,4,2,3,""]]],["Death Korps Spotter",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Mortar barrage","r",4,4,3,5,"Blast 2,Heavy (Dash only),Silent"],["Bayonet","m",3,4,2,3,""]]],["Death Korps Zealot",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]]]],["Ratlings","Astra Militarum","Security / Infiltration",["Munitorum Contacts","Target Designation","Early Warning","Brute","Slow-witted","Tripwire","Shoot and Hide","Strategy and firefight ploys"],[["Ratling Fixer",1,2,5,5,7,1,25,[["Battle rifle","r",4,2,3,4,""],["Sniper rifle (mobile)","r",4,3,3,4,""],["Sniper rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Fists","m",3,5,1,2,""]]],["Battlemutt",1,2,6,5,4,0,25,[["Bite","m",4,3,2,4,""]]],["Bullgryn",1,2,6,4,16,0,40,[["Grenadier gauntlet","r",4,4,3,5,"Blast 2"],["Power maul","m",4,3,4,6,"Shock"],["Brute shield","m",4,3,3,4,""]]],["Ogryn",1,2,6,5,16,0,40,[["Ripper gun","r",4,3,4,5,"Range 8,Punishing"],["Bayonet","m",4,3,4,5,""]]],["Ratling Big Shot",1,2,5,5,6,0,28,[["Tankstopper rifle (mobile)","r",4,3,4,4,"Devastating 1,Heavy (Dash only),Piercing 1"],["Tankstopper rifle (stationary)","r",4,2,4,2,"Devastating 4,Heavy,Piercing 1,Severe"],["Fists","m",3,5,1,2,""]]],["Ratling Hardbit",1,2,5,5,6,0,25,[["Battle rifle","r",4,3,3,4,""],["Combat knife","m",3,3,3,5,"Balanced"]]],["Ratling Raider",1,2,5,5,6,0,25,[["Suppressed sniper rifle (mobile)","r",4,3,3,4,"Silent"],["Suppressed sniper rifle (stationary)","r",4,3,3,3,"Devastating 2,Heavy,Silent"],["Dagger","m",3,4,2,3,""]]],["Ratling Sniper",1,2,5,5,6,0,25,[["Sniper rifle (mobile)","r",4,3,3,4,""],["Sniper rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Fists","m",3,5,1,2,""]]],["Ratling Spotter",1,2,5,5,6,0,25,[["Sniper rifle (mobile)","r",4,3,3,4,""],["Sniper rifle (stationary)","r",4,3,3,3,"Devastating 3,Heavy"],["Fists","m",3,5,1,2,""]]],["Ratling Bomber",1,2,5,4,6,0,25,[["Explosive arsenal","r",5,3,4,5,"Range 3,Blast 1,Heavy (Reposition only),Limited 1,Piercing 1,Saturate"],["Sniper rifle (mobile)","r",4,3,3,4,""],["Bionic arm","m",3,5,3,4,""]]]]],["Spectre Squad","Astra Militarum","Infiltration / Recon",["Elite Fieldcraft","Camo Cloaks","Hidden Engagement","Silent Killers","Pre-Deploy","Medic!","Melta Mine","Weapons Team","Strategy and firefight ploys"],[["Veteran Sergeant",1,2,6,5,9,1,28,[["Scoped lascarbine","r",4,3,2,3,"Lethal 5+,Rending"],["Bionic arm","m",3,3,3,4,""]]],["Field Medicae",1,2,6,5,8,0,28,[["Lascarbine","r",4,3,2,3,"Rending"],["Gun butt","m",3,4,2,3,""]]],["Grenadier",1,2,6,5,8,0,28,[["Lascarbine","r",4,3,2,3,"Rending"],["Gun butt","m",3,4,2,3,""]]],["Guide",1,2,6,5,8,0,28,[["Lascarbine","r",4,3,2,3,"Rending"],["Gun butt","m",3,4,2,3,""]]],["Gunner",1,2,6,5,8,0,28,[["Meltagun","r",4,3,6,3,"Range 6,Devastating 4,Piercing 2"],["Plasma gun (standard)","r",4,3,4,6,"Piercing 1"],["Plasma gun (supercharge)","r",4,3,5,6,"Hot,Lethal 5+,Piercing 1"],["Gun butt","m",3,4,2,3,""]]],["Heavy Gunner",1,2,6,5,8,0,28,[["Missile launcher (frag)","r",4,3,3,5,"Blast 2,Heavy"],["Missile launcher (krak)","r",4,3,5,7,"Heavy,Piercing 1"],["Fists","m",3,4,2,3,""]]],["Sharpshooter",1,2,6,5,8,0,28,[["Long-las (concealed)","r",4,2,3,3,"Devastating 3,Heavy,Silent"],["Long-las (mobile)","r",4,3,3,4,""],["Long-las (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Gun butt","m",3,4,2,3,""]]],["Stub-Gunner",1,2,6,5,8,0,28,[["Autostubber (focused)","r",5,3,3,4,"Heavy (Dash only)"],["Autostubber (sweeping)","r",4,3,3,4,"Heavy (Dash only),Torrent 1"],["Fists","m",3,4,2,3,""]]],["Trooper",1,2,6,5,8,0,28,[["Lascarbine","r",4,3,2,3,"Rending"],["Gun butt","m",3,4,2,3,""]]],["Vox-Operator",1,2,6,5,8,0,28,[["Lascarbine","r",4,3,2,3,"Rending"],["Gun butt","m",3,4,2,3,""]]]]],["Tempestus Aquilons","Astra Militarum","Seek & Destroy / Recon",["Drop Insertion","Grav-Chute","Sudden Offensive","Maintain Momentum","Eye Above","Combat Stimms","Command Re-roll","Strategy and firefight ploys"],[["Aquilon Tempestor",1,3,6,4,9,1,28,[["Hot-shot laspistol","r",4,3,3,4,"Range 8"],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Aquilon Servo-Sentry",1,2,4,3,10,0,40,[["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"]]],["Aquilon Grenadier",1,2,6,4,8,0,28,[["Hot-shot laspistol","r",4,3,3,4,"Range 8"],["Melta bomb","r",4,3,5,3,"Range 3,Devastating 3,Heavy (Reposition only),Limited 1,Piercing 2"],["Fists","m",3,4,2,3,""]]],["Aquilon Gunfighter",1,2,6,4,8,0,28,[["Hot-shot laspistols (focused)","r",4,3,3,4,"Range 8,Ceaseless,Rending"],["Hot-shot laspistols (point-blank)","r",4,3,3,4,"Ceaseless"]]],["Aquilon Gunner (melta carbine)",1,2,6,4,8,0,28,[["Melta carbine","r",4,3,6,3,"Range 6,Devastating 4,Piercing 2"],["Fists","m",3,4,2,3,""]]],["Aquilon Gunner (plasma carbine)",1,2,6,4,8,0,28,[["Plasma carbine (standard)","r",4,3,4,6,"Piercing 1"],["Plasma carbine (supercharge)","r",4,3,5,6,"Hot,Lethal 5+,Piercing 1"],["Fists","m",3,4,2,3,""]]],["Aquilon Marksman",1,2,6,4,8,0,28,[["Hot-shot long-las (mobile)","r",4,3,3,4,""],["Hot-shot long-las (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Fists","m",3,4,2,3,""]]],["Aquilon Precursor",1,2,6,4,8,0,28,[["Hot-shot laspistol","r",4,3,3,4,"Range 8"],["Tempestus dagger","m",4,3,3,4,"Ceaseless,Lethal 5+"]]],["Aquilon Trooper",2,2,6,4,8,0,28,[["Hot-shot lascarbine","r",4,3,3,4,""],["Fists","m",3,4,2,3,""]]]]],["Celestian Insidiants","Adepta Sororitas","Seek & Destroy / Security",["Holy Example","Null Field","Holy Defender","Martyrdom","Anti-Psyker","Benedictions","Strategy and firefight ploys"],[["Insidiant Superior",1,3,6,3,10,1,32,[["Inferno pistol","r",4,3,4,2,"Range 3,Devastating 3,Piercing 2"],["Relic bolt pistol","r",4,3,3,5,"Range 8,Lethal 5+"],["Relic condemnor stakethrower","r",4,3,2,2,"Devastating 2,Lethal 5+,Piercing Crits 1,Silent"],["Null mace","m",4,3,4,4,"Shock"]]],["Insidiant Abjuror",1,2,6,2,11,0,32,[["Blessed sword & praesidium protectiva (offensive)","m",4,3,4,6,"Lethal 5+"]]],["Insidiant Censor",1,2,6,3,9,0,32,[["Virge of admonition","m",4,4,5,5,"Brutal,Shock"]]],["Insidiant Cremator",2,2,6,3,9,0,32,[["Hand flamer (standard)","r",4,2,3,3,"Range 6,Saturate,Torrent 1"],["Null mace","m",4,3,4,4,"Shock"]]],["Insidiant Mortisanctus",1,2,6,3,9,0,32,[["Blessed broadsword","m",4,3,4,6,"Lethal 5+,Brutal"]]],["Insidiant Reliquarius",1,2,6,3,9,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Condemnor stakethrower","r",4,3,2,2,"Devastating 1,Piercing Crits 1,Silent"],["Gun butt","m",3,3,2,3,""]]],["Insidiant Warrior",1,2,6,3,9,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Condemnor stakethrower","r",4,3,2,2,"Devastating 1,Piercing Crits 1,Silent"],["Null mace","m",4,3,4,4,"Shock"]]]]],["Novitiates","Adepta Sororitas","Security / Recon",["Inspirational Example","Medic!","Icon Bearer","Acts of Faith","Guidance","Blessing","Strategy and firefight ploys"],[["Novitiate Superior",1,3,6,3,9,1,32,[["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,4,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Relic bolt pistol","r",4,3,3,5,"Range 8,Lethal 5+"],["Gun butt","m",3,3,2,3,""],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Novitiate Condemnor",1,2,6,4,7,0,28,[["Condemnor stakethrower","r",4,3,3,3,"Devastating 2,Piercing Crits 1,Silent"],["Null rod","m",4,4,3,3,"Shock"]]],["Novitiate Dialogus",1,2,6,4,7,0,28,[["Autopistol","r",4,4,2,3,"Range 8"],["Dialogus stave","m",4,4,3,3,"Shock"]]],["Novitiate Duellist",1,2,6,4,7,0,28,[["Autopistol","r",4,4,2,3,"Range 8"],["Duelling blades","m",4,3,4,5,"Ceaseless"]]],["Novitiate Exactor",1,2,6,4,7,0,28,[["Neural whips (ranged)","r",5,3,2,3,"Range 3,Lethal 5+,Stun"],["Neural whips (melee)","m",5,3,2,3,"Lethal 5+,Shock"]]],["Novitiate Hospitaller",1,2,6,4,7,0,28,[["Autopistol","r",4,4,2,3,"Range 8"],["Surgical saw","m",4,4,2,3,"Lethal 5+,Rending"]]],["Novitiate Penitent",1,2,6,4,7,0,28,[["Autopistol","r",4,4,2,3,"Range 8"],["Penitent eviscerator","m",4,4,5,6,"Brutal"]]],["Novitiate Preceptor",1,2,6,4,7,0,28,[["Mace of the Righteous","m",4,4,5,5,"Brutal,Severe"]]],["Novitiate Pronatus",1,2,6,4,7,0,28,[["Autopistol","r",4,4,2,3,"Range 8"],["Gun butt","m",3,4,2,3,""]]],["Novitiate Reliquarius",1,2,6,4,7,0,28,[["Autopistol","r",4,4,2,3,"Range 8"],["Gun butt","m",3,4,2,3,""]]]]],["Battleclade","Adeptus Mechanicus","Infiltration / Recon",["Seeker of Divine Arcana","Omniscanner","Network Override","Noospheric Network","Breach","Strategy and firefight ploys"],[["Battleclade Technoarcheologist",1,3,6,3,9,1,32,[["Eradication pistol","r",4,3,4,2,"Range 8,Devastating 3,Lethal 5+"],["Servo-arc claw","m",4,3,3,4,"Severe,Shock"]]],["Battleclade Servitor Underseer",1,3,6,3,9,0,32,[["Master-crafted radium pistol","r",4,3,2,4,"Range 8,Balanced,Rending"],["Dataspikes","m",3,5,2,3,""]]],["Battleclade Auto-Proxy Servitor",1,2,5,4,8,0,25,[["Taser goad","m",4,4,3,4,"Lethal 5+,Shock"]]],["Battleclade Breacher Servitor",2,2,5,4,8,0,25,[["Lascutter (close range)","r",4,3,4,5,"Range 2,Lethal 5+,Piercing 2"],["Lascutter (short range)","r",4,3,4,5,"Range 6,Lethal 5+"],["Hydraulic pincer & lascutter","m",4,4,4,6,"Lethal 5+"]]],["Battleclade Combat Servitor",2,2,5,4,8,0,25,[["Incendine igniter","r",4,2,4,4,"Range 6,Saturate,Torrent 1"],["Servo-claw","m",3,4,3,4,""]]],["Battleclade Gun Servitor",1,2,5,4,11,0,32,[["Heavy arc rifle","r",5,4,4,6,"Heavy (Dash only),Piercing 1,Stun"],["Heavy bolter (focused)","r",5,4,4,5,"Heavy (Dash only),Piercing Crits 1"],["Augmetic claw","m",3,4,4,5,"Brutal"]]],["Battleclade Technomedic Servitor",1,2,5,4,8,0,25,[["Servo-chirurgic claw","m",4,4,3,4,"Rending"]]]]],["Hunter Clade","Adeptus Mechanicus","Seek & Destroy / Recon",["Canticles of the Omnissiah","Doctrina Imperatives","Control Protocol","Rad-Saturation","Strategy and firefight ploys"],[["Skitarii Ranger Alpha",1,2,6,4,8,1,25,[["Arc pistol","r",4,3,4,5,"Range 8,Piercing 1,Stun"],["Galvanic rifle","r",4,3,3,4,"Heavy (Reposition only),Piercing Crits 1"],["Phosphor blast pistol","r",4,3,3,4,"Range 8,Blast 1,Severe"],["Power weapon","m",4,3,4,6,"Lethal 5+"],["Taser goad","m",4,3,3,4,"Lethal 5+,Shock"]]],["Skitarii Ranger Diktat",1,2,6,4,7,0,25,[["Galvanic rifle","r",4,3,3,4,"Heavy (Reposition only),Piercing Crits 1"],["Gun butt","m",3,4,2,3,""]]],["Skitarii Ranger Gunner",1,2,6,4,7,0,25,[["Arc rifle","r",4,3,4,5,"Piercing 1,Stun"],["Plasma caliver (standard)","r",4,3,4,6,"Piercing 1"],["Plasma caliver (supercharge)","r",4,3,5,6,"Hot,Lethal 5+,Piercing 1"],["Transuranic arquebus (stationary)","r",4,2,4,3,"Devastating 3,Heavy,Piercing 1,Severe"],["Gun butt","m",3,4,2,3,""]]],["Skitarii Ranger Warrior",2,2,6,4,7,0,25,[["Galvanic rifle","r",4,3,3,4,"Heavy (Reposition only),Piercing Crits 1"],["Gun butt","m",3,4,2,3,""]]],["Sicarian Ruststalker Warrior",1,2,6,4,10,0,40,[["Chordclaw & transonic razor","m",5,3,4,5,"Balanced"],["Transonic blades","m",5,3,4,6,"Rending"]]]]],["Elucidian Starstriders","Agents of the Imperium","Security / Recon",["Digital Lasers","Merciless","Disruption Field","Reputation to Maintain","Loyal Companion","Medic!","Voltaghiest Array","Strategy and firefight ploys"],[["Elucia Vhane",1,3,6,4,8,1,25,[["Heirloom relic pistol","r",4,3,4,5,"Range 8,Piercing Crits 1,Seek Light"],["Monomolecular cane-rapier","m",4,3,3,6,"Lethal 5+"]]],["Canid",1,2,8,5,7,0,25,[["Vicious bite","m",4,3,3,4,"Rending"]]],["Death Cult Executioner",1,3,6,5,8,0,25,[["Dartmask","r",4,3,1,1,"Range 6,Lethal 5+,Silent,Stun"],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Lectro-Maester",1,2,6,4,8,0,25,[["Voltaic pistol","r",4,3,4,4,"Range 8,Devastating 1,Rending"],["Gun butt","m",3,4,2,3,""]]],["Rejuvenat Adept",1,2,6,4,8,0,25,[["Laspistol","r",4,4,2,3,"Range 8"],["Scalpel claw","m",3,4,3,4,"Rending"]]],["Voidmaster",1,2,6,5,8,0,25,[["Artificer shotgun (close range)","r",4,3,4,4,"Range 6"],["Artificer shotgun (long range)","r",4,5,2,2,""],["Relic laspistol","r",4,3,2,4,"Range 8,Lethal 5+"],["Gun butt","m",3,4,2,3,""]]],["Voidsman (lasgun)",2,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Gun butt","m",3,4,2,3,""]]],["Voidsman (rotor cannon)",1,2,6,5,7,0,25,[["Rotor cannon (focused)","r",5,4,4,5,"Heavy (Dash only),Rending"],["Rotor cannon (sweeping)","r",4,4,4,5,"Heavy (Dash only),Rending,Torrent 1"],["Gun butt","m",3,4,2,3,""]]]]],["Exaction Squad","Agents of the Imperium","Seek & Destroy / Security",["Ruthless Efficiency","Marked for Justice","Repress","Handler","Medic!","Strategy and firefight ploys"],[["Proctor-exactant",1,2,6,4,9,1,28,[["Combat shotgun (close range)","r",4,2,4,4,"Range 6"],["Combat shotgun (long range)","r",4,4,2,2,""],["Shotpistol","r",4,3,3,3,"Range 8"],["Dominator maul & assault shield","m",4,3,4,4,"Lethal 5+,Shock"],["Repression baton","m",3,3,2,3,""]]],["Castigator",1,2,6,4,8,0,28,[["Combat shotgun (close range)","r",4,3,4,4,"Range 6"],["Combat shotgun (long range)","r",4,5,2,2,""],["Excruciator maul","m",4,3,5,5,"Rending,Shock"]]],["Chirurgant",1,2,6,4,8,0,28,[["Combat shotgun (close range)","r",4,3,4,4,"Range 6"],["Combat shotgun (long range)","r",4,5,2,2,""],["Repression baton","m",3,4,2,3,""]]],["Gunner",1,2,6,4,8,0,28,[["Grenade launcher","r",5,4,4,5,"Piercing 1"],["Heavy stubber (focused)","r",5,4,4,5,"Heavy (Dash only)"],["Heavy stubber (sweeping)","r",4,4,4,5,"Heavy (Dash only),Torrent 1"],["Webber","r",4,3,4,5,"Range 12,Severe,Stun"],["Repression baton","m",3,4,2,3,""]]],["Leashmaster",1,2,6,4,8,0,28,[["Combat shotgun (close range)","r",4,3,4,4,"Range 6"],["Combat shotgun (long range)","r",4,5,2,2,""],["Shotpistol","r",4,4,3,3,"Range 8"],["Repression baton","m",3,4,2,3,""]]],["R-VR Cyber-mastiff",1,2,6,4,8,0,25,[["Mechanical bite","m",4,4,3,5,"Lethal 5+"]]],["Malocator",1,2,6,4,8,0,28,[["Combat shotgun (close range)","r",4,3,4,4,"Range 6"],["Combat shotgun (long range)","r",4,5,2,2,""],["Repression baton","m",3,4,2,3,""]]],["Marksman",1,2,6,4,8,0,28,[["Executioner shotgun (mobile)","r",4,3,4,4,""],["Executioner shotgun (stationary)","r",4,2,4,0,"Devastating 4,Heavy"],["Repression baton","m",3,4,2,3,""]]],["Revelatum",1,2,6,4,8,0,28,[["Scoped shotpistol (short range)","r",4,3,3,3,"Range 8,Lethal 5+"],["Scoped shotpistol (long range)","r",4,3,3,3,""],["Repression baton","m",3,4,2,3,""]]],["Subductor",1,2,6,3,8,0,28,[["Shotpistol","r",4,4,3,3,"Range 8"],["Shock maul & assault shield","m",4,4,4,4,"Shock"]]],["Vigilant",1,2,6,4,8,0,28,[["Combat shotgun (close range)","r",4,3,4,4,"Range 6"],["Combat shotgun (long range)","r",4,5,2,2,""],["Repression baton","m",3,4,2,3,""]]]]],["Imperial Navy Breachers","Agents of the Imperium","Seek & Destroy / Security",["Void Armour","Breach and Clear","Command Breach","Group Activation","Breachwall","Strategy and firefight ploys"],[["Navis Sergeant-At-Arms",1,2,6,4,9,1,25,[["Bolt pistol","r",4,4,3,4,"Range 8"],["Heirloom autopistol","r",4,3,2,4,"Range 8,Lethal 5+"],["Navis shotgun (close range)","r",4,3,3,3,"Range 6"],["Navis shotgun (long range)","r",4,5,1,2,""],["Chainsword","m",4,3,4,5,""],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Navis Armsman",3,2,6,4,8,0,25,[["Navis shotgun (close range)","r",4,3,3,3,"Range 6"],["Navis shotgun (long range)","r",4,5,1,2,""],["Navis hatchet","m",3,4,3,4,""]]],["Navis Axejack",1,2,6,4,8,0,25,[["Autopistol","r",4,4,2,3,"Range 8"],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Navis Endurant",1,2,4,2,11,0,28,[["Navis heavy shotgun (close range)","r",4,3,3,3,"Range 6,Relentless"],["Navis heavy shotgun (long range)","r",4,5,1,2,"Relentless"],["Shield bash","m",3,4,1,2,"Brutal"]]],["Navis Grenadier",1,2,6,4,8,0,25,[["Demolition charge","r",4,3,4,6,"Range 3,Blast 2,Heavy (Reposition only),Limited 1,Piercing 1,Saturate"],["Navis shotgun (close range)","r",4,3,3,3,"Range 6"],["Navis hatchet","m",3,4,3,4,""]]],["Navis Gunner",1,2,6,4,9,0,28,[["Navis las-volley (focused)","r",5,4,4,5,"Heavy (Dash only),Rending"],["Gun butt","m",3,4,2,3,""]]],["Navis Hatchcutter",1,2,6,4,8,0,25,[["Autopistol","r",4,4,2,3,"Range 8"],["Chainfist","m",4,4,5,6,"Brutal,Rending"]]],["Navis Surveyor",1,2,6,4,8,0,25,[["Navis shotgun (close range)","r",4,3,3,3,"Range 6"],["Navis hatchet","m",3,4,3,4,""]]]]],["Inquisitorial Agents","Agents of the Imperium","Any",["Consecrated Tome","Machine","Group Activation","Scrivener","Hunter","No Escape","Strategy and firefight ploys"],[["Interrogator",1,2,6,5,8,1,25,[["Extended stock relic autopistol","r",4,3,2,4,"Range 12,Lethal 5+"],["Fists","m",3,4,2,3,""]]],["Autosavant",1,2,6,4,7,0,25,[["Mechanical appendages","m",3,5,1,2,""]]],["Questkeeper",1,2,6,5,7,0,25,[["Autopistol","r",4,4,2,3,"Range 8"],["Eviscerator","m",4,4,5,6,"Brutal"]]],["Death World Veteran",1,2,6,5,7,0,25,[["Autopistol","r",4,4,2,3,"Range 8"],["Polearm","m",4,3,4,5,""]]],["Enlightener",1,2,6,5,7,0,25,[["Autopistol","r",4,4,2,3,"Range 8"],["Paired blades","m",4,3,3,5,"Balanced,Rending"]]],["Hexorcist",1,2,6,5,7,0,25,[["Shotgun","r",4,3,3,3,"Range 6"],["Fists","m",3,4,2,3,""]]],["Mystic",1,2,6,5,7,0,25,[["Autopistol","r",4,2,2,3,"Range 8,Seek"],["Fists","m",3,5,2,3,""]]],["Penal Legionnaire",1,2,6,5,7,0,25,[["Hand flamer","r",4,2,3,3,"Range 6,Saturate,Torrent 1"],["Chainsword","m",4,4,4,5,""]]],["Pistolier",1,2,6,5,7,0,25,[["Scoped plasma pistol (standard)","r",4,3,3,5,"Range 12,Piercing 1"],["Scoped plasma pistol (supercharge)","r",4,3,4,5,"Range 12,Hot,Lethal 5+,Piercing 1"],["Suppressed autopistol","r",4,3,2,3,"Range 8,Silent"],["Fists","m",3,4,2,3,""]]],["Gun Servitor (heavy bolter)",1,1,5,4,11,0,32,[["Heavy bolter (focused)","r",5,4,4,5,"Heavy (Dash only),Piercing Crits 1"],["Heavy bolter (sweeping)","r",4,4,4,5,"Heavy (Dash only),Piercing Crits 1,Torrent 1"],["Servo claw","m",3,4,4,5,""]]]]],["Sanctifiers","Agents of the Imperium","Seek & Destroy / Security",["Ministorum Sermon","Blaze","Miracle","Imperial Cult Devotion","Strategy and firefight ploys"],[["Sanctifier Confessor",1,2,6,5,10,1,32,[["Mace of Censure","m",4,3,5,5,"Brutal,Shock"]]],["Sanctifier Cherub",1,2,7,5,5,0,25,[["Incentiviser","m",3,5,1,3,"Shock"]]],["Sanctifier Conflagrator",1,2,6,5,7,0,25,[["Twin hand flamers","r",4,2,3,3,"Range 6,Saturate,Torrent 2,Blaze"],["Gun butts","m",4,4,2,3,""]]],["Sanctifier Death Cult Assassin",1,3,6,5,8,0,25,[["Throwing knives","r",4,3,2,5,"Range 6,Silent"],["Ritual blades","m",4,2,4,6,""]]],["Sanctifier Drill Abbot",1,2,6,5,7,0,25,[["Great hammer","m",4,4,4,4,"Brutal,Shock"]]],["Sanctifier Miraculist",1,2,6,4,7,0,25,[["Holy light","r",4,2,4,3,"Range 8,Devastating 3,Limited 1,Piercing 1,Saturate,Blaze"],["Fists","m",2,5,1,2,""]]],["Sanctifier Missionary",2,2,6,5,8,0,25,[["Ministorum flamer","r",4,2,4,4,"Range 8,Saturate,Torrent 2,Blaze"],["Gun butt","m",3,4,2,3,""]]],["Sanctifier Persecutor",1,2,6,5,7,0,25,[["Hand flamer","r",4,3,3,3,"Range 6,Saturate,Torrent 1,Blaze"],["Eviscerator","m",4,4,5,6,"Brutal"]]],["Sanctifier Preacher",1,2,6,5,7,0,25,[["Hand flamer","r",4,2,3,3,"Range 6,Saturate,Torrent 1,Blaze"],["Chainsword","m",4,4,4,5,""]]]]],["Deathwatch","Space Marines","Seek & Destroy / Security",["Veteran Astartes","Special Issue Ammunition","Adaptable Armoury","Strategic Command","Adaptive Swordsmanship","Strategy and firefight ploys"],[["Watch Sergeant",1,3,6,3,15,1,32,[["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,3,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Blademaster Veteran",1,3,6,3,15,0,32,[["Special issue bolt pistol","r",4,3,3,4,"Range 8,Piercing 1"],["Xenophase blade (duel)","m",5,3,4,6,"Brutal,Lethal 5+"],["Xenophase blade (phase sweep)","m",4,3,4,6,"Brutal,Lethal 5+"]]],["Breacher Veteran",1,3,5,3,18,0,40,[["Auxiliary grenade launcher (frag)","r",4,3,2,4,"Blast 2"],["Auxiliary grenade launcher (krak)","r",4,3,4,5,"Piercing 1"],["Hellstorm bolt rifle","r",4,3,4,5,"Torrent 1"],["Fists","m",4,3,3,4,""]]],["Gunner Veteran",1,3,6,3,15,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Heavy plasma incinerator (standard)","r",5,3,4,6,"Piercing 1"],["Heavy plasma incinerator (supercharge)","r",5,3,5,6,"Hot,Lethal 5+,Piercing 1"],["Fists","m",4,3,3,4,""]]],["Marksman Veteran",1,3,6,3,15,0,32,[["Stalker bolt rifle (mobile)","r",4,3,3,4,""],["Stalker bolt rifle (heavy)","r",4,2,3,5,"Heavy (Dash only),Lethal 5+,Piercing Crits 1"],["Fists","m",4,3,3,4,""]]]]],["Phobos Strike Team","Space Marines","Infiltration / Recon",["Omni-Scrambler","Terror","Astartes","Multi-Spectrum Array","Guerrilla Warfare","Strategy and firefight ploys"],[["Infiltrator Sergeant",1,3,7,3,13,1,32,[["Marksman bolt carbine","r",4,3,3,4,"Lethal 5+"],["Fists","m",4,3,3,4,""]]],["Infiltrator Commsman",1,3,7,3,12,0,32,[["Marksman bolt carbine","r",4,3,3,4,"Lethal 5+"],["Fists","m",4,3,3,4,""]]],["Infiltrator Helix Adept",1,3,7,3,12,0,32,[["Marksman bolt carbine","r",4,3,3,4,"Lethal 5+"],["Fists","m",4,3,3,4,""]]],["Infiltrator Saboteur",1,3,7,3,12,0,32,[["Marksman bolt carbine","r",4,3,3,4,"Lethal 5+"],["Remote detonator","r",4,2,5,6,"Heavy (Dash only),Limited 1,Piercing 1,Silent,Detonate"],["Fists","m",4,3,3,4,""]]],["Infiltrator Veteran",1,3,7,3,12,0,32,[["Custom bolt carbine","r",4,3,3,4,""],["Fists","m",4,3,3,4,""]]],["Infiltrator Voxbreaker",1,3,7,3,12,0,32,[["Marksman bolt carbine","r",4,3,3,4,"Lethal 5+"],["Fists","m",4,3,3,4,""]]]]],["Scout Squad","Space Marines","Infiltration / Recon",["Forward Scouting","Guerrilla Engagement","Ambush","Adaptable Training","Camo Cloak","Strategy and firefight ploys"],[["Scout Squad Sergeant",1,3,6,4,11,1,28,[["Astartes shotgun","r",4,2,4,4,"Range 6"],["Bolt pistol","r",4,3,3,4,"Range 8"],["Boltgun","r",4,3,3,4,""],["Chainsword","m",5,3,4,5,""]]],["Scout Heavy Gunner (heavy bolter)",1,2,6,4,10,0,28,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Heavy bolter (focused)","r",5,3,4,5,"Heavy (Dash only),Piercing Crits 1"],["Heavy bolter (sweeping)","r",4,3,4,5,"Heavy (Dash only),Piercing Crits 1,Torrent 1"],["Fists","m",3,3,3,4,""]]],["Scout Hunter",1,2,6,4,10,0,28,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Combat blade","m",4,3,4,5,""]]],["Scout Sniper",1,2,6,4,10,0,28,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Sniper rifle (mobile)","r",4,3,3,4,""],["Sniper rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy (Dash only),Silent"],["Fists","m",3,3,3,4,""]]],["Scout Tracker",1,2,6,4,10,0,28,[["Boltgun","r",4,3,3,4,""],["Fists","m",3,3,3,4,""]]],["Scout Warrior",3,2,6,4,10,0,28,[["Astartes shotgun","r",4,2,4,4,"Range 6"],["Bolt pistol","r",4,3,3,4,"Range 8"],["Boltgun","r",4,3,3,4,""],["Combat blade","m",4,3,4,5,""]]]]],["Wolf Scouts","Space Marines","Seek & Destroy / Recon",["Lupine Guile","Grizzled Veteran","Instinctive Predator","Pounce","Strategy and firefight ploys"],[["Pack Leader",1,3,7,3,13,1,32,[["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,3,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Fangbearer",1,3,7,3,13,0,32,[["Absolvor bolt pistol","r",4,3,4,5,"Range 8,Piercing Crits 1"],["Combat blade","m",5,3,4,5,""]]],["Frosteye",1,3,7,3,13,0,32,[["Instigator bolt carbine","r",4,3,3,4,"Piercing Crits 1,Silent"],["Combat blade","m",4,3,4,5,""]]],["Gunner",1,3,7,3,13,0,32,[["Plasma gun (standard)","r",4,3,4,6,"Piercing 1"],["Plasma gun (supercharge)","r",5,3,5,6,"Hot,Lethal 5+,Piercing 1"],["Combat blade","m",4,3,4,5,""]]],["Hunter",1,3,7,3,13,0,32,[["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,3,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Combat blade","m",5,3,4,5,""]]],["Fenrisian Wolf",1,2,8,5,9,0,50,[["Fangs","m",4,3,4,5,"Rending"]]]]],["Gellerpox Infected","Chaos Daemons","Seek & Destroy / Security",["Techno-Curse","Nightmare Hulks","Revoltingly Resilient","Mutoid Vermin","Group Activation","Strategy and firefight ploys"],[["Vulgrar Thrice-Cursed",1,2,5,5,21,1,40,[["Pyregut (standard)","r",5,2,3,3,"Range 6,Saturate,Torrent 2"],["Fleshmelded weapons","m",5,3,4,5,""]]],["Bloatspawn",1,2,5,5,20,0,40,[["Mutant tentacles","r",5,4,3,4,"Range 3,Torrent 1"],["Mutant claw & tentacles (slashing)","m",6,4,3,4,""]]],["Fleshscreamer",1,2,5,5,20,0,40,[["Mutant fist and cleaver (lopping blow)","m",1,3,8,9,"Lethal 5+"],["Mutant fist and cleaver (slashing)","m",5,4,5,6,""]]],["Lumberghast",1,2,5,5,20,0,40,[["Mutant claw","m",4,4,6,7,"Brutal"]]],["Glitchling",3,2,6,6,3,0,25,[["Diseased effluence","r",4,4,2,2,"Range 6"],["Diseased nippers","m",3,4,1,2,""]]],["Mutant",3,2,5,5,7,0,25,[["Frag grenade","r",4,4,2,4,"Range 6,Blast 2,Limited 1,Saturate"],["Heavy axe","m",3,4,4,5,"Brutal"],["Improvised weapon","m",4,4,3,4,"Ceaseless"]]]]],["Murderwing","Chaos Space Marines","Seek & Destroy / Recon",["Jump Pack","Boost Actions","Astartes","Path to Damnation","Slice the Veil","Strategy and firefight ploys"],[["Murderwing Chaos Lord",1,3,6,3,15,1,40,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Plasma pistol (supercharge)","r",4,3,4,5,"Range 8,Hot,Lethal 5+,Piercing 1"],["Lightning claw","m",5,3,4,5,"Lethal 5+,Rending"],["Power fist","m",4,3,5,7,"Brutal,Shock"]]],["Murderwing Curseclaw",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Mutated claws","m",5,3,4,5,"Rending"]]],["Murderwing Depredator",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Great chainaxe","m",5,4,5,7,"Brutal"]]],["Murderwing Huntmaster",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Murderwing Skysear",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Meltagun","r",4,3,6,3,"Range 6,Devastating 4,Piercing 2"],["Plasma gun (standard)","r",4,3,4,6,"Piercing 1"],["Fists","m",4,3,3,4,""]]],["Murderwing Warp Talon",1,3,6,3,14,0,32,[["Lightning claws","m",5,3,4,5,"Ceaseless,Lethal 5+,Rending"]]]]],["Nemesis Claw","Chaos Space Marines","Seek & Destroy / Infiltration",["Astartes","In Midnight Clad","Prescience","Flay Them Alive","Terrorchem","Strategy and firefight ploys"],[["Night Lord Visionary",1,3,6,3,15,1,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Plasma pistol (standard)","r",4,3,3,5,"Range 8,Piercing 1"],["Nostraman chainblade","m",5,3,4,5,"Rending"],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Night Lord Fearmonger",1,3,6,3,14,0,32,[["Scoped bolt pistol (short range)","r",4,3,3,4,"Range 8,Lethal 5+"],["Scoped bolt pistol (long range)","r",4,3,3,4,""],["Tainted blade","m",5,3,3,5,""]]],["Night Lord Gunner",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Meltagun","r",4,3,6,3,"Range 6,Devastating 4,Piercing 2"],["Plasma gun (standard)","r",4,3,4,6,"Piercing 1"],["Fists","m",4,3,3,4,""]]],["Night Lord Heavy Gunner",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Heavy bolter (focused)","r",5,3,4,5,"Heavy (Reposition only),Piercing Crits 1"],["Heavy bolter (sweeping)","r",4,3,4,5,"Heavy (Reposition only),Piercing Crits 1,Torrent 1"],["Fists","m",4,3,3,4,""]]],["Night Lord Screecher",1,3,6,3,14,0,32,[["Lightning claws","m",5,3,4,5,"Ceaseless,Lethal 5+"]]],["Night Lord Skinthief",1,3,6,3,14,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Nostraman chainglaive","m",5,3,4,6,"Rending"]]]]],["Blooded","Cultists","Seek & Destroy / Infiltration",["Blooded Icon","Lead With Strength","Explosive Demise","Unholy Sustenance","Strategy and firefight ploys"],[["Traitor Chieftain",1,2,6,5,8,1,25,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Chainsword","m",4,3,4,5,""]]],["Traitor Brimstone Grenadier",1,2,6,5,7,0,25,[["Diabolyk bomb","r",4,3,4,3,"Range 6,Blast 2,Devastating 2,Limited 1,Heavy (Reposition only),Piercing 1,Saturate"],["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]],["Traitor Butcher",1,2,6,5,8,0,25,[["Power weapon & cleaver","m",4,3,4,6,"Ceaseless,Lethal 5+"]]],["Traitor Commsman",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]],["Traitor Corpseman",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Stimm needle","m",3,5,1,4,"Lethal 5+"]]],["Traitor Enforcer",1,2,6,4,9,0,32,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Power fist","m",4,4,5,7,"Brutal"]]],["Traitor Flenser",1,2,6,5,7,0,25,[["Skinning blades","m",4,3,3,4,"Ceaseless"]]],["Traitor Gunner",1,2,6,5,7,0,25,[["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Bayonet","m",3,4,2,3,""]]],["Traitor Sharpshooter",1,2,6,5,7,0,25,[["Long-las (mobile)","r",4,3,3,4,""],["Long-las (stationary)","r",4,2,3,3,"Devastating 1,Heavy (Dash only),Silent"],["Bayonet","m",3,4,2,3,""]]],["Traitor Trench Sweeper",1,2,6,4,9,0,25,[["Shotgun","r",4,3,3,3,"Range 6"],["Bayonet & shield","m",3,3,2,3,""]]],["Traitor Trooper",2,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]]]],["Chaos Cult","Cultists","Seek & Destroy / Infiltration",["Mutation","Accursed Gifts","Group Activation","Incite Slaughter","Ruinous Icon","Strategy and firefight ploys"],[["Cult Demagogue",1,2,6,5,8,1,32,[["Pistol","r",4,4,2,3,"Range 8"],["Diabolical stave (melee)","m",4,4,3,6,"Shock,Stun"]]],["Blessed Blade",2,2,6,5,8,0,28,[["Commune blade","m",4,4,4,6,"Lethal 5+"]]],["Chaos Devotee",8,2,6,5,7,0,25,[["Pistol","r",4,4,2,3,"Range 8"],["Crude melee weapon","m",4,4,2,3,""]]],["Iconarch",1,2,6,5,8,0,32,[["Burning censer","r",4,2,4,4,"Range 5,Saturate,Torrent 2"],["Crude melee weapon","m",3,4,2,3,""]]],["Mindwitch",1,2,6,5,8,0,32,[["Infernal gaze","r",5,3,0,0,"Psychic,Range 6,Devastating 2,Lethal 3+"],["Fists","m",3,5,1,2,""]]]]],["Fellgor Ravager","Cultists","Seek & Destroy / Recon",["Frenzy","Ambush","Violent Temperament","Ruthless Rampage","Bloodsense","Strategy and firefight ploys"],[["Fellgor Ironhorn",1,2,6,5,11,1,32,[["Corrupted pistol","r",4,4,3,5,"Range 8,Rending"],["Corrupted chainsword","m",4,3,4,5,"Rending"]]],["Fellgor Deathknell",1,2,6,4,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Bludgeon","m",4,3,4,4,"Brutal"]]],["Fellgor Fluxbray",1,2,6,5,10,0,32,[["Triple cleavers","m",4,3,4,5,"Ceaseless"]]],["Fellgor Gnarlscar",1,2,6,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Bionic fist","m",4,3,4,5,"Brutal"]]],["Fellgor Gorehorn",1,2,6,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Skullcleaver","m",4,3,4,5,"Lethal 5+"]]],["Fellgor Herd-Goad",1,2,6,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Crackthorn whip (ranged)","r",4,2,2,3,"Range 3,Lethal 4+,Stun"],["Crackthorn whip (melee)","m",4,3,2,3,"Lethal 4+,Shock"]]],["Fellgor Mangler",1,2,6,5,10,0,32,[["Vicious claws","m",4,4,4,6,"Ceaseless"]]],["Fellgor Shaman",1,2,6,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Tech-curse","r",4,3,1,3,"Psychic,Rending,Saturate,Seek Light"],["Braystave","m",4,3,3,5,"Shock"]]],["Fellgor Toxhorn",1,2,6,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Cleaver","m",4,3,4,5,""]]],["Fellgor Vandal",1,2,6,5,10,0,32,[["Mancrusher","m",4,4,5,5,"Brutal"]]]]],["Warpcoven","Thousand Sons","Security / Recon",["Boons of Tzeentch","Astartes","Sorcerous Automata","Protected by Fate","Strategy and firefight ploys"],[["Sorcerer of Destiny",1,3,6,3,15,1,32,[["Doombolt","r",4,3,4,2,"Psychic,Devastating 2,Lethal 5+"],["Inferno bolt pistol","r",4,3,3,4,"Range 8,Piercing 1"],["Warpflame pistol","r",4,2,3,3,"Range 6,Piercing 1,Torrent 1"],["Force stave","m",4,3,4,6,"Psychic,Shock"],["Prosperine khopesh","m",5,3,4,6,"Lethal 5+"]]],["Rubric Marine Gunner",1,3,5,2,14,0,32,[["Soulreaper cannon (focused)","r",5,3,4,5,"Piercing 1"],["Soulreaper cannon (sweeping)","r",4,3,4,5,"Piercing 1,Torrent 1"],["Warpflamer","r",4,2,4,4,"Range 8,Saturate,Piercing 1,Torrent 2"],["Fists","m",3,3,3,4,""]]],["Rubric Marine Warrior",1,3,5,2,14,0,32,[["Inferno boltgun","r",4,3,3,4,"Piercing 1"],["Fists","m",3,3,3,4,""]]],["Tzaangor Champion",1,2,6,5,10,0,32,[["Greataxe","m",4,3,4,5,"Brutal,Lethal 5+"],["Greatblade","m",4,3,4,5,"Lethal 5+,Rending"]]],["Tzaangor Warrior",1,2,6,5,9,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Chainsword","m",4,4,4,5,""]]]]],["Goremonger","World Eaters","Seek & Destroy / Recon",["Runes of Khorne","Gore Tanks","Sanguavitae","Enhanced Violence","Hunt for Blood","Strategy and firefight ploys"],[["Goremonger Blood Herald",1,2,7,5,11,1,32,[["Icon of Khorne","r",4,2,4,4,"Range 8,Saturate"],["Chainblade","m",4,3,4,5,"Rending"]]],["Goremonger Aspirant",2,2,7,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Chainglaive","m",4,3,4,5,"Rending"]]],["Goremonger Bloodtaker",1,2,7,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Ritual blade","m",4,3,3,5,""]]],["Goremonger Impaler",1,2,7,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Fleshskewer (ranged)","r",4,3,4,5,"Range 8,Piercing Crits 1,Stun"],["Fleshskewer (stab)","m",4,3,3,4,""]]],["Goremonger Inciter",1,2,7,5,10,0,32,[["Dual autopistols (focused)","r",4,3,2,2,"Range 8,Ceaseless,Devastating 1,Rending"],["Dual autopistols (point-blank)","r",4,3,3,4,"Ceaseless,Rending"]]],["Goremonger Skullclaimer",1,2,7,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Great chainaxe","m",4,3,5,6,"Brutal"]]],["Goremonger Stalker",1,2,7,5,10,0,32,[["Autopistol","r",4,4,2,3,"Range 8"],["Pickrippers","m",4,3,4,5,"Rending"]]]]],["Corsair Voidscarred","Corsairs","Infiltration / Recon",["Aeldari Raiders","Piratical Profiteers","Mistfield","Runes of Guidance","Strategy and firefight ploys"],[["Voidscarred Felarch",1,2,7,4,9,1,28,[["Neuro disruptor","r",4,3,4,5,"Range 8,Piercing 1,Stun"],["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Shuriken rifle","r",4,3,3,4,"Rending"],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Voidscarred Warrior",2,2,7,4,8,0,28,[["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Shuriken rifle","r",4,3,3,4,"Rending"],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Voidscarred Fate Dealer",1,2,7,4,8,0,28,[["Ranger long rifle (mobile)","r",4,3,3,4,""],["Ranger long rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy,Silent"],["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"]]],["Voidscarred Kurnathi",1,2,7,4,8,0,28,[["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Dual power weapons","m",4,3,4,6,"Ceaseless,Lethal 5+"]]],["Voidscarred Kurnite Hunter",1,2,7,4,8,0,28,[["Faolchu","r",4,3,1,2,"Rending,Saturate,Seek Light,Silent"],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Voidscarred Shade Runner",1,2,7,4,8,0,28,[["Throwing blades","r",4,3,2,4,"Range 6,Silent"],["Hekatarii blades","m",4,3,3,5,"Ceaseless,Lethal 5+"]]],["Voidscarred Starstorm Duellist",1,2,7,4,8,0,28,[["Fusion pistol","r",4,3,5,3,"Range 3,Devastating 3,Piercing 2"],["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"]]],["Voidscarred Way Seeker",1,2,7,4,8,0,28,[["Freezing grasp","r",4,3,1,2,"Psychic,Severe,Silent,Stun"],["Lightning strike","r",4,3,4,3,"Psychic,Devastating 2"],["Witch staff","m",4,3,3,5,"Psychic,Shock"]]]]],["Blades of Khaine","Craftworlds","Seek & Destroy / Recon",["Aspect Techniques","Shimmershield","Strategy and firefight ploys"],[["Dire Avenger Exarch",1,3,7,3,9,1,28,[["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Twin shuriken catapult","r",4,3,3,4,"Ceaseless,Rending"],["Diresword","m",5,3,4,5,"Lethal 5+,Rending"],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Howling Banshee Exarch",1,3,7,3,9,0,28,[["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Executioner","m",5,3,3,7,"Lethal 5+"],["Mirrorswords","m",5,3,4,6,"Ceaseless,Lethal 5+"]]],["Striking Scorpion Exarch",1,3,7,3,9,0,28,[["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Biting blade","m",5,3,5,6,"Rending"],["Scorpion's claw and chainsword","m",5,3,4,6,"Brutal,Lethal 5+"]]]]],["Hand of the Archon","Drukhari","Seek & Destroy / Recon",["Power From Pain","Invigorations","Torturous Vision","Brutal Display","Strategy and firefight ploys"],[["Kabalite Archsybarite",1,2,7,4,9,1,25,[["Splinter pistol","r",4,3,2,4,"Range 8,Lethal 5+"],["Power weapon","m",4,3,4,6,"Lethal 5+"]]],["Kabalite Agent",1,2,7,4,8,0,25,[["Splinter rifle","r",4,3,2,4,"Lethal 5+"],["Array of blades","m",3,3,3,4,""]]],["Kabalite Crimson Duellist",1,2,7,4,8,0,25,[["Splinter pistol","r",4,3,2,4,"Range 8,Lethal 5+"],["Razorflail","m",4,2,4,5,"Brutal"]]],["Kabalite Disciple of Yaelindra",1,2,7,4,8,0,25,[["Stinger pistol","r",4,3,3,5,"Range 8,Lethal 5+"],["Array of blades","m",3,3,3,4,""]]],["Kabalite Elixicant",1,2,7,4,8,0,25,[["Splinter rifle","r",4,3,2,4,"Lethal 5+"],["Array of blades","m",3,3,3,4,""]]],["Kabalite Flayer",1,2,7,4,8,0,25,[["Pain sculptors","m",4,3,4,5,"Ceaseless"]]],["Kabalite Gunner",1,2,7,4,8,0,25,[["Blaster","r",4,3,4,5,"Piercing 2"],["Array of blades","m",3,3,3,4,""]]],["Kabalite Heavy Gunner",1,2,7,4,8,0,25,[["Dark lance","r",4,3,6,7,"Heavy (Dash only),Piercing 2"],["Array of blades","m",3,3,3,4,""]]],["Kabalite Skysplinter Assassin",1,2,7,4,8,0,25,[["Shardcarbine","r",4,2,2,2,"Devastating 2,Lethal 5+"],["Array of blades","m",3,3,3,4,""]]]]],["Mandrakes","Drukhari","Infiltration / Recon",["Soulstrike","Shadow Passage","Umbral Entities","Within Shadow","Strategy and firefight ploys"],[["Mandrake Nightfiend",1,2,7,5,9,1,28,[["Baleblast","r",4,3,3,4,""],["Huskblade","m",5,3,4,6,"Lethal 5+,Shock"]]],["Mandrake Abyssal",1,2,7,5,8,0,28,[["Balesurge (burn)","r",5,3,3,4,"Lethal 5+"],["Glimmersteel blade","m",4,3,4,5,"Lethal 5+"]]],["Mandrake Chooser of the Flesh",1,2,7,5,8,0,28,[["Baleblast","r",4,3,3,4,""],["Baleblade","m",4,3,5,6,"Brutal,Lethal 5+"]]],["Mandrake Dirgemaw",1,2,7,5,8,0,28,[["Baleblast","r",4,3,3,4,""],["Horrifying scream","r",5,2,2,2,"Range 6,Devastating 2,Seek Light,Stun"],["Glimmersteel blade","m",4,3,4,5,"Lethal 5+"]]],["Mandrake Shadeweaver",1,2,7,5,8,0,28,[["Baleblast","r",4,3,3,4,""],["Glimmersteel blade","m",4,3,4,5,"Lethal 5+"]]],["Mandrake Warrior",4,2,7,5,8,0,28,[["Baleblast","r",4,3,3,4,""],["Glimmersteel blade","m",4,3,4,5,"Lethal 5+"]]]]],["Exodite Dragon Masters","Exodites","Seek & Destroy / Recon",["Drakesteed Agility","Draconic Cavalry Tactics","Mercurial Speed","Preternatural Evasion","Strategy and firefight ploys"],[["Dragon Master Clanblade",1,4,12,3,24,1,75,[["Solar carbine","r",4,3,3,3,"Devastating 1"],["Drakesteed fangs & talons","m",6,3,3,5,"Brutal"],["Moonblades","m",5,3,4,6,"Lethal 5+"]]],["Dragon Master Leystalker",1,4,12,3,24,0,75,[["Long rifle (mobile)","r",4,3,3,3,"Devastating 1"],["Long rifle (stationary)","r",4,2,3,3,"Devastating 3"],["Drakesteed fangs & talons","m",6,3,3,5,"Brutal"]]],["Dragon Master Stonesinger",1,4,12,3,24,0,75,[["Venomcrest spit","r",4,3,3,4,"Range 8,Severe,Torrent 2"],["Drakesteed fangs & talons","m",6,3,3,5,"Brutal"],["Stone stave","m",4,3,3,5,"Psychic,Lethal 5+,Shock,Stun"]]],["Drakolithe",2,2,8,5,7,0,32,[["Fangs & talons","m",4,3,3,4,"Rending"]]]]],["Void-dancer Troupe","Harlequins","Infiltration / Recon",["Saedath","Harlequin's Panoply","Luck of the Laughing God","Fog of Dreams","Strategy and firefight ploys"],[["Lead Player",1,3,7,4,9,1,25,[["Fusion pistol","r",4,3,5,3,"Range 3,Devastating 3,Piercing 2"],["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Blade","m",5,3,4,6,""],["Kiss","m",5,3,3,7,""],["Power weapon","m",5,3,4,6,"Lethal 5+"]]],["Death Jester",1,3,7,4,9,0,25,[["Shrieker cannon (focused)","r",5,3,4,5,"Rending,Heavy (Reposition only)"],["Shrieker cannon (sweeping)","r",4,3,4,5,"Rending,Heavy (Dash only),Torrent 2"],["Shrieker blade","m",4,3,3,4,"Rending"]]],["Player",5,3,7,4,8,0,25,[["Fusion pistol","r",4,3,5,3,"Range 3,Devastating 3,Piercing 2"],["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Caress","m",5,3,4,5,"Rending"],["Embrace","m",5,3,4,5,"Brutal"]]],["Shadowseer",1,3,7,4,9,0,25,[["Hallucinogen grenade","r",4,3,1,1,"Range 6,Blast 2,Lethal 5+,Seek Light,Silent,Stun"],["Shuriken pistol","r",4,3,3,4,"Range 8,Rending"],["Miststave","m",4,3,4,4,"Shock"]]]]],["Brood Brother","Genestealer Cults","Security / Infiltration",["Crossfire","Ruthless Coordination","Unquestioning Loyalty","Medic!","Group Activation","Strategy and firefight ploys"],[["Brood Brother Commander",1,2,6,5,8,1,25,[["Bolt pistol","r",4,3,3,4,"Range 8"],["Chainsword & claw","m",4,3,4,5,"Balanced,Rending"]]],["Brood Brother Trooper",3,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]],["Brood Brother Agitator",1,2,6,5,7,0,25,[["Shock maul","m",4,4,4,4,"Shock"]]],["Brood Brother Gunner",1,2,6,5,7,0,25,[["Flamer","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Bayonet","m",3,4,2,3,""]]],["Brood Brother Iconward",1,2,6,5,7,0,25,[["Large knife","m",4,4,3,5,""]]],["Brood Brother Knife Fighter",1,2,6,5,7,0,25,[["Poisoned fighting knives","m",4,3,3,4,"Ceaseless,Lethal 5+"]]],["Brood Brother Medic",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]],["Brood Brother Sapper",1,2,6,5,7,0,25,[["Demolition charge","r",4,3,4,6,"Range 3,Blast 2,Heavy (Reposition only),Limited 1,Piercing 1,Saturate"],["Bayonet","m",3,4,2,3,""]]],["Brood Brother Sniper",1,2,6,5,7,0,25,[["Sniper rifle (mobile)","r",4,3,3,4,""],["Sniper rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy"],["Fists","m",3,4,2,3,""]]],["Brood Brother Veteran",1,2,6,5,7,0,25,[["Combat shotgun (close range)","r",4,3,4,4,"Range 6"],["Combat shotgun (long range)","r",4,5,2,2,""],["Bayonet & claw","m",3,4,2,3,"Balanced"]]],["Brood Brother Vox-Operator",1,2,6,5,7,0,25,[["Lasgun","r",4,4,2,3,""],["Bayonet","m",3,4,2,3,""]]]]],["Wyrmblade","Genestealer Cults","Seek & Destroy / Infiltration",["Familiar Territory","Cult Agent","Cult Ambush","Group Activation","Strategy and firefight ploys"],[["Neophyte Leader",1,2,6,5,8,1,25,[["Shotgun","r",4,2,3,3,"Range 6"],["Power pick","m",4,3,4,5,"Rending"],["Gun butt","m",3,4,2,3,""]]],["Neophyte Gunner",2,2,6,5,7,0,25,[["Grenade launcher (frag)","r",4,4,2,4,"Blast 2"],["Grenade launcher (krak)","r",4,4,4,5,"Piercing 1"],["Gun butt","m",3,4,2,3,""]]],["Neophyte Heavy Gunner",2,2,6,5,7,0,32,[["Mining laser","r",5,4,5,6,"Heavy (Dash only),Piercing 1"],["Gun butt","m",3,4,2,3,""]]],["Neophyte Icon Bearer",1,2,6,5,7,0,25,[["Shotgun","r",4,3,3,3,"Range 6"],["Gun butt","m",3,4,2,3,""]]],["Neophyte Warrior",8,2,6,5,7,0,25,[["Autogun","r",4,4,2,3,""],["Gun butt","m",3,4,2,3,""]]]]],["Hearthkyn Salvager","Leagues of Votann","Security / Recon",["Grudge","Knux Smash","Brawler","Medic!","Eye of the Ancestors","Strategy and firefight ploys"],[["Hearthkyn Theyn",1,2,5,3,9,1,28,[["Autoch-pattern bolt pistol","r",4,3,3,4,"Range 8,Accurate 1"],["Bolt revolver","r",4,3,3,5,"Range 8"],["Ion blaster","r",4,4,3,4,"Piercing Crits 1"],["Concussion gauntlet","m",4,4,5,7,"Brutal,Shock"],["Plasma weapon","m",4,3,4,6,"Lethal 5+"]]],["Hearthkyn Dozr",2,2,5,3,8,0,28,[["Autoch-pattern bolt pistol","r",4,4,3,4,"Range 8,Accurate 1"],["Concussion knux","m",4,3,4,4,"Ceaseless,Lethal 5+,Shock"]]],["Hearthkyn Field Medic",1,2,5,3,8,0,28,[["Bolt revolver","r",4,4,3,5,"Range 8"],["Plasma Knife","m",4,4,3,5,"Lethal 5+"]]],["Hearthkyn Grenadier",1,2,5,3,8,0,28,[["Autoch-pattern bolt pistol","r",4,4,3,4,"Range 8,Accurate 1"],["C8 HX charge","r",4,3,4,6,"Range 4,Blast 1,Heavy (Reposition only),Limited 1,Piercing 1,Saturate"],["Fists","m",3,4,2,3,""]]],["Hearthkyn Gunner",2,2,5,3,8,0,28,[["EtaCarn plasma beamer","r",4,4,5,6,"Piercing 1"],["HYLas auto rifle","r",4,4,4,5,"Ceaseless,Rending"],["L7 missile launcher (blast)","r",4,4,3,5,"Blast 2"],["L7 missile launcher (focused)","r",4,4,5,6,"Piercing 1"],["Magna rail rifle","r",4,4,4,2,"Devastating 3,Heavy (Dash only),Piercing 2"],["Fists","m",3,4,2,3,""]]],["Hearthkyn Kinlynk",1,2,5,3,8,0,28,[["Autoch-pattern bolter","r",4,4,3,4,"Accurate 1"],["Ion blaster","r",4,4,3,4,"Piercing Crits 1"],["Fists","m",3,4,2,3,""]]],["Hearthkyn Lugger",1,2,5,3,8,0,28,[["Autoch-pattern bolter","r",4,4,3,4,"Accurate 1"],["Fists","m",3,4,2,3,""]]],["Hearthkyn Warrior",1,2,5,3,8,0,28,[["Autoch-pattern bolter","r",4,4,3,4,"Accurate 1"],["Fists","m",3,4,2,3,""]]]]],["Hernkyn Yaegir","Leagues of Votann","Seek & Destroy / Infiltration",["Resourceful","Dauntless Explorers","Outright Conviction","Minefield","Stalker","Strategy and firefight ploys"],[["Yaegir Theyn",1,2,5,4,9,1,28,[["Bolt revolver","r",4,3,3,5,"Range 8"],["Bolt shotgun (short range)","r",4,3,4,4,"Range 6"],["Bolt shotgun (long range)","r",4,5,2,3,""],["Plasma Knife","m",4,3,3,5,"Lethal 5+"]]],["Yaegir Bladekyn",1,2,5,4,8,0,28,[["Throwing plasma knife","r",4,3,3,5,"Range 6,Lethal 5+,Limited 1,Silent"],["Dual plasma knives","m",4,3,3,5,"Ceaseless,Lethal 5+"]]],["Yaegir Bombast",1,2,5,4,8,0,28,[["Wroughtlock revolvers","r",4,3,3,5,"Range 9,Ceaseless,Lethal 5+"],["Fists","m",3,4,2,3,""]]],["Yaegir Gunner",1,2,5,4,8,0,28,[["APM launcher (armour piercing)","r",5,4,4,5,"Heavy (Reposition only),Piercing 1"],["APM launcher (high explosive)","r",5,4,2,4,"Blast 3,Heavy (Reposition only)"],["Fists","m",3,4,2,3,""]]],["Yaegir Ironbraek",1,2,5,4,8,0,28,[["Bolt revolver","r",4,4,3,5,"Range 8"],["Entrencher","m",3,4,3,4,""]]],["Yaegir Riflekyn",1,2,5,4,8,0,28,[["Magna-coil rifle (mobile)","r",4,3,3,4,"Heavy (Reposition only),Piercing 1"],["Magna-coil rifle (stationary)","r",4,2,3,3,"Devastating 3,Heavy,Piercing 1"],["Fists","m",3,4,2,3,""]]],["Yaegir Tracker",1,2,5,4,8,0,28,[["SiNR handbow","r",4,4,3,5,"Silent"],["Throwing hatchet","r",4,3,3,5,"Range 6,Limited 1,Rending,Silent"],["Hatchet","m",4,3,4,5,""]]],["Yaegir Warrior",2,2,5,4,8,0,28,[["Bolt revolver","r",4,4,3,5,"Range 8"],["Bolt shotgun (short range)","r",4,3,4,4,"Range 6"],["Fists","m",3,4,2,3,""],["Plasma Knife","m",4,4,3,5,"Lethal 5+"]]]]],["Canoptek Circle","Necrons","Security / Recon",["Obelisk Node Matrix","Reanimate","Aggressive Defence","Expendable Construct","Steadfast","Strategy and firefight ploys"],[["Geomancer",1,3,6,3,14,1,50,[["Tremorglaive (quake)","r",5,3,1,2,"Blast 2,Seek Light,Stun"],["Tremorglaive (part matter)","m",4,3,4,5,"Piercing 1,Piercing Crits 2"],["Tremorglaive (sweep)","m",4,4,4,5,"Severe,Shock,Stun"]]],["Tomb Crawler",2,2,5,3,18,0,50,[["Twin gauss reapers (focused)","r",5,4,4,5,"Piercing 1,Severe"],["Twin gauss reapers (sweeping)","r",4,4,4,5,"Piercing 1,Severe,Torrent 1"],["Claws","m",4,4,4,4,""]]],["Macrocyte Accelerator",1,2,7,4,7,0,28,[["Spark","r",4,4,2,3,"Range 4,Piercing 1"],["Claws & spark","m",3,4,3,4,"Lethal 5+,Stun"]]],["Macrocyte Reanimator",1,2,7,4,7,0,28,[["Atomiser beam","r",4,4,3,4,"Range 6,Lethal 5+"],["Claws & tail","m",4,4,3,4,""]]],["Macrocyte Warrior",3,2,7,4,7,0,28,[["Gauss scalpel","r",4,4,2,3,"Piercing 1"],["Tesla caster (focused)","r",4,4,2,3,""],["Claws & tail","m",3,4,3,4,""]]]]],["Hierotek Circle","Necrons","Security / Recon",["Reanimation Protocols","Magnify","Living Metal","Steadfast","Strategy and firefight ploys"],[["Chronomancer",1,3,6,3,14,1,40,[["Aeonstave (ranged)","r",5,3,3,3,"Blast 2,Lethal 5+,Stun"],["Aeonstave (melee)","m",4,4,3,4,"Lethal 5+,Shock"]]],["Plasmacyte Accelerator",1,2,7,5,5,0,25,[["Spark","r",4,4,2,3,"Range 4,Piercing 1"],["Claws","m",3,5,1,2,""]]],["Plasmacyte Reanimator",1,2,7,5,5,0,25,[["Atomiser beam","r",4,4,3,4,"Range 6,Lethal 5+"],["Claws","m",3,5,1,2,""]]],["Apprentek",1,3,6,3,11,0,32,[["Arcane conduit (ranged)","r",4,3,4,5,"Piercing 1"],["Arcane conduit (melee)","m",3,4,3,5,""]]],["Deathmark",2,2,5,3,10,0,32,[["Synaptic disintegrator","r",4,2,4,3,"Devastating 2,Heavy (Dash only),Piercing 1,Severe"],["Fists","m",3,3,3,4,""]]],["Immortal Despotek",1,2,5,3,11,0,32,[["Gauss blaster","r",4,3,4,5,"Piercing 1"],["Bayonet","m",4,3,3,4,""]]],["Immortal Guardian",1,2,5,3,10,0,32,[["Gauss blaster","r",4,3,4,5,"Piercing 1"],["Bayonet","m",4,3,3,4,""]]]]],["Farstalker Kinband","T'au Empire","Infiltration / Recon",["Farstalker","Call The Kill","Victory Shriek","Quick Draw","Strategy and firefight ploys"],[["Kroot Kill-Broker",1,2,6,5,9,1,32,[["Kroot rifle","r",4,3,3,4,""],["Pulse weapon","r",4,4,4,5,""],["Ritual blade","m",4,3,4,5,""]]],["Kroot Bow-Hunter",1,2,6,5,8,0,28,[["Accelerator bow (fused arrow)","r",4,3,4,5,"Piercing 1"],["Accelerator bow (glide arrow)","r",4,3,3,4,"Silent"],["Blade","m",3,3,3,5,""]]],["Kroot Cold-Blood",1,2,6,5,9,0,28,[["Kroot rifle","r",4,3,3,4,""],["Blade","m",3,3,3,5,""]]],["Kroot Cut-Skin",1,2,6,5,8,0,28,[["Cut-skin's blades","m",4,3,3,5,"Ceaseless,Lethal 5+"]]],["Kroot Hound",1,2,8,5,7,0,28,[["Ripping fangs","m",4,3,3,4,"Rending"]]],["Kroot Long-Sight",1,2,6,5,8,0,28,[["Kroot hunting rifle (mobile)","r",4,3,3,4,""],["Kroot hunting rifle (stationary)","r",4,2,3,3,"Heavy,Devastating 3"],["Blade","m",3,3,3,5,""]]],["Kroot Pistolier",1,2,6,5,8,0,28,[["Dual Kroot pistols (focused)","r",4,3,3,5,"Range 8,Ceaseless,Lethal 5+"],["Blade","m",3,3,3,5,""]]],["Kroot Stalker",1,2,6,5,8,0,28,[["Kroot scattergun","r",4,3,3,3,"Range 6"],["Stalker's blade","m",4,3,3,5,"Balanced,Rending"]]],["Kroot Tracker",1,2,6,5,8,0,28,[["Kroot rifle","r",4,4,3,4,""],["Blade","m",3,3,3,5,""]]],["Kroot Heavy Gunner",1,2,6,5,8,0,28,[["Londaxi tribalest","r",5,4,4,5,"Heavy (Reposition only),Piercing 1,Rending"],["Blade","m",3,3,3,5,""]]],["Kroot Warrior",2,2,6,5,8,0,28,[["Kroot rifle","r",4,4,3,4,""],["Blade","m",3,3,3,5,""]]]]],["Pathfinders","T'au Empire","Infiltration / Recon",["Markerlights","Art of War","Group Activation","Medic!","Saviour Protocols","Strategy and firefight ploys"],[["Shas'ui Pathfinder",1,2,6,5,8,1,25,[["Pulse carbine","r",4,3,4,5,""],["Gun butt","m",3,4,2,3,""]]],["Shas'la Pathfinder",3,2,6,5,7,0,25,[["Pulse carbine","r",4,4,4,5,""],["Gun butt","m",3,5,2,3,""]]],["Blooded Pathfinder",1,2,6,5,8,0,25,[["Suppressed pulse carbine","r",4,3,4,5,"Silent"],["Bionic arm","m",3,4,3,4,""]]],["Comms Specialist Pathfinder",1,2,6,5,7,0,25,[["Pulse carbine","r",4,4,4,5,""],["Fists","m",3,5,2,3,""]]],["Medical Technician Pathfinder",1,2,6,5,7,0,25,[["Pulse carbine","r",4,4,4,5,""],["Gun butt","m",3,5,2,3,""]]],["Weapons Expert Pathfinder",1,2,6,5,7,0,25,[["Ion rifle (standard)","r",5,4,4,5,"Piercing Crits 1"],["Ion rifle (overcharge)","r",5,4,4,5,"Hot,Lethal 5+,Piercing 1"],["Gun butt","m",3,5,2,3,""]]],["Marksman Pathfinder",1,2,6,5,7,0,25,[["Marksman rail rifle (standard)","r",4,3,4,4,"Devastating 2,Lethal 5+,Piercing 1"],["Marksman rail rifle (dart round)","r",4,3,3,4,"Piercing 1,Silent"],["Gun butt","m",3,5,2,3,""]]],["Assault Grenadier Pathfinder",1,2,6,5,7,0,25,[["Fusion grenade","r",4,3,4,3,"Range 6,Devastating 2,Limited 1,Piercing 2,Saturate"],["Pulse carbine","r",4,4,4,5,""],["Gun butt","m",3,5,2,3,""]]],["MV1 Gun Drone",1,2,6,4,7,0,32,[["Twin pulse carbine","r",4,4,4,5,"Ceaseless"],["Ram","m",3,5,2,3,""]]]]],["Vespid Stingwings","T'au Empire","Seek & Destroy / Recon",["Communion","Neutron Charge","Fly","Ghost Rig","Camouflaged","Strategy and firefight ploys"],[["Vespid Strain Leader",1,2,6,5,10,1,28,[["Neutron blaster","r",4,3,3,3,"Devastating 2"],["Claws","m",3,4,3,4,""]]],["Vespid Longsting",1,2,6,5,9,0,28,[["Neutron rail rifle (standard)","r",4,4,4,4,"Devastating 2"],["Neutron rail rifle (aimed)","r",4,3,4,4,"Devastating 2,Heavy (Dash only),Lethal 5+"],["Claws","m",3,4,3,4,""]]],["Vespid Shadestrain",1,2,6,3,9,0,28,[["Neutron sting","r",4,4,3,3,"Range 8,Devastating 2"],["Neutron grenade","r",4,4,3,3,"Range 6,Blast 2,Devastating 2,Limited 1,Saturate"],["Claws","m",3,4,3,4,""]]],["Vespid Skyblast",1,2,6,5,9,0,28,[["Neutron grenade launcher","r",4,4,3,3,"Blast 2,Devastating 2"],["Claws","m",3,4,3,4,""]]],["Vespid Swarmguard",1,2,6,5,9,0,28,[["Flamer (standard)","r",4,2,3,3,"Range 8,Saturate,Torrent 2"],["Claws","m",3,4,3,4,""]]],["Vespid Warrior",6,2,6,5,9,0,28,[["Neutron blaster","r",4,4,3,3,"Devastating 2"],["Claws","m",3,4,3,4,""]]]]],["XV26 Stealth Battlesuits","T'au Empire","Infiltration / Recon",["Kauyon","Stealth Fields","Prepare Ambush","Bonds of Unity","Savior Protocols","Strategy and firefight ploys"],[["XV26 Shas'vre",1,3,6,3,13,1,32,[["Burst cannon (focused)","r",5,4,3,4,"Ceaseless"],["Burst cannon (sweeping)","r",4,4,3,4,"Ceaseless,Torrent 1"],["Pulse pistol (ranged)","r",4,4,4,5,"Range 8"]]],["XV26 MV15 Gun Drone",1,2,6,4,7,0,28,[["Twin pulse carbine","r",4,4,4,5,"Ceaseless"],["Ram","m",3,5,2,3,""]]],["XV26 Infiltrator",5,3,6,3,12,0,32,[["Burst cannon (focused)","r",5,4,3,4,"Ceaseless"],["Burst cannon (sweeping)","r",4,4,3,4,"Ceaseless,Torrent 1"],["Fusion blaster (short range)","r",4,4,6,3,"Range 6,Devastating 4,Piercing 2"],["Fusion blaster (long range)","r",4,4,4,5,"Range 12,Piercing 1"],["Fists","m",3,4,3,4,""]]]]],["Raveners","Tyranids","Seek & Destroy / Infiltration",["Burrow","Tunnel","Predatory Instincts","Subterranean Ambush","Synaptic Link","Strategy and firefight ploys"],[["Ravener Prime",1,3,7,5,19,1,40,[["Tail blade","r",4,3,3,4,"Range 3,Rending,Silent"],["Scything talons & rending claws","m",5,3,4,5,"Rending"]]],["Ravener Felltalon",1,3,7,5,18,0,40,[["Toxic glands","r",4,3,3,4,"Range 6,Silent,Poison"],["Toxic scythes","m",5,3,4,5,"Lethal 5+,Shock,Poison"]]],["Ravener Tremorscythe",1,3,7,5,18,0,40,[["Pincer tail","r",4,3,3,4,"Range 3,Silent"],["Scything talons & rending claws","m",5,3,4,5,"Rending"]]],["Ravener Venomspitter",1,3,7,5,18,0,40,[["Venom bolt (blast)","r",4,3,3,5,"Range 8,Blast 2,Poison"],["Venom bolt (focused)","r",4,3,4,5,"Range 8,Piercing 1,Poison"],["Scything talons","m",5,3,4,5,""]]],["Ravener Warrior",1,3,7,5,18,0,40,[["Pincer tail","r",4,3,3,4,"Range 3,Silent"],["Scything talons","m",5,3,4,5,""]]]]],["Wrecka Krew","Orks","Seek & Destroy / Security",["Wrecka Rampage","Tanked Up","Explosive","Boom!","Break Stuff","Strategy and firefight ploys"],[["Wrecka Boss Nob",1,2,6,4,14,1,40,[["Rokkit pistol","r",6,5,4,5,"Range 8,Blast 1"],["Two rokkit pistols (focused)","r",6,4,4,5,"Range 8,Blast 1,Ceaseless"],["Choppa","m",4,3,4,5,""],["Smash hammer","m",4,3,5,6,"Brutal"]]],["Wrecka Bomb Squig",2,2,6,5,5,0,25,[["Explosives","r",6,4,4,5,"Blast 1,Limited 1"],["Bite","m",3,4,4,5,""]]],["Breaka Boy Demolisha",1,2,6,4,12,0,32,[["Tankhammer (bash)","m",4,3,4,5,""]]],["Breaka Boy Fighter",1,2,6,4,12,0,32,[["Smash hammer","m",4,3,5,6,"Brutal"]]],["Breaka Boy Krusha",1,2,6,4,12,0,32,[["Knucklebustas","m",4,3,5,6,"Brutal,Shock"]]],["Tankbusta Gunner",1,2,6,4,12,0,32,[["'Eavy rokkit launcha","r",6,4,4,5,"Blast 1,Heavy (Dash only)"],["Rokkit launcha","r",6,5,4,5,"Blast 1"],["Fists","m",3,3,3,4,""]]],["Tankbusta Rokkiteer",1,2,6,4,12,0,32,[["Rokkit launcha","r",6,5,4,5,"Blast 1"],["Rokkit rack","r",6,5,4,5,"Blast 2,Heavy (Reposition only),Limited 1,Relentless"],["Fists","m",3,3,3,4,""]]]]]];
@@ -28459,7 +28482,7 @@ function opMove(o) {
   return Math.max(2, m);
 }
 const aplNow = o => tac(o, 'Resolute') ? o.apl : Math.max(1, o.apl + (o.aplNext || 0));
-function hitStat(o, w, extra) { let h = w.h + ((injured(o) && !noInjury(o)) || contagious(o) ? 1 : 0) + (extra || 0); return clamp(h, 2, 6); }
+function hitStat(o, w, extra) { let h = w.h + ((injured(o) && !noInjury(o)) || contagious(o) ? 1 : 0) + (o.carrying ? 1 : 0) + (extra || 0); return clamp(h, 2, 6); }
 function mkOp(tpl, side, team, n) {
   return { id: side + tpl.k, side, team: team.id, k: tpl.k, name: tpl.name + (n ? ' ' + n : ''), apl: tpl.apl, move: tpl.move, save: tpl.save, w: tpl.w, maxW: tpl.w,
     r: tpl.base / MM / 2, beh: tpl.beh || null, leader: !!tpl.leader, bolt: !!tpl.bolt, ab: tpl.ab || [], weapons: tpl.weapons.map((w, i) => ({ ...w, id: side + tpl.k + ':' + i, used: 0 })),
@@ -28792,7 +28815,7 @@ function validTargets(att, w) {
     if (!t.vis) continue;
     if (R.range != null && gap(att, e) > R.range + 1e-6) continue;
     if (G.ops.some(f => alive(f) && f.side === att.side && f.id !== att.id && inER(f, e))) continue;      // a friend is fighting it
-    if (e.order === 'conceal' && t.cover && !R.seek && !(R.seeklight && !t.coverHeavy)) continue;   // hidden in cover
+    if (e.order === 'conceal' && t.cover && !R.seek && !((R.seeklight || jointSeekLight(att, e)) && !t.coverHeavy)) continue;   // hidden in cover
     out.push({ e, t });
   }
   return out;
@@ -28973,8 +28996,8 @@ async function commandReroll(side, dice, label, fixup) {
 /* ---------------- game set-up ---------------- */
 const JOINT_TP_CAP = 12;   /* Joint Ops gives no turning point limit; this only stops a stalled game */
 function newGame(cfg) {
-  if (cfg.joint) TEAMS.npo.ops = npoOps(NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed', JOINT_OPS[cfg.joint].limit);
-  const layout = LAYOUTS[cfg.layout || 'cross'];
+  if (cfg.joint) { TEAMS.npo.ops = npoOps(NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed', JOINT_OPS[cfg.joint].limit); if (JOINT_OPS[cfg.joint].sniper) TEAMS.npo.ops = [{ ...SNIPER_CARD }].concat(TEAMS.npo.ops); }
+  const layout = LAYOUTS[(cfg.joint && JOINT_OPS[cfg.joint].layout) || cfg.layout || 'cross'];
   G = {
     mode: cfg.mode || 'ai', layout, tp: 0, maxTp: cfg.maxTp || 4, phase: 'setup', init: 0, cp: [2, 2], vp: [0, 0], kills: [0, 0],
     sides: [0, 1].map(i => ({ team: cfg.sides[i].team, label: cfg.sides[i].label || TEAMS[cfg.sides[i].team].name, opts: cfg.sides[i].opts || defaultOpts(cfg.sides[i].team), human: !!cfg.sides[i].human })),
@@ -28982,21 +29005,27 @@ function newGame(cfg) {
     markers: layout.markers.map((p, i) => ({ id: i, x: p[0], y: p[1], ctl: null, apl: [0, 0] })), turnSide: 0, lesson: cfg.lesson || null, rolls: [],
   };
   if (cfg.joint) { G.joint = JOINT_OPS[cfg.joint]; G.npoSet = NPO_SETS[cfg.npoSet] ? cfg.npoSet : 'mixed'; G.maxTp = cfg.maxTp || JOINT_TP_CAP; G.tpLimit = cfg.maxTp || 0;
-    G.jm = { sab: G.markers.map(() => false), reinf: G.joint.reinf === 'marker' ? [{ x: W - 1.5, y: 4.5 }, { x: W - 1.5, y: H - 4.5 }] : [], escaped: 0 }; }
+    G.jm = { sab: G.markers.map(() => false), reinf: G.joint.reinf === 'marker' ? [{ x: W - 1.5, y: 4.5 }, { x: W - 1.5, y: H - 4.5 }] : [], escaped: 0,
+      sniper: !!G.joint.sniper, reloaded: true, reloadAt: null, playerActs: 0, carrier: null, rescued: false, gone: false, threat: false }; }
   G.ops = buildOps(0, G.sides[0].team, G.sides[0].opts).concat(buildOps(1, G.sides[1].team, G.sides[1].opts));
+  G.ops.forEach(o => { if (o.ab.includes('sniperNest')) { o.noAct = true; o.noObscure = true; o.ready = false; } });
   if (cfg.roster) cfg.roster.forEach((keys, s) => { if (keys) G.ops = G.ops.filter(o => o.side !== s || keys.includes(o.k)); });
   return G;
 }
 function defaultOpts(team) { const o = {}, t = TEAMS[team]; for (const k in (t.opts || {})) o[k] = t.opts[k].def; return o; }
 KT.newGame = newGame; KT.defaultOpts = defaultOpts;
 
-function dropZone(side) { return side === 0 ? { x0: 0, x1: 3 } : { x0: W - 3, x1: W }; }
+function dropZone(side) {
+  if (side === 1 && G && G.joint && G.joint.npoZone === 'stronghold') return { x0: SH_BOX.x0 + 0.5, x1: SH_BOX.x1, y0: SH_BOX.y0 + 0.5, y1: SH_BOX.y1 - 0.5 };
+  if (side === 1 && G && G.joint && G.joint.npoZone === 'deep') return { x0: 19, x1: W };
+  return side === 0 ? { x0: 0, x1: 3 } : { x0: W - 3, x1: W };
+}
 KT.dropZone = dropZone;
 function placeOp(op, x, y) { op.x = Math.round(x / CELL) * CELL; op.y = Math.round(y / CELL) * CELL; op.placed = true; op.order = 'conceal'; }
 function deployOK(op, x, y) {
   const z = dropZone(op.side), me = { x: Math.round(x / CELL) * CELL, y: Math.round(y / CELL) * CELL, r: op.r };
   if (me.x - me.r < z.x0 - 1e-6 || me.x + me.r > z.x1 + 1e-6) return false;
-  if (me.y - me.r < 0 || me.y + me.r > H) return false;
+  if (me.y - me.r < (z.y0 || 0) - 1e-6 || me.y + me.r > (z.y1 == null ? H : z.y1) + 1e-6) return false;
   if (G.layout.terrain.some(R => dRect(me.x, me.y, R) < me.r)) return false;
   if (G.ops.some(o => o !== op && alive(o) && gap(me, o) < 0)) return false;
   return true;
@@ -29008,7 +29037,8 @@ function autoPlace(side, ops) {
     let best = null, bs = -1e9;
     const mates = G.ops.filter(o => o.side === side && o.placed);
     for (let t = 0; t < 220; t++) {
-      const x = z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r), y = op.r + RNG() * (H - 2 * op.r);
+      const zy0 = z.y0 || 0, zy1 = z.y1 == null ? H : z.y1;
+      const x = z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r), y = zy0 + op.r + RNG() * (zy1 - zy0 - 2 * op.r);
       if (!deployOK(op, x, y)) continue;
       const cover = G.layout.terrain.some(R => dRect(x, y, R) - op.r < 1.1);
       let sc = (cover ? 3 : 0) - Math.abs(y - H / 2) * 0.12 + (side === 0 ? x : W - x) * 0.25 + RNG() * 1.5;
@@ -29016,6 +29046,11 @@ function autoPlace(side, ops) {
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
     if (!best) for (let y = op.r; y < H && !best; y += 0.5) for (let x = z.x0 + op.r; x <= z.x1 - op.r && !best; x += 0.5) if (deployOK(op, x, y)) best = [x, y];
+    /* a Joint Ops NPO force that does not fit in a small NPO zone spills over towards the NPO edge */
+    if (!best && G.joint && side === 1) for (let x = W - op.r; x >= W / 2 && !best; x -= 0.5) for (let y = op.r; y <= H - op.r && !best; y += 0.5) {
+      const me = { x, y, r: op.r };
+      if (!G.layout.terrain.some(R => dRect(x, y, R) < op.r) && !G.ops.some(o => o !== op && alive(o) && gap(me, o) < 0)) best = [x, y];
+    }
     placeOp(op, best[0], best[1]);
   }
 }
@@ -29023,25 +29058,27 @@ KT.autoPlace = autoPlace;
 
 /* Joint Ops reinforcements: if half the NPOs are incapacitated, two incapacitated NPOs (not Heavies) or one Heavy return */
 function npoReinforce() {
-  const all = G.ops.filter(o => o.side === 1), down = all.filter(o => o.dead);
+  const all = G.ops.filter(o => o.side === 1 && !o.noAct), down = all.filter(o => o.dead);
   if (!down.length || down.length * 2 < all.length) return;
   const heavy = o => /^heavy/.test(o.k), first = down[Math.floor(RNG() * down.length)];
   const back = heavy(first) ? [first] : [first].concat(down.filter(o => o !== first && !heavy(o)).sort(() => RNG() - 0.5).slice(0, 1));
   const players = G.ops.filter(o => alive(o) && o.side === 0);
   for (const op of back) {
     let best = null, bs = -1e9;
-    const anchor = G.jm.reinf.length ? G.jm.reinf[Math.floor(RNG() * G.jm.reinf.length)] : null, z = dropZone(1);
+    let anchor = G.jm.reinf.length ? G.jm.reinf[Math.floor(RNG() * G.jm.reinf.length)] : null, z = dropZone(1), rad = 3;
+    if (G.joint.reinf === 'stronghold') z = { x0: Math.max(SH_BOX.x0 + 0.5, W - 6), x1: SH_BOX.x1, y0: SH_BOX.y0 + 0.5, y1: SH_BOX.y1 - 0.5 };
+    if (G.joint.reinf === 'edges') { const e = [[W, H / 2], [SH_NEST.x, 0], [SH_NEST.x, H]][Math.floor(RNG() * 3)]; anchor = { x: e[0], y: e[1] }; rad = 4; }
     for (let t = 0; t < 300; t++) {
       let x, y;
-      if (anchor) { const a = RNG() * Math.PI * 2, d = RNG() * 3; x = anchor.x + Math.cos(a) * d; y = anchor.y + Math.sin(a) * d; }
-      else { x = z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r); y = op.r + RNG() * (H - 2 * op.r); }
+      if (anchor) { const a = RNG() * Math.PI * 2, d = RNG() * rad; x = anchor.x + Math.cos(a) * d; y = anchor.y + Math.sin(a) * d; }
+      else { const zy0 = z.y0 || 0, zy1 = z.y1 == null ? H : z.y1; x = z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r); y = zy0 + op.r + RNG() * (zy1 - zy0 - 2 * op.r); }
       x = Math.round(x / CELL) * CELL; y = Math.round(y / CELL) * CELL;
       const me = { x, y, r: op.r, side: 1 };
       if (x - op.r < -1e-6 || x + op.r > W + 1e-6 || y - op.r < -1e-6 || y + op.r > H + 1e-6) continue;
-      if (anchor ? Math.hypot(x - anchor.x, y - anchor.y) > 3 + 1e-6 : (x - op.r < z.x0 - 1e-6)) continue;
+      if (anchor ? Math.hypot(x - anchor.x, y - anchor.y) > rad + 1e-6 : (x - op.r < z.x0 - 1e-6 || (z.y0 != null && (y - op.r < z.y0 - 1e-6 || y + op.r > z.y1 + 1e-6)))) continue;
       if (G.layout.terrain.some(R => dRect(x, y, R) < op.r)) continue;
       if (G.ops.some(o => o !== op && alive(o) && gap(me, o) < 0)) continue;
-      if (!anchor && players.some(o => gap(me, o) <= 6)) continue;
+      if (!anchor && G.joint.reinf === 'zone' && players.some(o => gap(me, o) <= 6)) continue;
       if (players.some(o => gap(me, o) <= 1)) continue;
       const cover = players.every(e => { const ti = terrainInfo(e, me); return !ti.vis || ti.cover || ti.obscured; });
       const sc = (cover ? 5 : 0) + RNG();
@@ -29055,17 +29092,51 @@ function npoReinforce() {
   }
 }
 /* Joint Ops: an operative of the players escapes when its base reaches the NPO killzone edge */
+const atEdge = (o, edge) => edge === 'right' ? o.x + o.r >= W - CELL - 1e-6 : edge === 'left' ? o.x - o.r <= CELL + 1e-6 : false;
 function jointAfterMove(op) {
-  if (!G.joint || G.joint.id !== 'escape' || op.side !== 0 || op.dead) return;
-  if (op.x + op.r >= W - CELL - 1e-6) {
-    op.dead = true; op.escaped = true; G.jm.escaped++;
-    log(0, `${op.name} escapes over the NPO edge (${G.jm.escaped} escaped).`, 'score');
-    if (G.act && G.act.op === op) G.act.dead = true;
-    checkWipe();
-  }
+  if (!G.joint || op.side !== 0 || op.dead) return;
+  if (op.carrying) { const m = G.markers[0]; m.x = op.x; m.y = op.y; }
+  if (!G.joint.edge || !atEdge(op, G.joint.edge)) return;
+  op.dead = true; op.escaped = true; G.jm.escaped++;
+  if (op.carrying) { op.carrying = false; G.jm.carrier = null; G.jm.rescued = true; G.jm.gone = true; log(0, `${op.name} carries the wounded officer to safety!`, 'score'); }
+  log(0, `${op.name} escapes over the ${G.joint.edge === 'right' ? 'NPO' : 'friendly'} edge (${G.jm.escaped} escaped).`, 'score');
+  if (G.act && G.act.op === op) G.act.dead = true;
+  checkWipe();
 }
+/* the objective marker in Sniper's Alley: NPO within 2", friendly within 6" */
+const jmMarkerPos = () => G.markers[0];
+const jointMarkerThreat = () => !G.jm.gone && G.ops.some(o => alive(o) && o.side === 1 && !o.noAct && Math.hypot(o.x - jmMarkerPos().x, o.y - jmMarkerPos().y) - o.r - MARKER_R <= 2 + 1e-6);
+const jointMarkerGuarded = () => G.ops.some(o => alive(o) && o.side === 0 && Math.hypot(o.x - jmMarkerPos().x, o.y - jmMarkerPos().y) - o.r - MARKER_R <= 6 + 1e-6);
+const whollyInSH = o => o.x - o.r >= SH_BOX.x0 - 1e-6 && o.x + o.r <= SH_BOX.x1 + 1e-6 && o.y - o.r >= SH_BOX.y0 - 1e-6 && o.y + o.r <= SH_BOX.y1 + 1e-6;
+function strongholdControl() { const c = [0, 0]; for (const o of G.ops) if (alive(o) && whollyInSH(o)) c[o.side] += aplNow(o); return c; }
+/* Sniper Surrounded, No Escape: Seek Light when both are wholly inside the stronghold */
+const jointSeekLight = (att, e) => !!(G.joint && G.joint.win === 'stronghold' && att.side === 0 && e.side === 1 && whollyInSH(att) && whollyInSH(e));
+function jointDrop(o) { if (!o.carrying) return; o.carrying = false; G.jm.carrier = null; const m = G.markers[0]; m.x = o.x; m.y = o.y; log(o.side, `${o.name} drops the wounded officer.`, 'sys'); }
+KT.strongholdControl = strongholdControl;
+/* the Sniper NPO: instead of an NPO activation, a reloaded Sniper shoots from its nest */
+async function sniperFire() {
+  const sn = G.ops.find(o => o.noAct && alive(o)); if (!sn || !G.jm.reloaded) return false;
+  const w = sn.weapons.find(x => x.t === 'r'); let best = null;
+  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) npoAt(sn, sn.x + dx, sn.y + dy, () => {
+    for (const { e, t } of validTargets(sn, w)) { const key = [t.cover ? 1 : 0, gap(sn, e), npoWounded(e) ? 0 : 1, e.ready ? 0 : 1]; if (!best || npoLex(key, best.key) < 0) best = { key, e, dx, dy }; }
+  });
+  if (!best) return false;
+  G.jm.reloaded = false;
+  const sx = sn.x, sy = sn.y, saveAct = G.act;
+  log(1, `The Sniper fires from its nest at ${best.e.name}.`, 'act');
+  sn.x += best.dx; sn.y += best.dy; G.act = newAct(sn, false);
+  try { G.killer = sn; await doShoot(sn, w, best.e); removeDead(); G.killer = null; } finally { sn.x = sx; sn.y = sy; G.act = saveAct; }
+  const r = d6(); G.jm.reloadAt = G.jm.playerActs + r; log(1, `The Sniper reloads after ${r} more of your activations.`, 'sys');
+  touch(); return true;
+}
+KT.sniperFire = sniperFire;
 function jointActions(op, a) {
-  const out = []; if (!G.joint || G.joint.id !== 'sabotage' || op.side !== 0) return out;
+  const out = []; if (!G.joint || op.side !== 0) return out;
+  if (G.joint.win === 'rescue') {
+    const m = G.markers[0], er = inERAny(op), ok = !G.jm.carrier && !G.jm.gone && markerRange(op, m) && ctlOf(m).ctl === 0 && !er && !a.done.pickup;
+    out.push({ id: 'pickup', label: 'Pick Up Marker', cost: 1, ok: ok && a.ap >= 1, why: G.jm.carrier ? 'Already carried' : er ? 'In enemy control range' : a.done.pickup ? 'Already done' : !markerRange(op, m) || ctlOf(m).ctl !== 0 ? 'You do not control the marker' : 'Not enough AP', special: true });
+  }
+  if (G.joint.win !== 'sabotage') return out;
   const er = inERAny(op), m = G.markers.find(x => !G.jm.sab[x.id] && markerRange(op, x) && ctlOf(x).ctl === op.side);
   const ok = G.tp >= 2 && !er && !!m && !a.done.sabotage;
   out.push({ id: 'sabotage', label: 'Sabotage', cost: 1, ok: ok && a.ap >= 1, why: G.tp < 2 ? 'Not in the first turning point' : er ? 'In enemy control range' : a.done.sabotage ? 'Already done' : !m ? 'You do not control an unsabotaged marker you are at' : 'Not enough AP', special: true });
@@ -29076,7 +29147,7 @@ KT.npoReinforce = npoReinforce; KT.jointActions = jointActions;
 /* ---------------- phases ---------------- */
 async function runBattle() {
   if (G.lesson && G.lesson.setup) await G.lesson.setup(G);
-  else if (G.joint) { log(0, `Mission: ${G.joint.name}. ${G.joint.short} NPO force: ${NPO_SETS[G.npoSet].name} (${npoListWounds(G.npoSet, G.joint.limit)} wounds).`, 'sys'); await deployment(); }
+  else if (G.joint && (!G.lesson || G.lesson.guided)) { log(0, `Mission: ${G.joint.name}. ${G.joint.short} NPO force: ${NPO_SETS[G.npoSet].name} (${npoListWounds(G.npoSet, G.joint.limit)} wounds).`, 'sys'); const sn = G.ops.find(o => o.noAct); if (sn) { placeOp(sn, SH_NEST.x, SH_NEST.y); log(1, 'The Sniper takes up its nest in Stronghold B.', 'sys'); } await deployment(); }
   else { if (!G.lesson || G.lesson.guided) await setupMission(); await deployment(); }
   while (!G.over && G.tp < G.maxTp) {
     G.tp++;
@@ -29085,6 +29156,11 @@ async function runBattle() {
     await firefightPhase();
     if (G.over) break;
     scoreTP();
+    if (!G.over && G.joint && G.joint.win === 'stronghold' && G.tp >= 3 && G.tp < G.maxTp) {
+      const c = strongholdControl(), win = c[0] > c[1];
+      const pick = await ask(0, `End of turning point ${G.tp}: you may end the battle now. Stronghold APL: yours ${c[0]}, NPOs ${c[1]} (${win ? 'you would win' : 'you would lose'}).`, [{ id: 'end', label: 'End the battle now' }, { id: 'go', label: 'Keep fighting' }], () => (win ? 'end' : 'go'));
+      if (pick === 'end') { finish(); break; }
+    }
   }
   if (!G.over) finish();
   touch();
@@ -29118,8 +29194,9 @@ async function strategyPhase() {
   if (G.joint) G.cp[1] = 0;   /* NPOs never use CP */
   G.fx = [{}, {}]; G.used = [{}, {}];
   if (G.mis) { resetMissionTP(); if (G.mis.crit === 'reboot') await rebootSelect(); }
-  G.ops.forEach(o => { if (alive(o)) { o.ready = true; o.counteracted = false; } });
-  if (G.joint && G.joint.reinf) npoReinforce();
+  G.ops.forEach(o => { if (alive(o)) { o.ready = !o.noAct; o.counteracted = false; } });
+  if (G.jm) { G.jm.reloaded = true; G.jm.reloadAt = null; G.jm.playerActs = 0; G.jm.threat = G.joint.win === 'rescue' && jointMarkerThreat(); }
+  if (G.joint && G.joint.reinf && G.tp >= (G.joint.reinfFrom || 1)) npoReinforce();
   log(G.init, `Turning point ${G.tp}. CP: ${G.cp[0]} / ${G.cp[1]}.`, 'sys'); await pause(500);
   let passes = 0, cur = G.init, guard = 0;
   while (passes < 2 && guard++ < 12) {
@@ -29142,6 +29219,7 @@ async function firefightPhase() {
     const mine = readyOps(cur), theirs = readyOps(other(cur));
     if (mine.length) {
       G.turnSide = cur;
+      if (cur === 1 && G.jm && G.jm.sniper && await sniperFire()) { cur = other(cur); checkWipe(); continue; }
       const pick = await ctl(cur).activate(G, cur, mine);
       if (!pick) break;
       await runActivation(pick.op, pick.order, false);
@@ -29167,10 +29245,12 @@ async function firefightPhase() {
 }
 
 function checkWipe() {
-  if (G.joint && G.joint.id !== 'breach') {
+  if (G.joint && G.joint.win !== 'wipe') {
     if (G.ops.some(o => alive(o) && o.side === 0)) return;
     const tot = G.ops.filter(o => o.side === 0).length, esc = G.jm.escaped;
-    if (G.joint.id === 'escape') G.over = { winner: esc * 2 > tot ? 0 : 1, reason: esc * 2 > tot ? `${esc} of ${tot} operatives escaped. Mission complete.` : `Only ${esc} of ${tot} operatives escaped. Mission failed.` };
+    if (G.joint.win === 'rescue') G.over = { winner: G.jm.rescued ? 0 : 1, reason: G.jm.rescued ? 'The wounded officer was carried to safety. Mission complete.' : 'The officer was not rescued. Mission failed.' };
+    else if (G.joint.win === 'stronghold') { const c = strongholdControl(); G.over = { winner: 1, reason: `Your kill team was wiped out (stronghold APL ${c[0]} vs ${c[1]}). Mission failed.` }; }
+    else if (G.joint.win === 'escape') G.over = { winner: esc * 2 > tot ? 0 : 1, reason: esc * 2 > tot ? `${esc} of ${tot} operatives escaped. Mission complete.` : `Only ${esc} of ${tot} operatives escaped. Mission failed.` };
     else G.over = { winner: 1, reason: 'Your kill team was wiped out. Mission failed.' };
     G.phase = 'over'; return;
   }
@@ -29178,6 +29258,7 @@ function checkWipe() {
 }
 function removeDead() {
   for (const o of G.ops) if (alive(o) && o.w <= 0) {
+    if (o.carrying) jointDrop(o);
     o.dead = true; G.kills[other(o.side)] += 1;
     if (G.mis) { log(other(o.side), `${o.name} is incapacitated.`, 'kill'); const kl = G.killer && G.killer.side !== o.side ? G.killer : (G.killerOpp && G.killerOpp.side !== o.side ? G.killerOpp : null); missionKill(o, kl); }
     else if (G.joint) log(other(o.side), `${o.name} is incapacitated.`, 'kill');
@@ -29495,11 +29576,14 @@ function scoreTP() {
     G.vp[0] += gain[0]; G.vp[1] += gain[1];
     log(0, `End of turning point ${G.tp}: objectives score ${gain[0]} - ${gain[1]}.`, 'score');
   } else log(0, `End of turning point ${G.tp}: objectives are not scored yet.`, 'score');
-  G.ops.forEach(o => { o.ready = true; });
+  G.ops.forEach(o => { o.ready = !o.noAct; });
+  if (G.joint && G.joint.win === 'rescue' && G.jm.threat && !G.over && jointMarkerThreat() && !jointMarkerGuarded()) { G.over = { winner: 1, reason: 'The NPOs hold the wounded officer: no friendly operative within 6" of the marker. Mission failed.' }; G.phase = 'over'; }
 }
 function finish() {
-  if (G.joint && G.joint.id === 'escape') { checkWipe(); if (G.over) return; const tot = G.ops.filter(o => o.side === 0).length, esc = G.jm.escaped; G.over = { winner: esc * 2 > tot ? 0 : 1, reason: `Out of time after turning point ${G.tp}: ${esc} of ${tot} operatives escaped. Mission ${esc * 2 > tot ? 'complete' : 'failed'}.` }; G.phase = 'over'; return; }
-  if (G.joint && G.joint.id === 'sabotage') { const n = G.jm.sab.filter(Boolean).length; G.over = { winner: 1, reason: `Out of time after turning point ${G.tp}: ${n} of ${G.markers.length} markers sabotaged. Mission failed.` }; G.phase = 'over'; return; }
+  if (G.joint && G.joint.win === 'stronghold') { const c = strongholdControl(), w = c[0] > c[1] ? 0 : 1; G.over = { winner: w, reason: `Battle ended after turning point ${G.tp}: stronghold APL yours ${c[0]}, NPOs ${c[1]}. Mission ${w === 0 ? 'complete' : 'failed'}.` }; G.phase = 'over'; return; }
+  if (G.joint && G.joint.win === 'rescue') { const w = G.jm.rescued ? 0 : 1; G.over = { winner: w, reason: `Out of time after turning point ${G.tp}: the officer was ${G.jm.rescued ? '' : 'not '}rescued. Mission ${w === 0 ? 'complete' : 'failed'}.` }; G.phase = 'over'; return; }
+  if (G.joint && G.joint.win === 'escape') { checkWipe(); if (G.over) return; const tot = G.ops.filter(o => o.side === 0).length, esc = G.jm.escaped; G.over = { winner: esc * 2 > tot ? 0 : 1, reason: `Out of time after turning point ${G.tp}: ${esc} of ${tot} operatives escaped. Mission ${esc * 2 > tot ? 'complete' : 'failed'}.` }; G.phase = 'over'; return; }
+  if (G.joint && G.joint.win === 'sabotage') { const n = G.jm.sab.filter(Boolean).length; G.over = { winner: 1, reason: `Out of time after turning point ${G.tp}: ${n} of ${G.markers.length} markers sabotaged. Mission failed.` }; G.phase = 'over'; return; }
   if (G.joint) { const n = G.ops.filter(o => alive(o) && o.side === 1).length; G.over = { winner: 1, reason: `Out of time: ${n} NPO${n === 1 ? '' : 's'} still standing after turning point ${G.tp}. Mission failed.` }; G.phase = 'over'; return; }
   const wnd = [0, 1].map(s => sum(G.ops.filter(o => alive(o) && o.side === s).map(o => o.w)));
   let w = G.vp[0] > G.vp[1] ? 0 : G.vp[1] > G.vp[0] ? 1 : wnd[0] > wnd[1] ? 0 : wnd[1] > wnd[0] ? 1 : null;
@@ -29530,6 +29614,7 @@ async function runActivation(op, order, counter) {
     if (G.act.ap <= 0 && !(G.act.free && (G.act.free.dash || G.act.free.shoot))) break;
   }
   if (!counter) op.ready = false; else op.counteracted = true;
+  if (G.jm && G.jm.sniper && s === 0 && !counter) { G.jm.playerActs++; if (!G.jm.reloaded && G.jm.reloadAt != null && G.jm.playerActs >= G.jm.reloadAt) { G.jm.reloaded = true; log(1, 'The Sniper has reloaded.', 'sys'); } }
   G.ops.forEach(o => { o.sick = false; });
   G.act = null; touch();
   await pause(250);
@@ -29617,6 +29702,10 @@ async function performSpecial(c, la) {
   const act = G.act, op = act.op, s = op.side;
   const cost = la.cost;
   if (MISSION_IDS.has(c.id)) return missionPerform(c, op, act, cost);
+  if (c.id === 'pickup') {
+    const m = G.markers[0]; if (G.jm.carrier || G.jm.gone || !markerRange(op, m) || ctlOf(m).ctl !== s) return false;
+    act.ap -= cost; act.done.pickup = 1; op.carrying = true; G.jm.carrier = op.id; m.x = op.x; m.y = op.y; log(s, `${op.name} picks up the wounded officer.`, 'score'); return true;
+  }
   if (c.id === 'sabotage') {
     const m = G.markers.find(x => !G.jm.sab[x.id] && markerRange(op, x) && ctlOf(x).ctl === s); if (!m) return false;
     act.ap -= cost; act.done.sabotage = 1; G.jm.sab[m.id] = true; log(s, `${op.name} sabotages marker ${m.id + 1}.`, 'score');
@@ -29842,8 +29931,16 @@ function objectiveValue(me, pos, apLeft) {
   let v = 0, near = 99;
   const apl = aplNow(me);
   if (G.joint && me.side === 0) {
-    if (G.joint.id === 'escape') return -0.32 * Math.max(0, W - pos.r - pos.x) + (pos.x + pos.r >= W - CELL - 1e-6 ? 12 : 0);
-    if (G.joint.id === 'breach') return 0;
+    if (G.joint.win === 'escape') return -0.32 * Math.max(0, W - pos.r - pos.x) + (pos.x + pos.r >= W - CELL - 1e-6 ? 12 : 0);
+    if (G.joint.win === 'wipe') return 0;
+    if (G.joint.win === 'stronghold') { const dx = Math.max(SH_BOX.x0 - (pos.x - pos.r), 0, pos.x + pos.r - SH_BOX.x1), dy = Math.max(SH_BOX.y0 - (pos.y - pos.r), 0, pos.y + pos.r - SH_BOX.y1); return -0.22 * Math.hypot(dx, dy) + (dx === 0 && dy === 0 ? 3 : 0); }
+    if (G.joint.win === 'rescue') {
+      const atL = pos.x - pos.r <= CELL + 1e-6, m = G.markers[0];
+      if (G.jm.rescued || me.carrying) return -0.35 * Math.max(0, pos.x - pos.r) + (atL ? (me.carrying ? 20 : 8) : 0);
+      if (atL) return -20;
+      const d = Math.hypot(pos.x - m.x, pos.y - m.y) - me.r - MARKER_R;
+      return G.jm.carrier ? -0.08 * Math.max(0, d - 4) : -0.25 * Math.max(0, d) + (d <= 1 ? 2.5 : 0);
+    }
   }
   for (const m of G.markers) {
     if (G.joint && G.jm.sab[m.id]) continue;
@@ -30004,6 +30101,7 @@ function candidates(op, act) {
       else out.push({ c: { id: a.id }, v: sv + 1.5 + (a.id === 'download' && G.tp >= 3 ? 1.5 : 0) + (a.id === 'loot' && M.lootVP[ms] < 2 ? 0.6 : 0) });
     }
     if (a.id === 'sabotage') out.push({ c: { id: 'sabotage' }, v: stateValue(op, op, act.ap - 1, act, 0) + 6 });
+    if (a.id === 'pickup') out.push({ c: { id: 'pickup' }, v: stateValue(op, op, act.ap - 1, act, 0) + 9 });
     if (a.id === 'dakkadash') out.push({ c: { id: 'dakkadash' }, v: stateValue(op, op, act.ap - 1, act, 0) + 3.2 });
     if (a.id === 'optics') out.push({ c: { id: 'optics' }, v: stateValue(op, op, act.ap - 1, act, 0) + 0.8 });
     if (a.id === 'freedash') {
@@ -30139,7 +30237,8 @@ function npoSpot(op, x, y, field) {
 const npoSpotBetter = (a, b) => a.tier !== b.tier ? a.tier < b.tier : (a.tier === 0 || a.tier === 3) ? (Math.abs(a.ev - b.ev) > 0.05 ? a.ev > b.ev : a.d < b.d) : a.d < b.d - 0.01;
 function npoMarksmanMove(op, kind) {
   const near = npoClosest(op); const field = near ? npoField(op, near) : null;
-  const cells = reachCells(reachFor(op, kind), op);
+  let cells = reachCells(reachFor(op, kind), op);
+  if (G.joint && G.joint.defend && whollyInSH(op)) cells = cells.filter(([x, y]) => whollyInSH({ x, y, r: op.r }));
   const here = npoSpot(op, op.x, op.y, field);
   let best = null;
   for (const [x, y] of cells) { const s = npoSpot(op, x, y, field); if (!best || npoSpotBetter(s, best.s)) best = { x, y, s }; }
@@ -30149,8 +30248,10 @@ function npoMarksmanMove(op, kind) {
   if (best.s.tier === here.tier && (here.tier === 0 || here.tier === 3 ? best.s.ev <= here.ev + 0.3 : best.s.d > here.d - 0.5)) return null;
   return { x: best.x, y: best.y };
 }
+const npoLeash = (op, near) => G.joint && G.joint.defend && whollyInSH(op) && near && !G.ops.some(e => alive(e) && e.side === 0 && Math.max(SH_BOX.x0 - e.x, 0, e.x - SH_BOX.x1) <= 6 && Math.max(SH_BOX.y0 - e.y, 0, e.y - SH_BOX.y1) <= 6);
 function npoBrawlerMove(op, kind) {
   const near = npoClosest(op); if (!near) return null;
+  if (npoLeash(op, near)) return null;   /* Defend the Stronghold: stay inside until your operatives come near */
   const field = npoField(op, near), cur = field[npoCell(op.x, op.y)];
   const cells = reachCells(reachFor(op, kind), op).map(([x, y]) => ({ x, y, d: field[npoCell(x, y)] })).filter(c => isFinite(c.d));
   if (!cells.length) return null;
@@ -30163,6 +30264,7 @@ function npoBrawlerMove(op, kind) {
 }
 function npoChargeSpot(op) {
   const near = npoClosest(op); if (!near) return null;
+  if (npoLeash(op, near) && gap(op, near) > 8) return null;
   const cells = reachCells(reachFor(op, 'charge'), op).filter(([x, y]) => inER({ x, y, r: op.r }, near));
   if (!cells.length) return null;
   cells.sort((a, b) => a[2] - b[2]);
@@ -30224,7 +30326,13 @@ const NPO = {
   },
   async fightMove(g, side, F, who) { return fightChoice(F, who); },
 };
-KT.NPO = NPO; KT.npoDecide = npoDecide; KT.npoOrder = npoOrder;
+/* which ready NPO the activation priority picks next (ties broken by order, not at random) */
+function npoNextGuess() {
+  const ready = G.ops.filter(o => alive(o) && o.side === 1 && o.ready); if (!ready.length) return null;
+  const op = ready.map(o => ({ o, k: npoPriority(o) })).sort((a, b) => npoLex(a.k, b.k))[0].o;
+  return { op, order: npoOrder(op) };
+}
+KT.NPO = NPO; KT.npoDecide = npoDecide; KT.npoOrder = npoOrder; KT.npoNextGuess = npoNextGuess;
 KT.AI = AI; KT.quickEV = quickEV; KT.stateValue = stateValue; KT.exposure = exposure; KT.bestAction = bestAction; KT.withAct = withAct; KT.candidates = candidates;
 
 /* ===== Kill Team: user interface ===== */
@@ -30336,13 +30444,15 @@ function uBoard() {
     if (req && req.type === 'deploy') { const z = KT.dropZone(req.side); s += `<rect class="zone-hint" x="${z.x0}" y="0" width="${z.x1 - z.x0}" height="${H}"/>`; }
   }
   for (const R of g.layout.terrain) s += `<rect class="t-${R.t}" x="${R.x}" y="${R.y}" width="${R.w}" height="${R.h}"/>`;
+  if (g.joint && g.joint.sniper) s += `<rect x="${KT.SH_BOX.x0}" y="${KT.SH_BOX.y0}" width="${KT.SH_BOX.x1 - KT.SH_BOX.x0}" height="${KT.SH_BOX.y1 - KT.SH_BOX.y0}" fill="none" stroke="var(--them)" stroke-width="0.12" stroke-dasharray="0.5 0.35"/><text class="mk-s" x="${(KT.SH_BOX.x0 + KT.SH_BOX.x1) / 2}" y="${KT.SH_BOX.y0 - 0.35}">Stronghold B</text>`;
   for (const m of g.markers) {
+    if (g.jm && g.jm.gone && m.id === 0) continue;
     s += `<circle class="mk${m.ctl != null ? ' c' + m.ctl : ''}" cx="${m.x}" cy="${m.y}" r="${KT.MARKER_R}"/><text class="mk-t" x="${m.x}" y="${m.y + 0.2}">${m.id + 1}</text>`;
   }
   if (g.joint && g.jm) {
     g.markers.forEach(m => { if (g.jm.sab[m.id]) s += `<text class="mk-s" x="${m.x}" y="${m.y + KT.MARKER_R + 0.75}">sabotaged</text>`; });
     g.jm.reinf.forEach(r => { s += `<circle class="bn" cx="${r.x}" cy="${r.y}" r="${KT.MARKER_R}"/><text class="mk-t" x="${r.x}" y="${r.y + 0.2}">R</text>`; });
-    if (g.joint.id === 'escape') s += `<line x1="${W}" y1="0" x2="${W}" y2="${H}" stroke="var(--brass)" stroke-width="0.25" stroke-dasharray="0.6 0.4"/>`;
+    if (g.joint.edge) { const ex = g.joint.edge === 'right' ? W : 0; s += `<line x1="${ex}" y1="0" x2="${ex}" y2="${H}" stroke="var(--brass)" stroke-width="0.25" stroke-dasharray="0.6 0.4"/>`; }
   }
   if (g.mis) {
     g.markers.forEach(m => {
@@ -30534,8 +30644,8 @@ function uObjectives() {
   if (G.joint) {
     const g = G, left = g.ops.filter(o => !o.dead && o.side === 1), wl = left.reduce((a, o) => a + Math.max(0, o.w), 0);
     return `<div class="kt-obj"><h4>${uEsc(g.joint.name)}</h4><div class="ob"><b class="t">${uEsc(g.joint.short)}</b><small>${uEsc(g.joint.how)}${g.tpLimit ? ` House limit: the mission fails if any NPO is left after turning point ${g.tpLimit}.` : ''}</small>
-    <ul><li>NPOs left: <b>${left.length}</b> (${wl} wounds)</li><li>Your operatives standing: <b>${g.ops.filter(o => !o.dead && o.side === 0).length}</b></li>${g.joint.id === 'sabotage' ? `<li>Markers sabotaged: <b>${g.jm.sab.filter(Boolean).length}</b> of ${g.markers.length}</li>` : ''}${g.joint.id === 'escape' ? `<li>Escaped: <b>${g.jm.escaped}</b> of ${g.ops.filter(o => o.side === 0).length} (need more than half)</li>` : ''}</ul></div>
-    <div class="ob"><b class="t">How NPOs act</b><small>Brawlers: Fight, else Charge the closest operative, else move towards it, using cover. Marksmen: Fall Back to cover if in melee, else Shoot, else move to cover with a clear shot. ${g.joint.id === 'breach' ? 'The objective markers are not scored; NPOs prefer targets near them.' : ''}</small></div></div>`;
+    <ul><li>NPOs left: <b>${left.length}</b> (${wl} wounds)</li><li>Your operatives standing: <b>${g.ops.filter(o => !o.dead && o.side === 0).length}</b></li>${g.joint.win === 'sabotage' ? `<li>Markers sabotaged: <b>${g.jm.sab.filter(Boolean).length}</b> of ${g.markers.length}</li>` : ''}${g.joint.win === 'escape' ? `<li>Escaped: <b>${g.jm.escaped}</b> of ${g.ops.filter(o => o.side === 0).length} (need more than half)</li>` : ''}${g.joint.win === 'rescue' ? `<li>Officer: <b>${g.jm.rescued ? 'rescued' : g.jm.carrier ? 'carried by ' + uEsc(g.ops.find(o => o.id === g.jm.carrier).name) : 'on the ground (marker 1)'}</b>${g.jm.threat ? ' · NPOs were near it at the start of this turning point' : ''}</li>` : ''}${g.joint.win === 'stronghold' ? (() => { const c = KT.strongholdControl(); return `<li>Stronghold APL: yours <b>${c[0]}</b>, NPOs <b>${c[1]}</b></li>`; })() : ''}${g.joint.sniper ? `<li>Sniper: <b>${g.ops.some(o => o.noAct && !o.dead) ? (g.jm.reloaded ? 'loaded' : 'reloading' + (g.jm.reloadAt != null ? ` (after ${Math.max(0, g.jm.reloadAt - g.jm.playerActs)} more of your activations)` : '')) : 'down'}</b></li>` : ''}</ul></div>
+    <div class="ob"><b class="t">How NPOs act</b><small>Brawlers: Fight, else Charge the closest operative, else move towards it, using cover. Marksmen: Fall Back to cover if in melee, else Shoot, else move to cover with a clear shot. ${g.joint.win === 'wipe' ? 'The objective markers are not scored; NPOs prefer targets near them.' : ''}${g.joint.sniper ? ' The Sniper never moves or activates: whenever an NPO would activate, a loaded Sniper shoots instead (no target can be obscured from its nest), then reloads after D6 of your activations.' : ''}${g.joint.defend ? ' Here the NPOs stay inside the stronghold until your operatives come within 6" of it.' : ''}</small></div></div>`;
   }
   const g = G, k = g.kills || [0, 0], mv = [0, 1].map(s => g.vp[s] - k[s]), nm = s => uEsc(uSide(s));
   const mk = g.markers.map(m => { const c = uMarkerCtl(m); return `<li>Marker ${m.id + 1}: ${c == null ? 'nobody controls it' : '<b>' + nm(c) + '</b> controls it'}</li>`; }).join('');
@@ -30804,7 +30914,7 @@ function uPlay() {
     return `<div class="panel"><h2>Skirmish</h2>${misBar}
   <div class="kt-sub">${jm.map(m => `<button class="${c.mode === m[0] ? 'on' : ''}" data-act="mode" data-id="${m[0]}">${m[1]}</button>`).join('')}</div>
   <div class="kt-two"><div><h3>${c.mode === 'watch' ? 'Kill team (AI)' : 'Your team'}</h3>${uTeamPick(0)}${uOptSelect(0)}</div><div><h3>NPO force</h3>${uJointPick()}</div></div>
-  <h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).map(l => `<button class="kt-pick${l.id === c.layout ? ' on' : ''}" data-act="layout" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>
+  ${JOINT_OPS[c.mission].layout ? `<h3>Killzone</h3><p class="kt-note">${uEsc(LAYOUTS[JOINT_OPS[c.mission].layout].name)}: ${uEsc(LAYOUTS[JOINT_OPS[c.mission].layout].blurb)}</p>` : `<h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).filter(l => !l.pve).map(l => `<button class="kt-pick${l.id === c.layout ? ' on' : ''}" data-act="layout" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>`}
   <div class="kt-btns" style="margin-top:14px"><button class="btn primary" data-act="start">Start the mission</button></div></div>`;
   }
   const modes = [['ai', 'Play the AI'], ['hot', 'Two players, one screen'], ['watch', 'Watch AI vs AI']];
@@ -30813,7 +30923,7 @@ function uPlay() {
   <p class="kt-note">A small 4-turning-point game on a 30" × 22" killzone. Kill operatives for victory points (1 each) and hold the objective markers from turning point 2. This follows the Kill Team 2024 core rules for activations, orders, shooting, cover and fighting, but the mission is a simplified one of my own. See "Rules and teams" for exactly what is and is not simulated.</p>
   <div class="kt-sub">${modes.map(m => `<button class="${c.mode === m[0] ? 'on' : ''}" data-act="mode" data-id="${m[0]}">${m[1]}</button>`).join('')}</div>
   <div class="kt-two"><div><h3>${names[0]}</h3>${uTeamPick(0)}${uOptSelect(0)}</div><div><h3>${names[1]}</h3>${uTeamPick(1)}${uOptSelect(1)}</div></div>
-  <h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).map(l => `<button class="kt-pick${l.id === c.layout ? ' on' : ''}" data-act="layout" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>
+  <h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).filter(l => !l.pve).map(l => `<button class="kt-pick${l.id === c.layout ? ' on' : ''}" data-act="layout" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>
   <div class="kt-btns" style="margin-top:14px"><button class="btn primary" data-act="start">Start the game</button></div></div>`;
 }
 function uLessons() {
@@ -30841,11 +30951,16 @@ function uRulesTab() {
   <h3>Operatives: ${uEsc(t.name)}</h3><div class="kt-two">${ops}</div></div>`;
 }
 function uGuidedSetup() {
-  const s = UI.gs, side = i => { const t = TEAMS[s['team' + i]]; return `<div class="kt-pick on" style="border-left-color:${t.color}"><label class="kt-tsel">Team<select data-act="gs-team" data-slot="${i}">${uTeamOptions(s['team' + i])}</select></label><span>${uEsc(t.faction)} · ${t.ops.length} operatives</span><span>${uEsc(t.blurb)}</span></div>`; };
+  const s = UI.gs, joint = s.mission !== 'ao' && JOINT_OPS[s.mission];
+  const missions = [['ao', 'Approved Ops: vs the AI']].concat(Object.values(JOINT_OPS).map(j => [j.id, j.name + ' (PvE)']));
+  const misBar = `<h3>Mission</h3><div class="kt-sub">${missions.map(m => `<button class="${s.mission === m[0] ? 'on' : ''}" data-act="gs-mis" data-id="${m[0]}">${uEsc(m[1])}</button>`).join('')}</div>`;
+  const npoPick = () => `<p class="kt-note">${uEsc(joint.how)}</p><div class="kt-grid" style="grid-template-columns:1fr">${Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === s.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="gs-npo" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, joint.limit)} wounds)</b><span>${uEsc(n.blurb)}</span></button>`).join('')}</div>`;
+  const side = i => { const t = TEAMS[s['team' + i]]; return `<div class="kt-pick on" style="border-left-color:${t.color}"><label class="kt-tsel">Team<select data-act="gs-team" data-slot="${i}">${uTeamOptions(s['team' + i])}</select></label><span>${uEsc(t.faction)} · ${t.ops.length} operatives</span><span>${uEsc(t.blurb)}</span></div>`; };
   return `<div class="panel"><h2>Guided game: set-up</h2>
-  <p class="kt-note">Your coach will help you choose, or pick yourself. The game is four turning points on a 30" × 22" board against the AI.</p>
-  <div class="kt-two"><div><h3>Your team</h3>${side(0)}</div><div><h3>Opponent (AI)</h3>${side(1)}</div></div>
-  <h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).map(l => `<button class="kt-pick${l.id === s.layout ? ' on' : ''}" data-act="gs-lay" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>
+  <p class="kt-note">Your coach will help you choose, or pick yourself. ${joint ? 'A Joint Ops mission: you against non-player operatives (NPOs) that follow fixed behaviours, until the mission is won or lost.' : 'The game is four turning points on a 30" × 22" board against the AI.'}</p>
+  ${misBar}
+  <div class="kt-two"><div><h3>Your team</h3>${side(0)}</div><div>${joint ? '<h3>NPO force</h3>' + npoPick() : '<h3>Opponent (AI)</h3>' + side(1)}</div></div>
+  <h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).filter(l => !l.pve).map(l => `<button class="kt-pick${l.id === s.layout ? ' on' : ''}" data-act="gs-lay" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>
   <div class="kt-coach" style="margin-top:12px"><div id="kt-coach-slot"></div></div>
   <div class="kt-btns" style="margin-top:14px"><button class="btn primary" data-act="gs-start">Start the game</button><button class="btn" data-act="gs-back">Back to Boot Camp</button></div></div>`;
 }
@@ -30882,6 +30997,8 @@ function uClick(ev) {
     case 'lesson': UI.startLesson(+el.getAttribute('data-i')); break;
     case 'guided': UI.startGuided(); break;
     case 'gs-lay': UI.gs.layout = id; schedule(); break;
+    case 'gs-mis': UI.gs.mission = id; schedule(); break;
+    case 'gs-npo': UI.gs.npoSet = id; schedule(); break;
     case 'gs-start': UI.gcStart(); break;
     case 'gs-back': UI.menu('lessons'); break;
     case 'gc-card': case 'gc-toggle': case 'gc-ask': case 'gc-chip': case 'gc-stop': UI.coachAct(act, el); break;
@@ -30928,7 +31045,7 @@ function uChange(ev) {
 function uStartFromCfg() {
   const c = UI.cfg;
   if (c.mission !== 'ao' && JOINT_OPS[c.mission]) {
-    UI.start({ mode: c.mode === 'watch' ? 'watch' : 'ai', layout: c.layout, joint: c.mission, npoSet: c.npoSet, maxTp: +c.jointTp || 0, sides: [{ team: c.team0, opts: Object.assign(defaultOpts(c.team0), c.opts0) }, { team: 'npo', opts: {} }] });
+    UI.start({ mode: c.mode === 'watch' ? 'watch' : 'ai', layout: JOINT_OPS[c.mission].layout || c.layout, joint: c.mission, npoSet: c.npoSet, maxTp: +c.jointTp || 0, sides: [{ team: c.team0, opts: Object.assign(defaultOpts(c.team0), c.opts0) }, { team: 'npo', opts: {} }] });
     return;
   }
   UI.start({ mode: c.mode, layout: c.layout, sides: [{ team: c.team0, opts: Object.assign(defaultOpts(c.team0), c.opts0) }, { team: c.team1, opts: Object.assign(defaultOpts(c.team1), c.opts1) }] });
@@ -31077,6 +31194,12 @@ const GC_MS = [
   { id: 'tp2', t: 'Reach turning point 2 (objectives start to score)', ok: g => g.tp >= 2 },
   { id: 'end', t: 'Play the game to the end', ok: g => !!g.over },
 ];
+const GC_MS_JOINT = GC_MS.filter(m => m.id !== 'tp2' && m.id !== 'end').concat([
+  { id: 'npo1', t: 'Incapacitate your first NPO', ok: g => g.ops.some(o => o.side === 1 && o.dead) },
+  { id: 'goal', t: 'Work on the mission goal (NPOs down, markers sabotaged or operatives escaped)', ok: g => g.joint && (g.joint.win === 'sabotage' ? g.jm.sab.some(Boolean) : g.joint.win === 'escape' ? g.jm.escaped > 0 : g.joint.win === 'rescue' ? !!(g.jm.carrier || g.jm.rescued) : g.joint.win === 'stronghold' ? KT.strongholdControl()[0] > 0 : g.ops.filter(o => o.side === 1 && o.dead).length * 2 >= g.ops.filter(o => o.side === 1).length) },
+  { id: 'end', t: 'Finish the mission', ok: g => !!g.over },
+]);
+const gcMsList = () => (G && G.joint ? GC_MS_JOINT : GC_MS);
 
 const GC_RULES = `You are the in-app coach for a beginner learning Warhammer 40,000 Kill Team (3rd edition, 2024 core rules) inside the Battle Drill web app. The player is the side called "you" (side 0). A game is in progress and the app shows you its exact state below. Be a friendly, concise coach.
 
@@ -31101,6 +31224,13 @@ CORE RULES SUMMARY (this app's version)
 - Counteract: when you have no ready operatives but the opponent does, one operative that has already acted and is on Engage may take a free 1 AP action of up to 2".
 - Missions (Approved Ops 2025): three ops, each worth up to 6 VP. (1) The shared Crit Op is Secure: a 1 AP Secure action (not turning point 1, not in enemy control range) secures a marker the operative controls; at the end of each turning point after the first, 1 VP if you have any secured marker, +1 if more than your opponent. (2) Kill Op: 1 VP each time your kill grade rises (max 5; thresholds depend on the enemy's starting operative count), +1 VP at the end of the battle for the higher grade. (3) Tac Op: each player secretly picks one at set-up (Security: Envoy, Martyrs, Plant Banner; Seek & Destroy: Dominate, Route, Sweep & Clear); the panel "Objectives and scoring" lists each one's rules. Each player also secretly picks a primary op in turning point 1; at the end it adds half the VP earned from it, rounded up. The app does not yet model the other Crit Ops, the Infiltration and Recon Tac Ops, initiative cards, or picking markers up. Do not invent card text beyond what the panel says.
 - Older scoring used by the tutorial lessons only: 1 VP per operative incapacitated, plus 1 VP per objective marker controlled at the end of turning points 2 to 4 (compare the APL of operatives within 1" of the marker). Most VP wins.
+- Joint Ops (PvE, when the state has a "joint_ops" block): the player's team fights non-player operatives (NPOs), not the AI. There is no VP and no turning point limit unless joint_ops.turning_point_limit says otherwise (a house rule; the official missions end only on their victory conditions; the app stops a stalled game after 12). NPOs gain no CP and always pass in the Strategy phase. If the NPOs win the initiative roll-off they always take initiative.
+  - Breach: win when every NPO is incapacitated; lose if all your operatives are. Sabotage: Sabotage action (1 AP, not turning point 1, not within enemy control range) on an objective marker you control that is not yet sabotaged; win when every marker is sabotaged. Escape: an operative escapes when its base reaches the NPO (right-hand) edge (the app's simplification of moving wholly over it); the battle ends when none of your operatives are left in the killzone and you win if more than 50% escaped.
+  - Reinforcements (Sabotage and Escape): at the start of each Strategy phase, if half the NPOs are incapacitated, two random incapacitated NPOs (not Heavies) or one Heavy return with a Conceal order, in cover if possible: Sabotage within 3" of a Reinforcement (R) marker, Escape in the NPO drop zone more than 6" from your operatives. Keeping NPO losses below half avoids them; in Escape, standing within 6" of the NPO drop zone blocks them.
+  - NPO behaviours. Order: a Brawler gets Engage if it can Fight or Charge this activation, else Conceal; a Marksman gets Engage if it can Shoot this activation, else Conceal. A Brawler does the first it can of: Fight; Charge the closest of your operatives by the shortest route; Reposition towards the closest, to cover if possible; Dash towards it. A Marksman: Fall Back to cover if in melee (to a spot with an unobscured target if possible); Shoot; Reposition to cover with an unobscured target (else a spot that sees a marker); Dash likewise. Heavy (Brawler) may fight twice, Heavy (Marksman) may shoot twice.
+  - Which NPO activates: one that can Fight or Shoot now and is most threatening, then one not in cover from your operatives, then the closest to you. NPO shots go to targets not obscured, then not in cover, then near an objective marker, then closest, then wounded, then ready. NPO fights go to wounded, then near a marker, then ready. joint_ops.npo_next is the app's own prediction of the next NPO activation.
+  - Deadly Sniper pack (missions "Deadly Sniper 1-3", stand-in Stronghold board): a Sniper NPO (Save 3+, 12 wounds, Sniper rifle 4 attacks 2+ 3/3 Devastating 3, Heavy, Silent) sits in a nest in Stronghold B; it never moves, never activates and always has a Conceal order, so in cover it can usually not be targeted. Whenever an NPO would activate and the Sniper is loaded and has a valid target, it shoots instead (targets cannot be obscured from its nest; it prefers targets not in cover, then closest, wounded, ready); then roll a D6: it reloads after that many of your activations; it also reloads at the start of each turning point. Hide from its sight lines (Conceal in cover) and move through walls' shadows. Mission 1 Sniper's Alley: Pick Up Marker (1 AP) the officer (marker 1), the carrier hits 1 worse, carry it off your own (left) edge; lose if NPOs end near it with none of yours within 6". Mission 2 Flank the Sniper: escape over the NPO (right) edge, more than half to win. Mission 3 Sniper Surrounded: get more APL wholly inside the stronghold than the NPOs; inside it your shots at NPOs inside have Seek Light; you may end the battle at the end of turning point 3 or later.
+  - Advice that works against NPOs: stay Concealed in cover out of Marksman sight lines, let Brawlers come to you and shoot them on the way, and kill Heavies with focused fire.
 - Board is 30" by 22". Positions in the state are in inches from the top-left corner. Terrain rects have x, y (top-left), w, h and type: wall (blocks sight), heavy (obscuring + cover), light (cover).`;
 
 function gcOpLabel(o) { return (o.side === 0 ? 'your #' : 'enemy #') + uNum(o) + ' ' + o.name; }
@@ -31109,27 +31239,31 @@ const GC_SETUP_RULES = `
 SET-UP MODE (when the state has "stage":"setup")
 - The player has not started yet and is choosing a team, an opponent and a killzone. Greet them warmly in two short sentences, ask one or two quick questions (are they new to Kill Team, do they own or like a particular army, do they want a gentle or a tough first game), and recommend a beginner-friendly matchup from available_teams (smaller rosters with simpler rules suit a first game; mention that the coach can explain anything).
 - Apply your suggestion with the set_setup tool so the choices on screen change, then tell them in one line what you picked and to press "Start the game" when ready. Never start the game yourself; the player presses Start.
+- The player can also pick a Joint Ops PvE mission (available_missions) against an NPO force (available_npo_forces) instead of an AI kill team; set them with set_setup (mission, npo_force). Recommend Approved Ops for a first game unless they ask for co-op, solo or PvE play.
 - If they ask for a specific team, use set_setup for it. Only use team ids and killzone ids that appear in the state. If a team has many items under unsimulated_items, say that this app simulates less of it.`;
 function gcSetupState() {
   const s = UI.gs;
   return JSON.stringify({
     stage: 'setup',
-    current_choice: { your_team: s.team0 + ' = ' + TEAMS[s.team0].name, opponent_team: s.team1 + ' = ' + TEAMS[s.team1].name, killzone: s.layout + ' = ' + LAYOUTS[s.layout].name },
-    available_killzones: Object.values(LAYOUTS).map(l => ({ id: l.id, name: l.name, about: l.blurb })),
-    available_teams: Object.values(TEAMS).map(t => ({ id: t.id, name: t.name, faction: t.faction, operatives: t.ops.length, about: String(t.blurb || '').slice(0, 130), unsimulated_items: (t.notSim || []).length })),
+    current_choice: { mission: s.mission || 'ao', your_team: s.team0 + ' = ' + TEAMS[s.team0].name, opponent: s.mission && s.mission !== 'ao' ? 'NPO force ' + s.npoSet : s.team1 + ' = ' + TEAMS[s.team1].name, killzone: s.layout + ' = ' + LAYOUTS[s.layout].name },
+    available_missions: [{ id: 'ao', name: 'Approved Ops (four turning points against the AI)' }].concat(Object.values(JOINT_OPS).map(j => ({ id: j.id, name: j.name, about: j.short, wounds_limit: j.limit }))),
+    available_npo_forces: Object.values(NPO_SETS).map(n => ({ id: n.id, name: n.name, about: n.blurb })),
+    available_killzones: Object.values(LAYOUTS).filter(l => !l.pve).map(l => ({ id: l.id, name: l.name, about: l.blurb })),
+    available_teams: Object.values(TEAMS).filter(t => !t.npo).map(t => ({ id: t.id, name: t.name, faction: t.faction, operatives: t.ops.length, about: String(t.blurb || '').slice(0, 130), unsimulated_items: (t.notSim || []).length })),
     game_format: 'Four turning points on a 30 by 22 inch board, you against the AI, goals and hints beside the board.',
   });
 }
+UI.gcState = () => gcState();
 function gcState() {
   if (!gcInGame()) return gcSetupState();
   const g = G, req = UI.req;
   const ops = g.ops.filter(o => !o.dead && (o.placed || g.phase === 'fire' || g.phase === 'over' || o.side === 0)).map(o => ({
     id: o.id, who: gcOpLabel(o), side: o.side === 0 ? 'you' : 'enemy', pos: o.placed ? [+o.x.toFixed(1), +o.y.toFixed(1)] : null,
-    wounds: o.w + '/' + o.maxW, move: o.move, apl: o.apl, save: o.save + '+', order: o.order, ready: !!o.ready, poisoned: !!o.poison,
+    wounds: o.w + '/' + o.maxW, move: o.move, apl: o.apl, save: o.save + '+', order: o.order, ready: !!o.ready, poisoned: !!o.poison, npo_behaviour: o.beh || undefined,
     weapons: o.weapons.map(w => w.n + ' (' + (w.t === 'm' ? 'melee' : 'ranged') + ' A' + w.a + ' ' + w.h + '+ ' + w.dn + '/' + w.dc + (w.txt ? ' ' + w.txt : '') + ')'),
   }));
   const st = {
-    turning_point: g.tp, of: g.maxTp, phase: g.phase, cp: { you: g.cp[0], enemy: g.cp[1] }, vp: { you: g.vp[0], enemy: g.vp[1] },
+    turning_point: g.tp, of: g.joint && !g.tpLimit ? 'no limit' : g.maxTp, phase: g.phase, cp: { you: g.cp[0], enemy: g.cp[1] }, vp: { you: g.vp[0], enemy: g.vp[1] },
     your_team: TEAMS[g.sides[0].team].name, enemy_team: TEAMS[g.sides[1].team].name,
     board: { w: W, h: H, drop_zone_you: KT.dropZone(0), drop_zone_enemy: KT.dropZone(1) },
     terrain: g.layout.terrain.map(r => ({ type: r.t, x: r.x, y: r.y, w: r.w, h: r.h })),
@@ -31137,6 +31271,24 @@ function gcState() {
     operatives: ops,
     mission: g.mis ? { crit_op: 'Secure', your_tac_op: g.mis.tac[0], your_primary_op: g.mis.primary[0], enemy_tac_revealed: g.mis.tacShown[1] ? g.mis.tac[1] : null, secured_markers: g.mis.sec.map((x, i) => x == null ? null : { marker: i + 1, by: x === 0 ? 'you' : 'enemy' }).filter(Boolean), kill_grade: { you: g.mis.grade[0], enemy: g.mis.grade[1] }, vp_by_op_you: g.mis.sc[0] } : undefined,
   };
+  if (g.joint) {
+    const npos = g.ops.filter(o => o.side === 1 && !o.noAct), down = npos.filter(o => o.dead).length, mine = g.ops.filter(o => o.side === 0);
+    let nx = null; try { const q = KT.npoNextGuess(); if (q) nx = gcOpLabel(q.op) + ' (' + q.op.beh + ', would take ' + q.order + ')'; } catch (e) { /* ignore */ }
+    st.joint_ops = {
+      mission: g.joint.name, goal: g.joint.short, rules: g.joint.how, turning_point_limit: g.tpLimit || 'none',
+      npo_force: NPO_SETS[g.npoSet].name, npos_left: npos.length - down, npos_total: npos.length, npos_incapacitated: down,
+      reinforcements: g.joint.reinf ? (g.joint.reinfFrom && g.tp < g.joint.reinfFrom - 1 ? 'not before turning point ' + g.joint.reinfFrom : down * 2 >= npos.length && down ? 'will be called at the start of the next Strategy phase (half or more NPOs are down)' : `not yet: they come when ${Math.ceil(npos.length / 2)} or more NPOs are down`) : 'none in this mission',
+      reinforcement_markers: g.jm.reinf.map(r => [r.x, r.y]),
+      sabotaged_markers: g.joint.win === 'sabotage' ? g.jm.sab.map((x, i) => x ? i + 1 : null).filter(Boolean) : undefined,
+      escaped: g.joint.win === 'escape' || g.joint.win === 'rescue' ? g.jm.escaped + ' of ' + mine.length + (g.joint.win === 'escape' ? ' (need more than half)' : '') : undefined,
+      officer: g.joint.win === 'rescue' ? (g.jm.rescued ? 'rescued' : g.jm.carrier ? 'carried by ' + gcOpLabel(g.ops.find(o => o.id === g.jm.carrier)) : 'on the ground at ' + [g.markers[0].x, g.markers[0].y].join(',')) : undefined,
+      npo_near_officer_at_start_of_turning_point: g.joint.win === 'rescue' ? !!g.jm.threat : undefined,
+      stronghold: g.joint.sniper ? { box: KT.SH_BOX, apl_wholly_inside: g.joint.win === 'stronghold' ? { you: KT.strongholdControl()[0], npos: KT.strongholdControl()[1] } : undefined } : undefined,
+      sniper: g.joint.sniper ? (g.ops.some(o => o.noAct && !o.dead) ? (g.jm.reloaded ? 'loaded: it shoots the next time an NPO would activate, if it has a valid target' : 'reloading' + (g.jm.reloadAt != null ? ': loaded again after ' + Math.max(0, g.jm.reloadAt - g.jm.playerActs) + ' more of your activations' : '')) : 'incapacitated') : undefined,
+      npo_next: nx,
+    };
+    delete st.vp;
+  }
   if (req) {
     st.waiting_for_player = { type: req.type };
     if (req.type === 'turn') {
@@ -31218,15 +31370,17 @@ function gcTools(C) {
     {
       name: 'set_setup',
       description: 'Changes the choices on the guided set-up screen: your team, the opponent team and the killzone. Use ids from the state. Only available before the game starts. The player presses Start themselves.',
-      inputSchema: { type: 'object', properties: { your_team: { type: 'string', description: 'team id' }, opponent_team: { type: 'string', description: 'team id' }, killzone: { type: 'string', description: 'killzone id' } } },
+      inputSchema: { type: 'object', properties: { your_team: { type: 'string', description: 'team id' }, opponent_team: { type: 'string', description: 'team id' }, killzone: { type: 'string', description: 'killzone id' }, mission: { type: 'string', description: 'mission id: ao, breach, sabotage or escape' }, npo_force: { type: 'string', description: 'NPO force id (Joint Ops missions only)' } } },
       execute: async inp => {
         if (UI.screen !== 'gsetup') throw new Error('the game has already started');
         const s = UI.gs, bad = [];
         if (inp.your_team) { if (TEAMS[inp.your_team]) s.team0 = inp.your_team; else bad.push('unknown your_team ' + inp.your_team); }
         if (inp.opponent_team) { if (TEAMS[inp.opponent_team]) s.team1 = inp.opponent_team; else bad.push('unknown opponent_team ' + inp.opponent_team); }
         if (inp.killzone) { if (LAYOUTS[inp.killzone]) s.layout = inp.killzone; else bad.push('unknown killzone ' + inp.killzone); }
+        if (inp.mission) { if (inp.mission === 'ao' || JOINT_OPS[inp.mission]) s.mission = inp.mission; else bad.push('unknown mission ' + inp.mission); }
+        if (inp.npo_force) { if (NPO_SETS[inp.npo_force]) s.npoSet = inp.npo_force; else bad.push('unknown npo_force ' + inp.npo_force); }
         schedule();
-        return { now: { your_team: TEAMS[s.team0].name, opponent_team: TEAMS[s.team1].name, killzone: LAYOUTS[s.layout].name }, problems: bad };
+        return { now: { mission: s.mission === 'ao' ? 'Approved Ops' : JOINT_OPS[s.mission].name, your_team: TEAMS[s.team0].name, opponent: s.mission === 'ao' ? TEAMS[s.team1].name : NPO_SETS[s.npoSet].name, killzone: LAYOUTS[s.layout].name }, problems: bad };
       },
     },
     {
@@ -31289,14 +31443,14 @@ function gcBubble(C, who, html) {
   const chat = C.el.querySelector('.gc-chat'), d = document.createElement('div');
   d.className = 'gc-msg ' + who; d.innerHTML = html; chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d;
 }
-function gcMilestones() { return GC_MS.map(m => { try { return gcInGame() && !!m.ok(G); } catch (e) { return false; } }); }
+function gcMilestones() { return gcMsList().map(m => { try { return gcInGame() && !!m.ok(G); } catch (e) { return false; } }); }
 function gcRefresh() {
   const C = GC; if (!C) return;
   const setup = UI.screen === 'gsetup'; if (!setup && !gcInGame()) return;
   const g = setup ? { over: null } : G;
   const el = C.el, done = gcMilestones();
   el.classList.toggle('gc-float', !setup); el.querySelector('.gc-goals').hidden = setup; C.ta.placeholder = setup ? 'Tell the coach what you like, or ask a question' : 'Ask the coach anything about the rules or your next move';
-  el.querySelector('.gc-ms').innerHTML = GC_MS.map((m, i) => `<li class="${done[i] ? 'done' : ''}">${uEsc(m.t)}</li>`).join('');
+  el.querySelector('.gc-ms').innerHTML = gcMsList().map((m, i) => `<li class="${done[i] ? 'done' : ''}">${uEsc(m.t)}</li>`).join('');
   const kind = setup ? 'pick' : gcKind(), h = GC_HINTS[kind] || GC_HINTS.wait;
   const first = !C.seen[kind]; if (h[1] == null) C.seen[kind] = 1; else if (UI.req) C.seen[kind] = 1;
   const next = setup ? -1 : GC_MS.findIndex((m, i) => !done[i]);
@@ -31306,7 +31460,7 @@ function gcRefresh() {
   else if (!C.sample || C.denied) { live.hidden = true; off.hidden = false; off.textContent = C.denied ? GC_ERR.not_granted : 'The live Claude coach is available when this page is opened on claude.ai, or in the desktop app once you add your API key (gear, bottom-left). The built-in hints and goals still guide you through the game.'; }
   else { live.hidden = false; off.hidden = true; }
   if (!setup) { el.querySelector('.gc-hintview').hidden = C.view === 'chat'; live.hidden = live.hidden || C.view !== 'chat'; off.hidden = off.hidden || C.view !== 'chat'; }
-  el.querySelector('.gc-chips').innerHTML = (setup ? ['Suggest a good first game', 'What is Kill Team?', 'Which team is easiest?', 'Report a problem'] : ['What should I do now?', 'Explain this step', 'Why did that happen?', 'Which target is best?', 'Report a problem']).map(q => `<button class="btn small" data-act="gc-chip" data-q="${uEsc(q)}"${C.busy ? ' disabled' : ''}>${uEsc(q)}</button>`).join('');
+  el.querySelector('.gc-chips').innerHTML = (setup ? ['Suggest a good first game', 'What is Kill Team?', 'Which team is easiest?', 'Report a problem'] : (gcInGame() && G.joint ? ['What should I do now?', 'Which NPO acts next?', 'How do NPOs decide?', 'Which target is best?', 'Report a problem'] : ['What should I do now?', 'Explain this step', 'Why did that happen?', 'Which target is best?', 'Report a problem'])).map(q => `<button class="btn small" data-act="gc-chip" data-q="${uEsc(q)}"${C.busy ? ' disabled' : ''}>${uEsc(q)}</button>`).join('');
   if (!setup && kind !== C.lastKind) { C.lastKind = kind; if (C.view === 'min' && kind !== 'wait' && kind !== 'setup' && kind !== 'over') C.dot = true; }
   if (setup) C.view = 'hint';
   el.dataset.view = setup ? 'setup' : C.view;
@@ -31371,7 +31525,7 @@ UI.coachAct = function (act, el) {
 UI.coachReset = function () { if (GC && GC.ctl) { try { GC.ctl.abort(); } catch (e) { /* ignore */ } } GC = null; };
 UI.startGuided = async function () {
   await uAbort(); UI.coachReset();
-  UI.gs = { team0: 'aod', team1: 'pm', layout: 'cross' };
+  UI.gs = { team0: 'aod', team1: 'pm', layout: 'cross', mission: 'ao', npoSet: 'mixed' };
   UI.screen = 'gsetup'; UI.G = null; UI.req = null; UI.sub = null;
   GC = gcCreate();
   gcBubble(GC, 'coach', gcMd('Hi, I\'m your coach. I\'ll take you through a whole game of Kill Team, step by step. First we need to pick a team, an opponent and a killzone. You can choose below, or tell me what you like and I\'ll suggest something.'));
@@ -31379,7 +31533,9 @@ UI.startGuided = async function () {
 };
 UI.gcStart = function () {
   const s = UI.gs, L = { id: 'guided', guided: true, title: 'Guided game', noQuiz: true, steps: GC_MS, passive: false, panel: () => '' };
-  UI.start({ mode: 'ai', humans: [true, false], layout: s.layout, maxTp: 4, lesson: L, sides: [{ team: s.team0, opts: defaultOpts(s.team0) }, { team: s.team1, opts: defaultOpts(s.team1) }] }).then(() => {
+  const joint = s.mission && s.mission !== 'ao' && JOINT_OPS[s.mission];
+  UI.start(joint ? { mode: 'ai', humans: [true, false], layout: joint.layout || s.layout, lesson: L, joint: s.mission, npoSet: s.npoSet, maxTp: 0, sides: [{ team: s.team0, opts: defaultOpts(s.team0) }, { team: 'npo', opts: {} }] }
+    : { mode: 'ai', humans: [true, false], layout: s.layout, maxTp: 4, lesson: L, sides: [{ team: s.team0, opts: defaultOpts(s.team0) }, { team: s.team1, opts: defaultOpts(s.team1) }] }).then(() => {
     if (GC) { gcBubble(GC, 'coach', gcMd('Game on! I\'m right here beside the board. Follow the hint and the goals, and ask me anything at any point.')); GC.seen = {}; GC.view = 'hint'; GC.dot = false; GC.lastKind = null; }
     schedule();
   });
