@@ -1402,6 +1402,13 @@ html[data-look="cog"] .muted{color:var(--muted)}
 #kt-board .sec{fill:none;stroke-width:.2}
 #kt-board .sec.s0{stroke:var(--you)}#kt-board .sec.s1{stroke:var(--them)}
 #kt-board .bn{fill:var(--brass);stroke:var(--field);stroke-width:.08}
+.kt-mapbox.kt3d-on #kt-board{visibility:hidden}
+.kt3d{position:absolute;top:0;left:0;width:100%;aspect-ratio:30.8/22.8;border-radius:4px;overflow:hidden;background:#111;z-index:1}
+.kt3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.kt3d-cv{touch-action:none;cursor:grab}.kt3d-cv:active{cursor:grabbing}
+.kt3d-ov{pointer-events:none}
+.kt3d-bar{position:absolute;left:8px;top:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+.kt3d-bar select,.kt3d-bar button{height:30px;line-height:normal;padding:2px 9px !important;letter-spacing:0;text-transform:none;border-radius:8px;border:1px solid var(--line);background:rgba(14,18,20,.82);color:#f1ede0;font:600 .75rem system-ui;padding:0 9px;cursor:pointer}
 #kt-board .mk-s{fill:var(--ink);font:700 .38px "Barlow Condensed",system-ui,sans-serif;text-anchor:middle;pointer-events:none;opacity:.85}
 #kt-root .kt-obj .tacbox{border-left:3px solid var(--brass);padding-left:8px;margin:6px 0}
 
@@ -19617,7 +19624,7 @@ function pieceDetail(solid, decal, rects, rng, H, key, tint) {
 function buildMap(spec) {
   const th = THEMES[spec.theme] || THEMES.desert, seed = spec.seed || 1, rng = mulberry(seed * 7919 + th.seed), rects = (spec.terrain || []).map(r => (r.poly || r.walls) ? r : Object.assign({}, r, { walls: ['top', 'left'] })), OB = spec.objs || [], OR = spec.objR || 3, sd = th.seed * 10.37;
   const mask = (x, z) => { let d = 99; for (const r of rects) d = Math.min(d, tdist(x, z, r)); for (const o of OB) d = Math.min(d, Math.hypot(x - o.x, z - o.y) - (OR + .6)); return sstep(.6, 4.2, d); };
-  const outD = (x, z) => Math.hypot(Math.max(-x, 0, x - BW), Math.max(-z, 0, z - BH)), H = (x, z) => th.amp * (fbm(x * th.freq + sd, z * th.freq * 1.3 + sd) - .5) * 2.4 * mask(x, z) * (1 - sstep(.5, 4, outD(x, z)));
+  const outD = (x, z) => Math.hypot(Math.max(-x, 0, x - BW), Math.max(-z, 0, z - BH)), H = (x, z) => th.amp * (spec.ampK == null ? 1 : spec.ampK) * (fbm(x * th.freq + sd, z * th.freq * 1.3 + sd) - .5) * 2.4 * mask(x, z) * (1 - sstep(.5, 4, outD(x, z)));
   const ok = (x, z, m) => { for (const r of rects) if (tdist(x, z, r) < m + .3) return false; for (const o of OB) if (Math.hypot(x - o.x, z - o.y) < OR + .6) return false; return true; };
   const solid = new MB(), decal = new MB(), zdec = new MB(), odec = new MB(); DECAL = decal;
   /* a fine grid across the board and a coarse one beyond it, so the ground can carry real texture where it is looked at */
@@ -19666,9 +19673,10 @@ function buildMap(spec) {
   for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const x = XS[i], z = ZS[j], h = H(x, z), e = .3, dx = (H(x + e, z) - H(x - e, z)) / (2 * e), dz = (H(x, z + e) - H(x, z - e)) / (2 * e), n = v3.norm([-dx, 1, -dz]); { const n0 = fbm(x * .22 + sd, z * .22), g0 = detail(x, z, th.ground(x, z, h, n0), spec.theme, n0), w = fbm(x * .06 + sd + 40, z * .06 + 7) - .5, d = fbm(x * .5 + sd, z * .5) - .5, k = 1 + d * .22; const od = 1 - .62 * sstep(0, 7, outD(x, z)); solid.vtx([x, h, z], n, [clamp(g0[0] * (1 + w * .7) * k * od, 0, 1), clamp(g0[1] * k * od, 0, 1), clamp(g0[2] * (1 - w * .7) * k * od, 0, 1)], [th.gloss ? 2.9 : .9, 0]); } }
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const a = base + idx(i, j), b = base + idx(i + 1, j), c = base + idx(i + 1, j + 1), d = base + idx(i, j + 1); solid.I.push(a, d, c, a, c, b); }
   const tv0 = solid.n;
-  rects.forEach((r, i) => { const rr = mulberry(seed * 101 + i * 17 + th.seed); if (r.poly && r.cat === 'light') propsLowPoly(solid, r, rr, th.poly); else if (r.poly) propsPoly(solid, r, rr, i, th.poly); else if (r.cat && r.cat !== 'dense') propsLow(solid, r, rr, i); else th.props(solid, r, rr, i); });
+  /* noProps: the caller builds its own pieces on the footprints (the Kill Team 3D view) */
+  if (!spec.noProps) rects.forEach((r, i) => { const rr = mulberry(seed * 101 + i * 17 + th.seed); if (r.poly && r.cat === 'light') propsLowPoly(solid, r, rr, th.poly); else if (r.poly) propsPoly(solid, r, rr, i, th.poly); else if (r.cat && r.cat !== 'dense') propsLow(solid, r, rr, i); else th.props(solid, r, rr, i); });
   { const warm = !(spec.theme === 'desert' || spec.theme === 'forge' || spec.theme === 'hive' || spec.theme === 'marsh'), tn = warm ? [1.14, 1.02, .84] : spec.theme === 'marsh' ? [.99, 1.0, .98] : [.86, .98, 1.16]; for (let v = tv0; v < solid.n; v++) for (let k = 0; k < 3; k++) solid.C[v * 3 + k] = Math.min(1, solid.C[v * 3 + k] * tn[k]); }
-  pieceDetail(solid, decal, rects, mulberry(seed * 977 + th.seed), H, spec.theme, null);
+  if (!spec.noProps) pieceDetail(solid, decal, rects, mulberry(seed * 977 + th.seed), H, spec.theme, null);
   /* no random open-ground scatter or dressing: the table shows only the layout's own terrain */
   surround(solid, decal, mulberry(seed * 53 + th.seed), H, spec.theme, th);
   const floodT = spec.theme === 'base' || spec.theme === 'hive', floods = [];
@@ -30552,7 +30560,7 @@ function uReadout() {
 }
 function uTools() {
   const b = (id, label) => `<button class="btn small" data-act="tool" data-id="${id}" aria-pressed="${UI.tool === id}">${label}</button>`;
-  return `<div class="kt-tools">${b('measure', '📏 Measure')}${b('sight', '👁 Sight')}${UI.tool ? '<button class="btn small" data-act="tool" data-id="">Done</button>' : ''}</div><div id="kt-readout" class="kt-readout">${uReadout()}</div>`;
+  return `<div class="kt-tools">${b('measure', '📏 Measure')}${b('sight', '👁 Sight')}${UI.tool ? '<button class="btn small" data-act="tool" data-id="">Done</button>' : ''}<button class="btn small" data-act="view3d" aria-pressed="${K3.on}" title="Switch between the flat board and a 3D view of the killzone">${K3.on ? '2D board' : '3D view'}</button></div><div id="kt-readout" class="kt-readout">${uReadout()}</div>`;
 }
 function uLive() {
   const g = document.getElementById('kt-gh'), m = document.getElementById('kt-meas'), r = document.getElementById('kt-readout');
@@ -30878,7 +30886,7 @@ function uBattle() {
   uTrackFlash();
   const sel = UI.sel && G.ops.find(o => o.id === UI.sel);
   const coach = G.lesson && G.lesson.panel ? `<div class="kt-coach">${G.lesson.panel(G, UI)}</div>` : '';
-  return `${uTop()}<div class="kt-battle"><div><div class="panel kt-board-wrap">${uTools()}<div class="kt-mapbox">${uBoard()}${G.lesson && G.lesson.guided ? '<div id="kt-coach-slot"></div>' : ''}</div><div class="kt-note">Numbers match the roster. Brass dot: Engage order; hollow dot: Conceal. Green dot: poisoned. Dark blocks are walls (block sight); solid ruins are heavy cover (obscuring); dashed ruins are light cover.</div></div>${uTray()}</div>
+  return `${uTop()}<div class="kt-battle"><div><div class="panel kt-board-wrap">${uTools()}<div class="kt-mapbox">${uBoard()}${G.lesson && G.lesson.guided ? '<div id="kt-coach-slot"></div>' : ''}</div>${K3.on ? `<div class="kt-note">${K3.fail ? '3D view is not available in this browser (' + uEsc(K3.fail) + '). Showing the flat board.' : '3D view: drag to turn, scroll or pinch to zoom, right-drag or Shift-drag to slide, double-click to reset. Tap operatives and the ground as on the flat board. Measuring and line-of-sight lines show on the flat board only.'}</div>` : ''}<div class="kt-note">Numbers match the roster. Brass dot: Engage order; hollow dot: Conceal. Green dot: poisoned. Dark blocks are walls (block sight); solid ruins are heavy cover (obscuring); dashed ruins are light cover.</div></div>${uTray()}</div>
   <div class="kt-panel">${uPanelTop()}${coach}${sel ? uCard(sel) : ''}<div class="panel">${uObjectives()}</div><div class="panel">${uRoster()}</div><div class="panel"><h4 style="margin:0 0 6px">Battle log</h4>${uLog()}</div></div></div>`;
 }
 
@@ -30971,11 +30979,213 @@ function uMenu() {
 }
 
 /* ---------- render + events ---------- */
+/* ---------- 3D view of the killzone ----------
+   Uses the battlefield's WebGL renderer (BF): themed ground from BF.buildMap, plus Kill Team pieces built here (walls, ruins, barricades,
+   operatives and markers). The flat SVG board stays in the page under the 3D canvas, so a tap in 3D is passed to the SVG at the same
+   board point and every rule check is the 2D board's own. */
+const K3 = { on: false, R: null, cam: null, wrap: null, cv: null, ov: null, fail: '', ssig: '', dsig: '', map: null, stat: [], dyn: null, raf: 0, theme: 'auto' };
+try { K3.on = localStorage.getItem('bd.kt3d') === '1'; K3.theme = localStorage.getItem('bd.kt3dtheme') || 'auto'; } catch (e) { }
+const K3_STONE = { desert: [.37, .3, .22], base: [.33, .34, .35], marsh: [.3, .31, .26], ice: [.52, .55, .6], forge: [.27, .24, .23], jungle: [.34, .33, .27], hive: [.29, .29, .31] };
+const K3_WOOD = { desert: [.34, .24, .13], base: [.22, .27, .2], marsh: [.25, .2, .12], ice: [.3, .33, .36], forge: [.3, .2, .12], jungle: [.3, .22, .12], hive: [.32, .26, .1] };
+function k3Size(fn) { const ow = BF.BW, oh = BF.BH; BF.setSize(W, H); try { return fn(); } finally { BF.setSize(ow, oh); } }
+function k3Css(name, fb) {
+  try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(), c = document.createElement('canvas').getContext('2d'); c.fillStyle = fb; c.fillStyle = v || fb; const h = c.fillStyle; if (h[0] === '#') return [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2)); } catch (e) { }
+  return [.2, .3, .6];
+}
+function k3Hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function k3Theme() {
+  if (K3.theme !== 'auto' && BF.THEMES[K3.theme]) return K3.theme;
+  if (!G.k3theme) G.k3theme = BF.ENV_KEYS[k3Hash(G.layout.id || 'kt') % BF.ENV_KEYS.length];
+  return G.k3theme;
+}
+function k3Fit() { const cv = K3.cv, asp = cv && cv.clientHeight > 50 ? cv.clientWidth / cv.clientHeight : W / H, t = Math.tan(K3.cam.fov / 2); return Math.max((W + 1) / (2 * t * asp), (H + 2) / (2 * t)) * .98; }
+function k3Reset(top) { const c = K3.cam; c.yaw = 0; c.pitch = top ? 1.5 : 1.0; c.target = [W / 2, 0, H / 2 + (top ? 0 : .6)]; c.dist = k3Fit() * (top ? 1 : 1.22); k3Kick(); }
+
+/* the pieces: walls block sight (tall masonry), heavy ruins are obscuring (broken walls round a floor), light cover is waist high */
+function k3Wall(mb, r, rng, col) {
+  const horiz = r.w >= r.h, L = horiz ? r.w : r.h, T = Math.min(r.w, r.h) * .9, sd = rng() * 40;
+  let p = 0;
+  while (p < L - .02) {
+    const w = Math.min(L - p, .45 + rng() * .45), c = p + w / 2, h = 2.6 + BF.vnoise(c * .6 + sd, sd) * 1.1; p += w;
+    const cx = horiz ? r.x + c : r.x + r.w / 2, cz = horiz ? r.y + r.h / 2 : r.y + c;
+    let y = 0; while (y < h - .02) { const ch = Math.min(h - y, .35 + rng() * .3); BF.box(mb, cx, y, cz, horiz ? w * .97 : T, ch, horiz ? T : w * .97, (rng() - .5) * .03, BF.vary(BF.shade(col, .82 + .3 * y / h), rng, .07), [.9, 0], .02, rng); y += ch; }
+    if (rng() < .25) BF.box(mb, cx, h, cz, (horiz ? w : T) * .6, .12, (horiz ? T : w) * .6, rng() * .8, BF.shade(col, 1.1), [.9, 0], .02, rng);
+  }
+}
+function k3Heavy(mb, r, rng, col) {
+  BF.box(mb, r.x + r.w / 2, 0, r.y + r.h / 2, r.w, .14, r.h, 0, BF.shade(col, .7), [.95, 0], 0, rng);
+  const T = .22, sides = [[r.x, r.y, r.x + r.w, r.y], [r.x, r.y + r.h, r.x + r.w, r.y + r.h], [r.x, r.y, r.x, r.y + r.h], [r.x + r.w, r.y, r.x + r.w, r.y + r.h]];
+  sides.forEach(([x0, z0, x1, z1], k) => {
+    const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L, inx = k === 2 ? 1 : k === 3 ? -1 : 0, inz = k === 0 ? 1 : k === 1 ? -1 : 0, tall = k === 0 || k === 2;
+    let p = 0;
+    while (p < L - .02) {
+      const w = Math.min(L - p, .35 + rng() * .4), c = p + w / 2; p += w;
+      if (rng() < .14) continue;
+      const h = (tall ? 1.4 : .7) + rng() * (tall ? 1.3 : .9), cx = x0 + ux * c + inx * T / 2, cz = z0 + uz * c + inz * T / 2;
+      BF.box(mb, cx, .1, cz, Math.abs(ux) > .5 ? w : T, h, Math.abs(ux) > .5 ? T : w, (rng() - .5) * .04, BF.vary(BF.shade(col, .85 + rng() * .2), rng, .06), [.9, 0], .02, rng);
+    }
+  });
+  BF.pillar(mb, r.x + .3, r.y + .3, 3.2, .3, BF.shade(col, 1.05), rng);
+  BF.rubble(mb, r.x + r.w * .6, r.y + r.h * .6, rng, col, 6, Math.min(r.w, r.h) * .3, .22);
+}
+function k3Light(mb, r, rng, col, wood) {
+  const horiz = r.w >= r.h, L = horiz ? r.w : r.h, D = Math.min(r.w, r.h);
+  if (D < 1.05) {
+    let p = 0; while (p < L - .05) { const w = Math.min(L - p, .5 + rng() * .3), c = p + w / 2; p += w; const cx = horiz ? r.x + c : r.x + r.w / 2, cz = horiz ? r.y + r.h / 2 : r.y + c, h = .75 + rng() * .25; BF.box(mb, cx, 0, cz, horiz ? w * .94 : D * .8, h, horiz ? D * .8 : w * .94, (rng() - .5) * .12, BF.vary(col, rng, .1), [.9, 0], .03, rng); }
+  } else {
+    const nx = Math.max(1, Math.round(r.w / .8)), nz = Math.max(1, Math.round(r.h / .8)), sx = r.w / nx, sz = r.h / nz;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (rng() < .12) continue; const x = r.x + (i + .5) * sx, z = r.y + (j + .5) * sz, s = Math.min(sx, sz) * .88, h = .7 + rng() * .15;
+      BF.box(mb, x, 0, z, s, h, s, (rng() - .5) * .2, BF.vary(wood, rng, .12), [.8, 0], .02, rng);
+      if (rng() < .35) BF.box(mb, x + (rng() - .5) * .1, h, z + (rng() - .5) * .1, s * .8, h * .8, s * .8, rng() * .6, BF.vary(wood, rng, .12), [.8, 0], .02, rng);
+    }
+  }
+}
+function k3Static() {
+  const th = k3Theme(), seed = 1 + k3Hash(G.layout.id + JSON.stringify(G.layout.terrain)) % 9000, deploy = G.phase === 'deploy' || G.phase === 'setup';
+  const sig = [th, seed, deploy ? 'd' : '', G.markers.length, G.joint ? G.joint.npoZone || '' : ''].join('|');
+  if (sig === K3.ssig && K3.map) return;
+  K3.ssig = sig;
+  const R = K3.R; for (const m of K3.stat) k3Free(m); K3.stat = [];
+  const zr = s => { const z = KT.dropZone(s); return { x: z.x0, y: z.y0 == null ? 0 : z.y0, w: z.x1 - z.x0, h: (z.y1 == null ? H : z.y1) - (z.y0 == null ? 0 : z.y0) }; };
+  const map = K3.map = BF.buildMap({ theme: th, seed, noProps: true, ampK: .45,
+    terrain: G.layout.terrain.map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, walls: r.t === 'light' ? [] : ['top', 'left'] })),
+    objs: G.markers.map(m => ({ x: m.x, y: m.y })), objR: MARKER_R + 1, zones: deploy ? { player: zr(0), ai: zr(1) } : null });
+  const rng = BF.mulberry(seed * 31 + 7), col = K3_STONE[th] || K3_STONE.desert, wood = K3_WOOD[th] || K3_WOOD.desert;
+  G.layout.terrain.forEach(r => { if (r.t === 'wall') k3Wall(map.solid, r, rng, col); else if (r.t === 'heavy') k3Heavy(map.solid, r, rng, col); else k3Light(map.solid, r, rng, BF.shade(col, .9), wood); });
+  const ms = R.upload(map.solid, 'solid'); ms.fade = true; K3.stat = [ms, R.upload(map.decal, 'decal'), R.upload(map.zdec, 'decal'), R.upload(map.odec, 'decal')];
+  K3.dsig = '';
+}
+function k3Free(m) { if (!m) return; const gl = K3.R.gl, i = K3.R.meshes.indexOf(m); if (i >= 0) K3.R.meshes.splice(i, 1); gl.deleteVertexArray(m.vao); m.bs.forEach(b => gl.deleteBuffer(b)); gl.deleteBuffer(m.ib); if (m.sub) m.sub.forEach(k3Free); }
+/* operatives: a base in the side's colour and a simple standing figure; markers: a token coloured by who controls it */
+function k3Dyn() {
+  const ops = G.ops.filter(alive), sig = ops.map(o => o.id + ':' + o.x + ',' + o.y + (o.ready ? 'r' : '') + o.order).join(';') + '|' + G.markers.map(m => m.ctl).join(',') + '|' + G.phase + '|' + (G.jm ? G.jm.reinf.length + JSON.stringify(G.jm.gone || 0) : '') + '|' + (G.mis ? JSON.stringify(G.mis.banner) : '');
+  if (sig === K3.dsig) return; K3.dsig = sig;
+  k3Free(K3.dyn); K3.dyn = null;
+  const mb = new BF.MB(), Hh = K3.map.H, you = k3Css('--you', '#2d62ad'), them = k3Css('--them', '#ab3a2e'), dark = [.025, .025, .028], gold = [.75, .5, .15], gun = [.08, .085, .09], skin = [.5, .38, .3];
+  for (const m of G.markers) { if (G.jm && G.jm.gone && m.id === 0) continue; const y = Hh(m.x, m.y), c = m.ctl === 0 ? you : m.ctl === 1 ? them : gold; BF.tube(mb, [m.x, y, m.y], [m.x, y + .1, m.y], MARKER_R, MARKER_R, 24, c, [.5, 0]); BF.tube(mb, [m.x, y + .1, m.y], [m.x, y + .16, m.y], MARKER_R * .55, MARKER_R * .5, 18, BF.shade(c, 1.2), [.4, 0]); }
+  if (G.jm) G.jm.reinf.forEach(r => { const y = Hh(r.x, r.y); BF.tube(mb, [r.x, y, r.y], [r.x, y + .1, r.y], MARKER_R, MARKER_R, 20, gold, [.5, 0]); });
+  if (G.mis) [0, 1].forEach(sd => { const b = G.mis.banner[sd]; if (!b) return; const y = Hh(b.x, b.y), c = sd ? them : you; BF.tube(mb, [b.x, y, b.y], [b.x, y + 2.2, b.y], .05, .04, 6, gun, [.5, 0]); BF.box(mb, b.x + .35, y + 1.5, b.y, .7, .6, .04, 0, c, [.6, 0], 0, Math.random); });
+  for (const o of ops) {
+    const y = Hh(o.x, o.y), c = o.side ? them : you, spent = !o.ready && G.phase === 'fire', body = spent ? BF.shade(c, .45) : c, s = Math.max(.75, o.r / .63), face = o.side ? Math.PI : 0, fx = Math.cos(face), fz = Math.sin(face);
+    BF.tube(mb, [o.x, y, o.y], [o.x, y + .1, o.y], o.r, o.r * .97, 22, dark, [.4, 0]);
+    BF.tube(mb, [o.x, y + .1, o.y], [o.x, y + .12, o.y], o.r * .97, o.r * .9, 22, BF.shade(c, .6), [.4, 0]);
+    const bx = o.x, bz = o.y, h0 = y + .12;
+    BF.tube(mb, [bx - fz * .1 * s, h0, bz + fx * .1 * s], [bx - fz * .1 * s, h0 + .5 * s, bz + fx * .1 * s], .09 * s, .1 * s, 6, BF.shade(body, .6), [.6, 0]);
+    BF.tube(mb, [bx + fz * .1 * s, h0, bz - fx * .1 * s], [bx + fz * .1 * s, h0 + .5 * s, bz - fx * .1 * s], .09 * s, .1 * s, 6, BF.shade(body, .6), [.6, 0]);
+    BF.tube(mb, [bx, h0 + .48 * s, bz], [bx, h0 + 1.0 * s, bz], .2 * s, .24 * s, 8, body, [.6, 0]);
+    BF.blob(mb, bx, h0 + 1.13 * s, bz, .14 * s, .15 * s, .14 * s, spent ? BF.shade(skin, .6) : skin, [.5, 0], BF.mulberry(k3Hash(o.id)), .1);
+    BF.tube(mb, [bx + fx * .05 - fz * .22 * s, h0 + .82 * s, bz + fz * .05 + fx * .22 * s], [bx + fx * .55 * s - fz * .18 * s, h0 + .8 * s, bz + fz * .55 * s + fx * .18 * s], .05 * s, .045 * s, 6, gun, [.3, 0]);
+    if (o.order === 'engage') BF.tube(mb, [bx - fx * .25 * s, h0 + .7 * s, bz - fz * .25 * s], [bx - fx * .25 * s, h0 + 1.25 * s, bz - fz * .25 * s], .025, .025, 5, gold, [.3, .6]);
+  }
+  if (mb.I.length) K3.dyn = K3.R.upload(mb, 'solid');
+}
+/* overlay: numbers and wound bars over each operative, and the rings, paths and shot lines the flat board draws */
+function k3Proj(x, y, z) {
+  const cv = K3.cv, w = cv.clientWidth, h = cv.clientHeight, cam = K3.cam, M = BF.m4.mul(BF.m4.persp(cam.fov, w / h, .5, 400), BF.m4.look(cam.eye(), cam.target, [0, 1, 0]));
+  const cx = M[0] * x + M[4] * y + M[8] * z + M[12], cy = M[1] * x + M[5] * y + M[9] * z + M[13], cw = M[3] * x + M[7] * y + M[11] * z + M[15]; if (cw <= 0) return null;
+  return [(cx / cw * .5 + .5) * w, (1 - (cy / cw * .5 + .5)) * h];
+}
+function k3Overlay() {
+  const ov = K3.ov, d = Math.min(devicePixelRatio || 1, 2), w = K3.cv.clientWidth, h = K3.cv.clientHeight;
+  if (ov.width !== Math.round(w * d) || ov.height !== Math.round(h * d)) { ov.width = Math.round(w * d); ov.height = Math.round(h * d); }
+  const x = ov.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+  const Hh = K3.map.H, ring = (cx, cz, r, col, lw, dash) => { x.beginPath(); for (let k = 0; k <= 40; k++) { const a = k / 40 * 6.2832, p = k3Proj(cx + Math.cos(a) * r, Hh(cx, cz) + .14, cz + Math.sin(a) * r); if (!p) return; k ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); } x.setLineDash(dash || []); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); x.setLineDash([]); };
+  const line = (a, b, col, lw, dash) => { const p = k3Proj(a[0], a[1], a[2]), q = k3Proj(b[0], b[1], b[2]); if (!p || !q) return; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.setLineDash(dash || []); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); x.setLineDash([]); };
+  const cs = getComputedStyle(document.documentElement), brass = cs.getPropertyValue('--brass').trim() || '#d4ad55';
+  const sub = UI.sub, tg = uTargetIds();
+  if (sub && sub.kind === 'move' && sub.dest) { const pts = KT.reachPath(sub.R, sub.dest.x, sub.dest.y); for (let i = 1; i < pts.length; i++) line([pts[i - 1][0], Hh(pts[i - 1][0], pts[i - 1][1]) + .15, pts[i - 1][1]], [pts[i][0], Hh(pts[i][0], pts[i][1]) + .15, pts[i][1]], brass, 2, [6, 4]); ring(sub.dest.x, sub.dest.y, sub.op.r, brass, 2.5); }
+  if (UI.pend) { const op = G.ops.find(o => o.id === UI.pend.id); if (op) ring(UI.pend.x, UI.pend.y, op.r, UI.pend.ok ? brass : '#ff4a3d', 2.5); }
+  if (UI.flash && UI.flash.type === 'shot') { const a = G.ops.find(o => o.id === UI.flash.from); if (a) for (const t of UI.flash.to) { const e = G.ops.find(o => o.id === t); if (e) line([a.x, Hh(a.x, a.y) + 1, a.y], [e.x, Hh(e.x, e.y) + .9, e.y], '#ff4a3d', 2.5); } }
+  if (UI.flash && UI.flash.type === 'move') { const m = UI.flash.m; line([m.from.x, Hh(m.from.x, m.from.y) + .15, m.from.y], [m.to.x, Hh(m.to.x, m.to.y) + .15, m.to.y], '#c9c5b8', 1.5, [5, 5]); }
+  if (G.joint && G.joint.edge) { const ex = G.joint.edge === 'right' ? W : 0; line([ex, .1, 0], [ex, .1, H], brass, 3, [10, 6]); }
+  x.font = '700 13px "Barlow Condensed",system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const m of G.markers) { if (G.jm && G.jm.gone && m.id === 0) continue; const p = k3Proj(m.x, Hh(m.x, m.y) + .2, m.y); if (!p) continue; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillText(String(m.id + 1), p[0] + 1, p[1] + 1); x.fillStyle = '#fff'; x.fillText(String(m.id + 1), p[0], p[1]); if (G.jm && G.jm.sab[m.id]) { x.fillText('sabotaged', p[0], p[1] + 14); } }
+  const list = G.ops.filter(alive).map(o => ({ o, p: k3Proj(o.x, Hh(o.x, o.y) + 1.75 * Math.max(.75, o.r / .63), o.y) })).filter(q => q.p).sort((a, b) => a.p[1] - b.p[1]);
+  for (const { o } of list) {
+    if (UI.sel === o.id || UI.deployOp === o.id) ring(o.x, o.y, o.r + .22, brass, 3);
+    if (tg.includes(o.id)) ring(o.x, o.y, o.r + .3, '#ff4a3d', 3);
+    if (G.act && G.act.op === o) ring(o.x, o.y, o.r + .3, brass, 2, [6, 4]);
+  }
+  for (const { o, p } of list) {
+    const n = String(uNum(o)), bw = 26, pct = Math.max(0, o.w / o.maxW);
+    x.fillStyle = o.side ? 'rgba(120,30,24,.92)' : 'rgba(26,56,110,.92)'; x.beginPath(); x.arc(p[0], p[1], 9, 0, 6.2832); x.fill(); x.lineWidth = 1.5; x.strokeStyle = o.order === 'engage' ? brass : 'rgba(255,255,255,.5)'; x.stroke();
+    x.fillStyle = '#fff'; x.fillText(n, p[0], p[1] + .5);
+    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(p[0] - bw / 2, p[1] + 11, bw, 4); x.fillStyle = pct < .5 ? '#e36d60' : '#63b87e'; x.fillRect(p[0] - bw / 2, p[1] + 11, bw * pct, 4);
+    if (o.poison) { x.fillStyle = '#7ac943'; x.beginPath(); x.arc(p[0] - 11, p[1] - 7, 3, 0, 6.2832); x.fill(); }
+  }
+}
+function k3Kick() {
+  if (K3.raf || !K3.R) return;
+  K3.raf = requestAnimationFrame(() => {
+    K3.raf = 0; if (!K3.on || !G || !K3.wrap || !K3.wrap.isConnected) return;
+    try { k3Size(() => { k3Static(); k3Dyn(); K3.R.fades = []; K3.R.draw(K3.cam, K3.map.th.env); }); k3Overlay(); } catch (e) { console.error(e); }
+  });
+}
+function k3Ensure() {
+  if (K3.R || K3.fail) return !K3.fail;
+  const wrap = document.createElement('div'); wrap.className = 'kt3d';
+  wrap.innerHTML = '<canvas class="kt3d-cv" aria-label="3D killzone. Drag to turn, scroll or pinch to zoom, right-drag or Shift-drag to slide, tap to act as on the flat board."></canvas><canvas class="kt3d-ov" aria-hidden="true"></canvas>' +
+    '<div class="kt3d-bar"><select class="kt3d-th" aria-label="3D terrain theme"><option value="auto">Theme: auto</option>' + BF.ENV_KEYS.map(k => `<option value="${k}">${uEsc(BF.THEMES[k].name)}</option>`).join('') + '</select><button type="button" data-k3="reset">Reset view</button><button type="button" data-k3="top">Top down</button></div>';
+  const cv = wrap.querySelector('.kt3d-cv');
+  try { K3.R = new BF.Renderer(cv); } catch (e) { K3.fail = String(e.message || e); return false; }
+  K3.wrap = wrap; K3.cv = cv; K3.ov = wrap.querySelector('.kt3d-ov');
+  if (/Mobi|Android|iPad|iPhone/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4) { K3.R.q.shadow = 1024; K3.R.q.dpr = 1; K3.R.makeShadow(); }
+  K3.cam = k3Size(() => new BF.Cam());
+  const sel = wrap.querySelector('.kt3d-th'); sel.value = K3.theme; sel.addEventListener('change', () => { K3.theme = sel.value; try { localStorage.setItem('bd.kt3dtheme', K3.theme); } catch (e) { } K3.ssig = ''; k3Kick(); });
+  wrap.querySelector('.kt3d-bar').addEventListener('click', e => { const b = e.target.closest('[data-k3]'); if (!b) return; e.stopPropagation(); k3Reset(b.getAttribute('data-k3') === 'top'); });
+  /* screen point to board point: the ray meets the table at height 0 */
+  const boardPt = e => {
+    const r = cv.getBoundingClientRect(), nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = 1 - ((e.clientY - r.top) / r.height) * 2, cam = K3.cam, eye = cam.eye(), t = cam.target, tn = Math.tan(cam.fov / 2), asp = r.width / r.height;
+    let f = BF.v3.norm(BF.v3.sub(t, eye)); const rt = BF.v3.norm([-f[2], 0, f[0]]), up = BF.v3.cross(rt, f);
+    const dd = BF.v3.add(f, BF.v3.add(BF.v3.mul(rt, nx * tn * asp), BF.v3.mul(up, ny * tn))); if (dd[1] > -1e-4) return null; const k = -eye[1] / dd[1]; return { x: eye[0] + dd[0] * k, y: eye[2] + dd[2] * k };
+  };
+  K3.boardPt = boardPt;
+  /* a tap goes to the flat board at the same board point: onto an operative's token when it lands on one, else onto the board */
+  const tap = e => {
+    const pt = boardPt(e), svg = document.getElementById('kt-board'); if (!pt || !svg || !G) return;
+    let hit = null, bd = 1e9; for (const o of G.ops) { if (!alive(o)) continue; const dd = Math.hypot(o.x - pt.x, o.y - pt.y); if (dd < o.r + .35 && dd < bd) { bd = dd; hit = o; } }
+    const m = svg.getScreenCTM(); if (!m) return; const cx = m.a * pt.x + m.c * pt.y + m.e, cy = m.b * pt.x + m.d * pt.y + m.f;
+    const tgt = (hit && svg.querySelector(`[data-op="${CSS.escape(hit.id)}"]`)) || svg, o = { bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 0, pointerId: 1, isPrimary: true };
+    tgt.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ buttons: 1 }, o))); document.dispatchEvent(new PointerEvent('pointerup', o)); tgt.dispatchEvent(new MouseEvent('click', o));
+  };
+  const ptr = new Map(); let moved = false;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button }); if (ptr.size === 1) moved = false; else moved = true; e.stopPropagation(); });
+  cv.addEventListener('pointermove', e => {
+    const o = ptr.get(e.pointerId); if (!o) return; const dx = e.clientX - o.x, dy = e.clientY - o.y;
+    if (Math.abs(e.clientX - o.sx) + Math.abs(e.clientY - o.sy) > 6) moved = true;
+    k3Size(() => {
+      if (ptr.size === 2) { const q = [...ptr.entries()].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(o.x - q.x, o.y - q.y), d1 = Math.hypot(e.clientX - q.x, e.clientY - q.y); if (d0 > 5) K3.cam.zoom(d0 / Math.max(d1, 5)); K3.cam.pan(dx / 2, dy / 2); }
+      else if (o.b === 2 || o.b === 1 || e.shiftKey) K3.cam.pan(dx, dy); else K3.cam.orbit(dx, dy);
+    });
+    K3.cam.dist = Math.min(K3.cam.dist, 80); o.x = e.clientX; o.y = e.clientY; k3Kick();
+  });
+  const up = e => { const o = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (o && !moved && e.type === 'pointerup' && o.b === 0 && !ptr.size) tap(e); e.stopPropagation(); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('click', e => e.stopPropagation());
+  cv.addEventListener('wheel', e => { e.preventDefault(); K3.cam.zoom(Math.exp(e.deltaY * .0012)); K3.cam.dist = Math.min(K3.cam.dist, 80); k3Kick(); }, { passive: false });
+  cv.addEventListener('dblclick', () => k3Reset(false));
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (K3.fitted && Math.abs(K3.cam.dist - K3.fitted) < .01) K3.cam.dist = K3.fitted = k3Fit(); k3Kick(); }).observe(cv);
+  return true;
+}
+/* after each render: put the 3D view back over the new board, or take it away */
+function k3Mount() {
+  const box = document.querySelector('#kt-root .kt-mapbox');
+  if (!K3.on || UI.screen !== 'battle' || !G || !box) { if (K3.wrap && K3.wrap.isConnected) K3.wrap.remove(); return; }
+  if (!k3Ensure()) { box.classList.remove('kt3d-on'); return; }
+  box.classList.add('kt3d-on');
+  if (K3.wrap.parentNode !== box) box.appendChild(K3.wrap);
+  if (K3.g !== G) { K3.g = G; K3.ssig = ''; K3.dsig = ''; k3Reset(false); K3.fitted = K3.cam.dist; }
+  k3Kick();
+}
+KT.view3d = K3;
 function render() {
   const root = document.getElementById('kt-root'); if (!root) return;
   const pre = UI.coachPre ? UI.coachPre() : null;
   root.innerHTML = (UI.screen === 'battle' && G) ? uBattle() : UI.screen === 'gsetup' ? uGuidedSetup() : uMenu();
   if (UI.coachPost) UI.coachPost(pre);
+  try { k3Mount(); } catch (e) { console.error(e); }
 }
 UI.render = render;
 
@@ -31015,6 +31225,7 @@ function uClick(ev) {
     case 'depconfirm': { const pd = UI.pend, op = pd && G.ops.find(o => o.id === pd.id); if (req && req.type === 'deploy' && op && KT.deployOK(op, pd.x, pd.y)) { KT.placeOp(op, pd.x, pd.y); UI.pend = null; UI.note = ''; const nx = req.ops.find(o => !o.placed); UI.deployOp = nx ? nx.id : op.id; KT.touch(); } break; }
     case 'depcancel': UI.pend = null; schedule(); break;
     case 'tool': UI.tool = (!id || UI.tool === id) ? null : id; UI.meas = null; UI.sightOp = null; schedule(); break;
+    case 'view3d': K3.on = !K3.on; try { localStorage.setItem('bd.kt3d', K3.on ? '1' : '0'); } catch (e) { } schedule(); break;
     case 'autodep': if (req && req.type === 'deploy') { UI.pend = null; KT.autoPlace(req.side, req.ops); UI.note = ''; KT.touch(); } break;
     case 'depdone': if (req && req.type === 'deploy' && req.ops.every(o => o.placed)) { UI.pend = null; req.resolve(); } break;
     case 'actsel': UI.sel = id; schedule(); break;
