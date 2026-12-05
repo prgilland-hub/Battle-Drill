@@ -91,3 +91,25 @@ Death Lord's Chosen 39%, Contagion Engines 37%, Champions 36%, Tallyband 33%, Pa
   Deep Strikers were most affected. The same flag looks like an **app bug**: about 70 checks use `placed && !reserve` to mean
   "on the table" (Hidden, many auras and target picks), so a unit that arrived from Reserves can never be Hidden and is skipped
   by those rules. Not fixed yet (app change: needs an old-vs-new win-rate comparison).
+
+## Terminators: Deep Strike, Rapid Ingress or deploy on the table? (2026-12-05)
+Controlled test (`tools/incursion/termtest.js`): the best list (RViru_G1_3) against the same list with its Helbrute, Rhino and
+Chaos Spawn swapped for 3 Blightlord + 3 Deathshroud Terminators (TERM_VV, 1000 pts), each version playing the same 88 games
+(16 hard non-DG armies + 5 top DG lists, same seeds, sides and roles). Before this, self-play never used Rapid Ingress at all:
+the reacting side was never asked. The harness can now force it (`ingress` policy) or deploy Deep Strikers on the table (`table`).
+
+| Version | Win | VP margin |
+|---|---|---|
+| Best list, no Terminators | 85% | +21.7 |
+| Terminators deployed on the table | **86%** | +22.6 |
+| Terminators Deep Strike (what the AI always does) | 64% | +9.3 |
+| Deep Strike + Rapid Ingress (used in 43 of 88 games) | 66% | +10.7 |
+| Deep Strike, Reserves bug patched | 75% | +15.1 |
+| Deep Strike + Rapid Ingress, bug patched | 79% | +17.4 |
+
+- Terminators on the table are as good as the units they replace; the drop came from holding them in Reserves.
+- Rapid Ingress helps a little (+2 to +4); the bigger effect is the app bug: units that arrive from Reserves keep `u.reserve`
+  set, and about 70 rules then treat them as off the table (Hidden, auras, target choices). Patching that in the harness
+  alone was worth +11.
+- Even with the fix, Deep Strike is 7-11 points worse than starting on the table here: the Terminators miss round 1 and the
+  objectives early on.

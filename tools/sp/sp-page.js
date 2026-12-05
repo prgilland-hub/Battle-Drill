@@ -13,6 +13,10 @@
   function answerPrompt(P) {
     if (P.kind === 'choice') { const o = (P.options || []).find(x => x.primary) || (P.options || [])[0]; return P.resolve(o ? o.value : null); }
     if (P.kind === 'yesno') return P.resolve(SP.defReact && P.strat && !(typeof REACT_MV !== 'undefined' && REACT_MV[P.strat]) && G.cp.player >= 2 ? 'yes' : 'no');   /* defReact: the defender uses its reactions while it has 2+ CP */
+    if (P.kind === 'ingress' && SP.ingress && SP.ingress[armOf('player')]) {   /* Rapid Ingress for the reacting side (the AI's own choice is never asked in self-play): the most expensive unit that may arrive */
+      try { sideAsAI(() => { const r = reserves('ai').filter(u => canArriveNow(u) && !u.arrivedThisTurn).sort((x, y) => unitPts(y) - unitPts(x)); if (r.length && G.cp.ai >= 1 && useStrat('ai', 'ingress', 1, r[0])) { if (aiArrive(r[0])) log(`Rapid Ingress: ${r[0].name} arrives.`, 'ai'); } }); } catch (e) { SP.err = SP.err || ('ingress: ' + (e && e.stack || e)); }
+      return P.resolve('skip');
+    }
     if (P.kind === 'pickunit' || P.kind === 'pickspot') return P.resolve(null);
     return P.resolve('skip');
   }
@@ -41,6 +45,7 @@
         else if (s === 'roles') { if (!G.roll) await rollOffRoles(); else if (!G.roles) chooseRole(SP.roleP || (GR() < .5 ? 'attacker' : 'defender')); else nextStep(); }
         else if (s === 'secondaries') { G.sec.player.mode = 'tactical'; await confirmSecondaries(); }   /* full games: both sides play Tactical secondaries, as the AI does */
         else if (s === 'formations') { if (!G._spForm) { G._spForm = 1; sideAsAI(aiFormations); if (dgFaction('player') && !G.plagueChosen) { if (typeof dgAiSetup === 'function') sideAsAI(dgAiSetup); else G.plague.player = PLAGUES[0][0]; G.plagueChosen = true; }   /* the second Death Guard side makes the same formation choices as the AI (Plague, Verminous Haze); older builds: first Plague */ } await confirmFormations(); }
+        else if (s === 'deploy' && SP.resv && !G._spResv) { G._spResv = 1; for (const u of G.units) if (u.reserve && !u.placed && SP.resv[armOf(u.side)] === 'table' && !forcedReserve(u)) u.reserve = false; }
         else if (s === 'deploy') { if (G.deployTurn === 'player' && !G.busy) { const n = toDeploy('player').length; if (n) { sideAsAI(() => aiPlace(toDeploy('ai')[0])); G.deployTurn = 'ai'; continueDeploy(); } } }
         else if (s === 'first') { if (!G.roll) await rollFirstTurn(); else if (!G.first) chooseFirst(GR() < .5 ? 'player' : 'ai'); else nextStep(); }
         else if (s === 'scouts') { if (G.scoutPhase && G.scoutDone) { sideAsAI(aiScouts); const r = G.scoutDone; G.scoutDone = null; G.scoutPhase = false; r(); } else if (!G.scoutPhase && !G._spScoutGo) { G._spScoutGo = 1; nextStep(); } }
@@ -66,6 +71,9 @@
     if (ru) { ru.dmg += d; ru.att++; if (a0 && !t.alive) ru.kills++; } if (rt) rt.hit += d;
     return r;
   };
+  /* experiment (opts.fixResv): clear u.reserve when a unit arrives from Reserves, as if the app's arrival code did it */
+  const origAiArrive = aiArrive;
+  aiArrive = function (u) { const r = origAiArrive.apply(this, arguments); if (r && SP.fixResv && u && u.placed) u.reserve = false; return r; };
   const origUseStrat = useStrat;
   useStrat = function (side, key) {
     const c0 = G && G.cp ? G.cp[side] : 0, r = origUseStrat.apply(this, arguments);
@@ -118,7 +126,7 @@
       const seed = (opts.seed !== undefined ? opts.seed : SP.seed) >>> 0;
       GR = rng(seed); Math.random = rng(seed ^ 0x9E3779B9);
       diceMode = 'off'; MODELS.manualClose = false;
-      flipped = false; SP.err = null; SP.first = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact;
+      flipped = false; SP.err = null; SP.first = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact; SP.resv = opts.resv || null; SP.fixResv = !!opts.fixResv; SP.ingress = opts.ingress || null;   /* experiments: resv = { p|a: 'table' } deploys that army's Deep Strikers on the table; ingress = { p|a: true } makes that army use Rapid Ingress whenever it can */
       window.onerror = (m, s, l, c, e) => { SP.err = SP.err || String(e && e.stack || m); };
       window.onunhandledrejection = ev => { SP.err = SP.err || ('async: ' + String(ev.reason && ev.reason.stack || ev.reason)); };
       const pb = typeof pid === 'object' ? pid : CP_BUILDS.find(b => b.id === pid), ab = typeof aid === 'object' ? aid : CP_BUILDS.find(b => b.id === aid);
