@@ -29076,7 +29076,7 @@ KT.npoReinforce = npoReinforce; KT.jointActions = jointActions;
 /* ---------------- phases ---------------- */
 async function runBattle() {
   if (G.lesson && G.lesson.setup) await G.lesson.setup(G);
-  else if (G.joint) { log(0, `Mission: ${G.joint.name}. ${G.joint.short} NPO force: ${NPO_SETS[G.npoSet].name} (${npoListWounds(G.npoSet, G.joint.limit)} wounds).`, 'sys'); await deployment(); }
+  else if (G.joint && (!G.lesson || G.lesson.guided)) { log(0, `Mission: ${G.joint.name}. ${G.joint.short} NPO force: ${NPO_SETS[G.npoSet].name} (${npoListWounds(G.npoSet, G.joint.limit)} wounds).`, 'sys'); await deployment(); }
   else { if (!G.lesson || G.lesson.guided) await setupMission(); await deployment(); }
   while (!G.over && G.tp < G.maxTp) {
     G.tp++;
@@ -30224,7 +30224,13 @@ const NPO = {
   },
   async fightMove(g, side, F, who) { return fightChoice(F, who); },
 };
-KT.NPO = NPO; KT.npoDecide = npoDecide; KT.npoOrder = npoOrder;
+/* which ready NPO the activation priority picks next (ties broken by order, not at random) */
+function npoNextGuess() {
+  const ready = G.ops.filter(o => alive(o) && o.side === 1 && o.ready); if (!ready.length) return null;
+  const op = ready.map(o => ({ o, k: npoPriority(o) })).sort((a, b) => npoLex(a.k, b.k))[0].o;
+  return { op, order: npoOrder(op) };
+}
+KT.NPO = NPO; KT.npoDecide = npoDecide; KT.npoOrder = npoOrder; KT.npoNextGuess = npoNextGuess;
 KT.AI = AI; KT.quickEV = quickEV; KT.stateValue = stateValue; KT.exposure = exposure; KT.bestAction = bestAction; KT.withAct = withAct; KT.candidates = candidates;
 
 /* ===== Kill Team: user interface ===== */
@@ -30841,10 +30847,15 @@ function uRulesTab() {
   <h3>Operatives: ${uEsc(t.name)}</h3><div class="kt-two">${ops}</div></div>`;
 }
 function uGuidedSetup() {
-  const s = UI.gs, side = i => { const t = TEAMS[s['team' + i]]; return `<div class="kt-pick on" style="border-left-color:${t.color}"><label class="kt-tsel">Team<select data-act="gs-team" data-slot="${i}">${uTeamOptions(s['team' + i])}</select></label><span>${uEsc(t.faction)} · ${t.ops.length} operatives</span><span>${uEsc(t.blurb)}</span></div>`; };
+  const s = UI.gs, joint = s.mission !== 'ao' && JOINT_OPS[s.mission];
+  const missions = [['ao', 'Approved Ops: vs the AI']].concat(Object.values(JOINT_OPS).map(j => [j.id, j.name + ' (PvE)']));
+  const misBar = `<h3>Mission</h3><div class="kt-sub">${missions.map(m => `<button class="${s.mission === m[0] ? 'on' : ''}" data-act="gs-mis" data-id="${m[0]}">${uEsc(m[1])}</button>`).join('')}</div>`;
+  const npoPick = () => `<p class="kt-note">${uEsc(joint.how)}</p><div class="kt-grid" style="grid-template-columns:1fr">${Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === s.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="gs-npo" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, joint.limit)} wounds)</b><span>${uEsc(n.blurb)}</span></button>`).join('')}</div>`;
+  const side = i => { const t = TEAMS[s['team' + i]]; return `<div class="kt-pick on" style="border-left-color:${t.color}"><label class="kt-tsel">Team<select data-act="gs-team" data-slot="${i}">${uTeamOptions(s['team' + i])}</select></label><span>${uEsc(t.faction)} · ${t.ops.length} operatives</span><span>${uEsc(t.blurb)}</span></div>`; };
   return `<div class="panel"><h2>Guided game: set-up</h2>
-  <p class="kt-note">Your coach will help you choose, or pick yourself. The game is four turning points on a 30" × 22" board against the AI.</p>
-  <div class="kt-two"><div><h3>Your team</h3>${side(0)}</div><div><h3>Opponent (AI)</h3>${side(1)}</div></div>
+  <p class="kt-note">Your coach will help you choose, or pick yourself. ${joint ? 'A Joint Ops mission: you against non-player operatives (NPOs) that follow fixed behaviours, until the mission is won or lost.' : 'The game is four turning points on a 30" × 22" board against the AI.'}</p>
+  ${misBar}
+  <div class="kt-two"><div><h3>Your team</h3>${side(0)}</div><div>${joint ? '<h3>NPO force</h3>' + npoPick() : '<h3>Opponent (AI)</h3>' + side(1)}</div></div>
   <h3>Killzone</h3><div class="kt-grid">${Object.values(LAYOUTS).map(l => `<button class="kt-pick${l.id === s.layout ? ' on' : ''}" data-act="gs-lay" data-id="${l.id}"><b>${uEsc(l.name)}</b><span>${uEsc(l.blurb)}</span></button>`).join('')}</div>
   <div class="kt-coach" style="margin-top:12px"><div id="kt-coach-slot"></div></div>
   <div class="kt-btns" style="margin-top:14px"><button class="btn primary" data-act="gs-start">Start the game</button><button class="btn" data-act="gs-back">Back to Boot Camp</button></div></div>`;
@@ -30882,6 +30893,8 @@ function uClick(ev) {
     case 'lesson': UI.startLesson(+el.getAttribute('data-i')); break;
     case 'guided': UI.startGuided(); break;
     case 'gs-lay': UI.gs.layout = id; schedule(); break;
+    case 'gs-mis': UI.gs.mission = id; schedule(); break;
+    case 'gs-npo': UI.gs.npoSet = id; schedule(); break;
     case 'gs-start': UI.gcStart(); break;
     case 'gs-back': UI.menu('lessons'); break;
     case 'gc-card': case 'gc-toggle': case 'gc-ask': case 'gc-chip': case 'gc-stop': UI.coachAct(act, el); break;
@@ -31077,6 +31090,12 @@ const GC_MS = [
   { id: 'tp2', t: 'Reach turning point 2 (objectives start to score)', ok: g => g.tp >= 2 },
   { id: 'end', t: 'Play the game to the end', ok: g => !!g.over },
 ];
+const GC_MS_JOINT = GC_MS.filter(m => m.id !== 'tp2' && m.id !== 'end').concat([
+  { id: 'npo1', t: 'Incapacitate your first NPO', ok: g => g.ops.some(o => o.side === 1 && o.dead) },
+  { id: 'goal', t: 'Work on the mission goal (NPOs down, markers sabotaged or operatives escaped)', ok: g => g.joint && (g.joint.id === 'sabotage' ? g.jm.sab.some(Boolean) : g.joint.id === 'escape' ? g.jm.escaped > 0 : g.ops.filter(o => o.side === 1 && o.dead).length * 2 >= g.ops.filter(o => o.side === 1).length) },
+  { id: 'end', t: 'Finish the mission', ok: g => !!g.over },
+]);
+const gcMsList = () => (G && G.joint ? GC_MS_JOINT : GC_MS);
 
 const GC_RULES = `You are the in-app coach for a beginner learning Warhammer 40,000 Kill Team (3rd edition, 2024 core rules) inside the Battle Drill web app. The player is the side called "you" (side 0). A game is in progress and the app shows you its exact state below. Be a friendly, concise coach.
 
@@ -31101,6 +31120,12 @@ CORE RULES SUMMARY (this app's version)
 - Counteract: when you have no ready operatives but the opponent does, one operative that has already acted and is on Engage may take a free 1 AP action of up to 2".
 - Missions (Approved Ops 2025): three ops, each worth up to 6 VP. (1) The shared Crit Op is Secure: a 1 AP Secure action (not turning point 1, not in enemy control range) secures a marker the operative controls; at the end of each turning point after the first, 1 VP if you have any secured marker, +1 if more than your opponent. (2) Kill Op: 1 VP each time your kill grade rises (max 5; thresholds depend on the enemy's starting operative count), +1 VP at the end of the battle for the higher grade. (3) Tac Op: each player secretly picks one at set-up (Security: Envoy, Martyrs, Plant Banner; Seek & Destroy: Dominate, Route, Sweep & Clear); the panel "Objectives and scoring" lists each one's rules. Each player also secretly picks a primary op in turning point 1; at the end it adds half the VP earned from it, rounded up. The app does not yet model the other Crit Ops, the Infiltration and Recon Tac Ops, initiative cards, or picking markers up. Do not invent card text beyond what the panel says.
 - Older scoring used by the tutorial lessons only: 1 VP per operative incapacitated, plus 1 VP per objective marker controlled at the end of turning points 2 to 4 (compare the APL of operatives within 1" of the marker). Most VP wins.
+- Joint Ops (PvE, when the state has a "joint_ops" block): the player's team fights non-player operatives (NPOs), not the AI. There is no VP and no turning point limit unless joint_ops.turning_point_limit says otherwise (a house rule; the official missions end only on their victory conditions; the app stops a stalled game after 12). NPOs gain no CP and always pass in the Strategy phase. If the NPOs win the initiative roll-off they always take initiative.
+  - Breach: win when every NPO is incapacitated; lose if all your operatives are. Sabotage: Sabotage action (1 AP, not turning point 1, not within enemy control range) on an objective marker you control that is not yet sabotaged; win when every marker is sabotaged. Escape: an operative escapes when its base reaches the NPO (right-hand) edge (the app's simplification of moving wholly over it); the battle ends when none of your operatives are left in the killzone and you win if more than 50% escaped.
+  - Reinforcements (Sabotage and Escape): at the start of each Strategy phase, if half the NPOs are incapacitated, two random incapacitated NPOs (not Heavies) or one Heavy return with a Conceal order, in cover if possible: Sabotage within 3" of a Reinforcement (R) marker, Escape in the NPO drop zone more than 6" from your operatives. Keeping NPO losses below half avoids them; in Escape, standing within 6" of the NPO drop zone blocks them.
+  - NPO behaviours. Order: a Brawler gets Engage if it can Fight or Charge this activation, else Conceal; a Marksman gets Engage if it can Shoot this activation, else Conceal. A Brawler does the first it can of: Fight; Charge the closest of your operatives by the shortest route; Reposition towards the closest, to cover if possible; Dash towards it. A Marksman: Fall Back to cover if in melee (to a spot with an unobscured target if possible); Shoot; Reposition to cover with an unobscured target (else a spot that sees a marker); Dash likewise. Heavy (Brawler) may fight twice, Heavy (Marksman) may shoot twice.
+  - Which NPO activates: one that can Fight or Shoot now and is most threatening, then one not in cover from your operatives, then the closest to you. NPO shots go to targets not obscured, then not in cover, then near an objective marker, then closest, then wounded, then ready. NPO fights go to wounded, then near a marker, then ready. joint_ops.npo_next is the app's own prediction of the next NPO activation.
+  - Advice that works against NPOs: stay Concealed in cover out of Marksman sight lines, let Brawlers come to you and shoot them on the way, and kill Heavies with focused fire.
 - Board is 30" by 22". Positions in the state are in inches from the top-left corner. Terrain rects have x, y (top-left), w, h and type: wall (blocks sight), heavy (obscuring + cover), light (cover).`;
 
 function gcOpLabel(o) { return (o.side === 0 ? 'your #' : 'enemy #') + uNum(o) + ' ' + o.name; }
@@ -31109,27 +31134,31 @@ const GC_SETUP_RULES = `
 SET-UP MODE (when the state has "stage":"setup")
 - The player has not started yet and is choosing a team, an opponent and a killzone. Greet them warmly in two short sentences, ask one or two quick questions (are they new to Kill Team, do they own or like a particular army, do they want a gentle or a tough first game), and recommend a beginner-friendly matchup from available_teams (smaller rosters with simpler rules suit a first game; mention that the coach can explain anything).
 - Apply your suggestion with the set_setup tool so the choices on screen change, then tell them in one line what you picked and to press "Start the game" when ready. Never start the game yourself; the player presses Start.
+- The player can also pick a Joint Ops PvE mission (available_missions) against an NPO force (available_npo_forces) instead of an AI kill team; set them with set_setup (mission, npo_force). Recommend Approved Ops for a first game unless they ask for co-op, solo or PvE play.
 - If they ask for a specific team, use set_setup for it. Only use team ids and killzone ids that appear in the state. If a team has many items under unsimulated_items, say that this app simulates less of it.`;
 function gcSetupState() {
   const s = UI.gs;
   return JSON.stringify({
     stage: 'setup',
-    current_choice: { your_team: s.team0 + ' = ' + TEAMS[s.team0].name, opponent_team: s.team1 + ' = ' + TEAMS[s.team1].name, killzone: s.layout + ' = ' + LAYOUTS[s.layout].name },
+    current_choice: { mission: s.mission || 'ao', your_team: s.team0 + ' = ' + TEAMS[s.team0].name, opponent: s.mission && s.mission !== 'ao' ? 'NPO force ' + s.npoSet : s.team1 + ' = ' + TEAMS[s.team1].name, killzone: s.layout + ' = ' + LAYOUTS[s.layout].name },
+    available_missions: [{ id: 'ao', name: 'Approved Ops (four turning points against the AI)' }].concat(Object.values(JOINT_OPS).map(j => ({ id: j.id, name: j.name, about: j.short, wounds_limit: j.limit }))),
+    available_npo_forces: Object.values(NPO_SETS).map(n => ({ id: n.id, name: n.name, about: n.blurb })),
     available_killzones: Object.values(LAYOUTS).map(l => ({ id: l.id, name: l.name, about: l.blurb })),
-    available_teams: Object.values(TEAMS).map(t => ({ id: t.id, name: t.name, faction: t.faction, operatives: t.ops.length, about: String(t.blurb || '').slice(0, 130), unsimulated_items: (t.notSim || []).length })),
+    available_teams: Object.values(TEAMS).filter(t => !t.npo).map(t => ({ id: t.id, name: t.name, faction: t.faction, operatives: t.ops.length, about: String(t.blurb || '').slice(0, 130), unsimulated_items: (t.notSim || []).length })),
     game_format: 'Four turning points on a 30 by 22 inch board, you against the AI, goals and hints beside the board.',
   });
 }
+UI.gcState = () => gcState();
 function gcState() {
   if (!gcInGame()) return gcSetupState();
   const g = G, req = UI.req;
   const ops = g.ops.filter(o => !o.dead && (o.placed || g.phase === 'fire' || g.phase === 'over' || o.side === 0)).map(o => ({
     id: o.id, who: gcOpLabel(o), side: o.side === 0 ? 'you' : 'enemy', pos: o.placed ? [+o.x.toFixed(1), +o.y.toFixed(1)] : null,
-    wounds: o.w + '/' + o.maxW, move: o.move, apl: o.apl, save: o.save + '+', order: o.order, ready: !!o.ready, poisoned: !!o.poison,
+    wounds: o.w + '/' + o.maxW, move: o.move, apl: o.apl, save: o.save + '+', order: o.order, ready: !!o.ready, poisoned: !!o.poison, npo_behaviour: o.beh || undefined,
     weapons: o.weapons.map(w => w.n + ' (' + (w.t === 'm' ? 'melee' : 'ranged') + ' A' + w.a + ' ' + w.h + '+ ' + w.dn + '/' + w.dc + (w.txt ? ' ' + w.txt : '') + ')'),
   }));
   const st = {
-    turning_point: g.tp, of: g.maxTp, phase: g.phase, cp: { you: g.cp[0], enemy: g.cp[1] }, vp: { you: g.vp[0], enemy: g.vp[1] },
+    turning_point: g.tp, of: g.joint && !g.tpLimit ? 'no limit' : g.maxTp, phase: g.phase, cp: { you: g.cp[0], enemy: g.cp[1] }, vp: { you: g.vp[0], enemy: g.vp[1] },
     your_team: TEAMS[g.sides[0].team].name, enemy_team: TEAMS[g.sides[1].team].name,
     board: { w: W, h: H, drop_zone_you: KT.dropZone(0), drop_zone_enemy: KT.dropZone(1) },
     terrain: g.layout.terrain.map(r => ({ type: r.t, x: r.x, y: r.y, w: r.w, h: r.h })),
@@ -31137,6 +31166,20 @@ function gcState() {
     operatives: ops,
     mission: g.mis ? { crit_op: 'Secure', your_tac_op: g.mis.tac[0], your_primary_op: g.mis.primary[0], enemy_tac_revealed: g.mis.tacShown[1] ? g.mis.tac[1] : null, secured_markers: g.mis.sec.map((x, i) => x == null ? null : { marker: i + 1, by: x === 0 ? 'you' : 'enemy' }).filter(Boolean), kill_grade: { you: g.mis.grade[0], enemy: g.mis.grade[1] }, vp_by_op_you: g.mis.sc[0] } : undefined,
   };
+  if (g.joint) {
+    const npos = g.ops.filter(o => o.side === 1), down = npos.filter(o => o.dead).length, mine = g.ops.filter(o => o.side === 0);
+    let nx = null; try { const q = KT.npoNextGuess(); if (q) nx = gcOpLabel(q.op) + ' (' + q.op.beh + ', would take ' + q.order + ')'; } catch (e) { /* ignore */ }
+    st.joint_ops = {
+      mission: g.joint.name, goal: g.joint.short, rules: g.joint.how, turning_point_limit: g.tpLimit || 'none',
+      npo_force: NPO_SETS[g.npoSet].name, npos_left: npos.length - down, npos_total: npos.length, npos_incapacitated: down,
+      reinforcements: g.joint.reinf ? (down * 2 >= npos.length && down ? 'will be called at the start of the next Strategy phase (half or more NPOs are down)' : `not yet: they come when ${Math.ceil(npos.length / 2)} or more NPOs are down`) : 'none in this mission',
+      reinforcement_markers: g.jm.reinf.map(r => [r.x, r.y]),
+      sabotaged_markers: g.joint.id === 'sabotage' ? g.jm.sab.map((x, i) => x ? i + 1 : null).filter(Boolean) : undefined,
+      escaped: g.joint.id === 'escape' ? g.jm.escaped + ' of ' + mine.length + ' (need more than half)' : undefined,
+      npo_next: nx,
+    };
+    delete st.vp;
+  }
   if (req) {
     st.waiting_for_player = { type: req.type };
     if (req.type === 'turn') {
@@ -31218,15 +31261,17 @@ function gcTools(C) {
     {
       name: 'set_setup',
       description: 'Changes the choices on the guided set-up screen: your team, the opponent team and the killzone. Use ids from the state. Only available before the game starts. The player presses Start themselves.',
-      inputSchema: { type: 'object', properties: { your_team: { type: 'string', description: 'team id' }, opponent_team: { type: 'string', description: 'team id' }, killzone: { type: 'string', description: 'killzone id' } } },
+      inputSchema: { type: 'object', properties: { your_team: { type: 'string', description: 'team id' }, opponent_team: { type: 'string', description: 'team id' }, killzone: { type: 'string', description: 'killzone id' }, mission: { type: 'string', description: 'mission id: ao, breach, sabotage or escape' }, npo_force: { type: 'string', description: 'NPO force id (Joint Ops missions only)' } } },
       execute: async inp => {
         if (UI.screen !== 'gsetup') throw new Error('the game has already started');
         const s = UI.gs, bad = [];
         if (inp.your_team) { if (TEAMS[inp.your_team]) s.team0 = inp.your_team; else bad.push('unknown your_team ' + inp.your_team); }
         if (inp.opponent_team) { if (TEAMS[inp.opponent_team]) s.team1 = inp.opponent_team; else bad.push('unknown opponent_team ' + inp.opponent_team); }
         if (inp.killzone) { if (LAYOUTS[inp.killzone]) s.layout = inp.killzone; else bad.push('unknown killzone ' + inp.killzone); }
+        if (inp.mission) { if (inp.mission === 'ao' || JOINT_OPS[inp.mission]) s.mission = inp.mission; else bad.push('unknown mission ' + inp.mission); }
+        if (inp.npo_force) { if (NPO_SETS[inp.npo_force]) s.npoSet = inp.npo_force; else bad.push('unknown npo_force ' + inp.npo_force); }
         schedule();
-        return { now: { your_team: TEAMS[s.team0].name, opponent_team: TEAMS[s.team1].name, killzone: LAYOUTS[s.layout].name }, problems: bad };
+        return { now: { mission: s.mission === 'ao' ? 'Approved Ops' : JOINT_OPS[s.mission].name, your_team: TEAMS[s.team0].name, opponent: s.mission === 'ao' ? TEAMS[s.team1].name : NPO_SETS[s.npoSet].name, killzone: LAYOUTS[s.layout].name }, problems: bad };
       },
     },
     {
@@ -31289,14 +31334,14 @@ function gcBubble(C, who, html) {
   const chat = C.el.querySelector('.gc-chat'), d = document.createElement('div');
   d.className = 'gc-msg ' + who; d.innerHTML = html; chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d;
 }
-function gcMilestones() { return GC_MS.map(m => { try { return gcInGame() && !!m.ok(G); } catch (e) { return false; } }); }
+function gcMilestones() { return gcMsList().map(m => { try { return gcInGame() && !!m.ok(G); } catch (e) { return false; } }); }
 function gcRefresh() {
   const C = GC; if (!C) return;
   const setup = UI.screen === 'gsetup'; if (!setup && !gcInGame()) return;
   const g = setup ? { over: null } : G;
   const el = C.el, done = gcMilestones();
   el.classList.toggle('gc-float', !setup); el.querySelector('.gc-goals').hidden = setup; C.ta.placeholder = setup ? 'Tell the coach what you like, or ask a question' : 'Ask the coach anything about the rules or your next move';
-  el.querySelector('.gc-ms').innerHTML = GC_MS.map((m, i) => `<li class="${done[i] ? 'done' : ''}">${uEsc(m.t)}</li>`).join('');
+  el.querySelector('.gc-ms').innerHTML = gcMsList().map((m, i) => `<li class="${done[i] ? 'done' : ''}">${uEsc(m.t)}</li>`).join('');
   const kind = setup ? 'pick' : gcKind(), h = GC_HINTS[kind] || GC_HINTS.wait;
   const first = !C.seen[kind]; if (h[1] == null) C.seen[kind] = 1; else if (UI.req) C.seen[kind] = 1;
   const next = setup ? -1 : GC_MS.findIndex((m, i) => !done[i]);
@@ -31306,7 +31351,7 @@ function gcRefresh() {
   else if (!C.sample || C.denied) { live.hidden = true; off.hidden = false; off.textContent = C.denied ? GC_ERR.not_granted : 'The live Claude coach is available when this page is opened on claude.ai, or in the desktop app once you add your API key (gear, bottom-left). The built-in hints and goals still guide you through the game.'; }
   else { live.hidden = false; off.hidden = true; }
   if (!setup) { el.querySelector('.gc-hintview').hidden = C.view === 'chat'; live.hidden = live.hidden || C.view !== 'chat'; off.hidden = off.hidden || C.view !== 'chat'; }
-  el.querySelector('.gc-chips').innerHTML = (setup ? ['Suggest a good first game', 'What is Kill Team?', 'Which team is easiest?', 'Report a problem'] : ['What should I do now?', 'Explain this step', 'Why did that happen?', 'Which target is best?', 'Report a problem']).map(q => `<button class="btn small" data-act="gc-chip" data-q="${uEsc(q)}"${C.busy ? ' disabled' : ''}>${uEsc(q)}</button>`).join('');
+  el.querySelector('.gc-chips').innerHTML = (setup ? ['Suggest a good first game', 'What is Kill Team?', 'Which team is easiest?', 'Report a problem'] : (gcInGame() && G.joint ? ['What should I do now?', 'Which NPO acts next?', 'How do NPOs decide?', 'Which target is best?', 'Report a problem'] : ['What should I do now?', 'Explain this step', 'Why did that happen?', 'Which target is best?', 'Report a problem'])).map(q => `<button class="btn small" data-act="gc-chip" data-q="${uEsc(q)}"${C.busy ? ' disabled' : ''}>${uEsc(q)}</button>`).join('');
   if (!setup && kind !== C.lastKind) { C.lastKind = kind; if (C.view === 'min' && kind !== 'wait' && kind !== 'setup' && kind !== 'over') C.dot = true; }
   if (setup) C.view = 'hint';
   el.dataset.view = setup ? 'setup' : C.view;
@@ -31371,7 +31416,7 @@ UI.coachAct = function (act, el) {
 UI.coachReset = function () { if (GC && GC.ctl) { try { GC.ctl.abort(); } catch (e) { /* ignore */ } } GC = null; };
 UI.startGuided = async function () {
   await uAbort(); UI.coachReset();
-  UI.gs = { team0: 'aod', team1: 'pm', layout: 'cross' };
+  UI.gs = { team0: 'aod', team1: 'pm', layout: 'cross', mission: 'ao', npoSet: 'mixed' };
   UI.screen = 'gsetup'; UI.G = null; UI.req = null; UI.sub = null;
   GC = gcCreate();
   gcBubble(GC, 'coach', gcMd('Hi, I\'m your coach. I\'ll take you through a whole game of Kill Team, step by step. First we need to pick a team, an opponent and a killzone. You can choose below, or tell me what you like and I\'ll suggest something.'));
@@ -31379,7 +31424,9 @@ UI.startGuided = async function () {
 };
 UI.gcStart = function () {
   const s = UI.gs, L = { id: 'guided', guided: true, title: 'Guided game', noQuiz: true, steps: GC_MS, passive: false, panel: () => '' };
-  UI.start({ mode: 'ai', humans: [true, false], layout: s.layout, maxTp: 4, lesson: L, sides: [{ team: s.team0, opts: defaultOpts(s.team0) }, { team: s.team1, opts: defaultOpts(s.team1) }] }).then(() => {
+  const joint = s.mission && s.mission !== 'ao' && JOINT_OPS[s.mission];
+  UI.start(joint ? { mode: 'ai', humans: [true, false], layout: s.layout, lesson: L, joint: s.mission, npoSet: s.npoSet, maxTp: 0, sides: [{ team: s.team0, opts: defaultOpts(s.team0) }, { team: 'npo', opts: {} }] }
+    : { mode: 'ai', humans: [true, false], layout: s.layout, maxTp: 4, lesson: L, sides: [{ team: s.team0, opts: defaultOpts(s.team0) }, { team: s.team1, opts: defaultOpts(s.team1) }] }).then(() => {
     if (GC) { gcBubble(GC, 'coach', gcMd('Game on! I\'m right here beside the board. Follow the hint and the goals, and ask me anything at any point.')); GC.seen = {}; GC.view = 'hint'; GC.dot = false; GC.lastKind = null; }
     schedule();
   });
