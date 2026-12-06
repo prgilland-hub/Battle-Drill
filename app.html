@@ -30886,7 +30886,7 @@ function uBattle() {
   uTrackFlash();
   const sel = UI.sel && G.ops.find(o => o.id === UI.sel);
   const coach = G.lesson && G.lesson.panel ? `<div class="kt-coach">${G.lesson.panel(G, UI)}</div>` : '';
-  return `${uTop()}<div class="kt-battle"><div><div class="panel kt-board-wrap">${uTools()}<div class="kt-mapbox">${uBoard()}${G.lesson && G.lesson.guided ? '<div id="kt-coach-slot"></div>' : ''}</div>${K3.on ? `<div class="kt-note">${K3.fail ? '3D view is not available in this browser (' + uEsc(K3.fail) + '). Showing the flat board.' : '3D view: drag to turn, scroll or pinch to zoom, right-drag or Shift-drag to slide, double-click to reset. Tap operatives and the ground as on the flat board. Measuring and line-of-sight lines show on the flat board only.'}</div>` : ''}<div class="kt-note">Numbers match the roster. Brass dot: Engage order; hollow dot: Conceal. Green dot: poisoned. Dark blocks are walls (block sight); solid ruins are heavy cover (obscuring); dashed ruins are light cover.</div></div>${uTray()}</div>
+  return `${uTop()}<div class="kt-battle"><div><div class="panel kt-board-wrap">${uTools()}<div class="kt-mapbox">${uBoard()}${G.lesson && G.lesson.guided ? '<div id="kt-coach-slot"></div>' : ''}</div>${K3.on ? `<div class="kt-note">${K3.fail ? '3D view is not available in this browser (' + uEsc(K3.fail) + '). Showing the flat board.' : '3D view, same controls as the solo battle: click to act, drag to place or measure, right-drag to turn, middle-drag or Shift-drag to slide, scroll to zoom, double-click to reset. Keys: WASD slide, Q/E turn, R/F tilt, Z/X zoom (Shift for faster). Right-click or 1 shows a datacard. Touch: drag to turn, pinch to zoom, tap to act.'}</div>` : ''}<div class="kt-note">Numbers match the roster. Brass dot: Engage order; hollow dot: Conceal. Green dot: poisoned. Dark blocks are walls (block sight); solid ruins are heavy cover (obscuring); dashed ruins are light cover.</div></div>${uTray()}</div>
   <div class="kt-panel">${uPanelTop()}${coach}${sel ? uCard(sel) : ''}<div class="panel">${uObjectives()}</div><div class="panel">${uRoster()}</div><div class="panel"><h4 style="margin:0 0 6px">Battle log</h4>${uLog()}</div></div></div>`;
 }
 
@@ -31094,8 +31094,17 @@ function k3Overlay() {
   const line = (a, b, col, lw, dash) => { const p = k3Proj(a[0], a[1], a[2]), q = k3Proj(b[0], b[1], b[2]); if (!p || !q) return; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.setLineDash(dash || []); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); x.setLineDash([]); };
   const cs = getComputedStyle(document.documentElement), brass = cs.getPropertyValue('--brass').trim() || '#d4ad55';
   const sub = UI.sub, tg = uTargetIds();
+  /* movement range, as the flat board shades it: one half-inch square per reachable spot */
+  if (sub && sub.kind === 'move' && sub.cells && sub.cells.size) {
+    x.beginPath(); for (const key of sub.cells.keys()) { const [cx, cz] = key.split(',').map(Number), q = [[-.25, -.25], [.25, -.25], [.25, .25], [-.25, .25]].map(([a, b]) => k3Proj(cx + a, Hh(cx, cz) + .08, cz + b)); if (q.some(v => !v)) continue; x.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) x.lineTo(q[i][0], q[i][1]); x.closePath(); }
+    x.globalAlpha = .34; x.fillStyle = brass; x.fill(); x.globalAlpha = 1;
+  }
   if (sub && sub.kind === 'move' && sub.dest) { const pts = KT.reachPath(sub.R, sub.dest.x, sub.dest.y); for (let i = 1; i < pts.length; i++) line([pts[i - 1][0], Hh(pts[i - 1][0], pts[i - 1][1]) + .15, pts[i - 1][1]], [pts[i][0], Hh(pts[i][0], pts[i][1]) + .15, pts[i][1]], brass, 2, [6, 4]); ring(sub.dest.x, sub.dest.y, sub.op.r, brass, 2.5); }
-  if (UI.pend) { const op = G.ops.find(o => o.id === UI.pend.id); if (op) ring(UI.pend.x, UI.pend.y, op.r, UI.pend.ok ? brass : '#ff4a3d', 2.5); }
+  if (UI.pend) { const op = G.ops.find(o => o.id === UI.pend.id); if (op) { if (op.placed) line([op.x, Hh(op.x, op.y) + .15, op.y], [UI.pend.x, Hh(UI.pend.x, UI.pend.y) + .15, UI.pend.y], brass, 1.5, [5, 4]); ring(UI.pend.x, UI.pend.y, op.r, UI.pend.ok ? brass : '#ff4a3d', 2.5); } }
+  /* Measure and Sight tools: the same lines and distances as the flat board */
+  const mline = (a, b, vis, label) => { const ha = Hh(a.x, a.y) + .5, hb = Hh(b.x, b.y) + .5; line([a.x, ha, a.y], [b.x, hb, b.y], vis ? '#7ac943' : '#ff4a3d', 2.5, vis ? null : [7, 4]); const p = k3Proj((a.x + b.x) / 2, (ha + hb) / 2 + .3, (a.y + b.y) / 2); if (!p) return; x.font = '700 13px "Barlow Condensed",system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(label, p[0], p[1]); x.fillStyle = '#fff'; x.fillText(label, p[0], p[1]); };
+  if (UI.tool === 'measure' && UI.meas) { const m = UI.meas; mline(m.a, m.b, KT.terrainInfo(m.a, m.b).vis, uInch(KT.gap(m.a, m.b))); for (const q of [m.a, m.b]) { const p = k3Proj(q.x, Hh(q.x, q.y) + .5, q.y); if (p) { x.fillStyle = '#4ec3ff'; x.beginPath(); x.arc(p[0], p[1], 4, 0, 6.2832); x.fill(); } } }
+  if (UI.tool === 'sight') { const a = uSightOps(); if (a) { ring(a.x, a.y, a.r + .22, brass, 3); for (const e of KT.enemiesOf(a)) mline(a, e, KT.terrainInfo(a, e).vis, uInch(KT.gap(a, e))); } }
   if (UI.flash && UI.flash.type === 'shot') { const a = G.ops.find(o => o.id === UI.flash.from); if (a) for (const t of UI.flash.to) { const e = G.ops.find(o => o.id === t); if (e) line([a.x, Hh(a.x, a.y) + 1, a.y], [e.x, Hh(e.x, e.y) + .9, e.y], '#ff4a3d', 2.5); } }
   if (UI.flash && UI.flash.type === 'move') { const m = UI.flash.m; line([m.from.x, Hh(m.from.x, m.from.y) + .15, m.from.y], [m.to.x, Hh(m.to.x, m.to.y) + .15, m.to.y], '#c9c5b8', 1.5, [5, 5]); }
   if (G.joint && G.joint.edge) { const ex = G.joint.edge === 'right' ? W : 0; line([ex, .1, 0], [ex, .1, H], brass, 3, [10, 6]); }
@@ -31106,6 +31115,7 @@ function k3Overlay() {
     if (UI.sel === o.id || UI.deployOp === o.id) ring(o.x, o.y, o.r + .22, brass, 3);
     if (tg.includes(o.id)) ring(o.x, o.y, o.r + .3, '#ff4a3d', 3);
     if (G.act && G.act.op === o) ring(o.x, o.y, o.r + .3, brass, 2, [6, 4]);
+    if (K3.hovId === o.id && UI.sel !== o.id) ring(o.x, o.y, o.r + .22, 'rgba(255,255,255,.75)', 1.5);
   }
   for (const { o, p } of list) {
     const n = String(uNum(o)), bw = 26, pct = Math.max(0, o.w / o.maxW);
@@ -31125,7 +31135,7 @@ function k3Kick() {
 function k3Ensure() {
   if (K3.R || K3.fail) return !K3.fail;
   const wrap = document.createElement('div'); wrap.className = 'kt3d';
-  wrap.innerHTML = '<canvas class="kt3d-cv" aria-label="3D killzone. Drag to turn, scroll or pinch to zoom, right-drag or Shift-drag to slide, tap to act as on the flat board."></canvas><canvas class="kt3d-ov" aria-hidden="true"></canvas>' +
+  wrap.innerHTML = '<canvas class="kt3d-cv" aria-label="3D killzone. Click to act as on the flat board, right-drag to turn, middle-drag or Shift-drag to slide, scroll or pinch to zoom."></canvas><canvas class="kt3d-ov" aria-hidden="true"></canvas>' +
     '<div class="kt3d-bar"><select class="kt3d-th" aria-label="3D terrain theme"><option value="auto">Theme: auto</option>' + BF.ENV_KEYS.map(k => `<option value="${k}">${uEsc(BF.THEMES[k].name)}</option>`).join('') + '</select><button type="button" data-k3="reset">Reset view</button><button type="button" data-k3="top">Top down</button></div>';
   const cv = wrap.querySelector('.kt3d-cv');
   try { K3.R = new BF.Renderer(cv); } catch (e) { K3.fail = String(e.message || e); return false; }
@@ -31141,34 +31151,110 @@ function k3Ensure() {
     const dd = BF.v3.add(f, BF.v3.add(BF.v3.mul(rt, nx * tn * asp), BF.v3.mul(up, ny * tn))); if (dd[1] > -1e-4) return null; const k = -eye[1] / dd[1]; return { x: eye[0] + dd[0] * k, y: eye[2] + dd[2] * k };
   };
   K3.boardPt = boardPt;
+  /* Mouse, touch and keys work as on the solo battle's 3D view: left-click acts, left-drag places or measures through the flat board's own handlers,
+     right-drag turns the view, middle-drag or Shift-drag slides it, right-click shows an operative's datacard, a finger drag turns, two fingers pinch and slide. */
+  const svgEl = () => document.getElementById('kt-board');
+  const opAt = pt => { let hit = null, bd = 1e9; for (const o of G.ops) { if (!alive(o)) continue; const dd = Math.hypot(o.x - pt.x, o.y - pt.y); if (dd < o.r + .35 && dd < bd) { bd = dd; hit = o; } } return hit; };
+  K3.opAt = opAt;
+  const cli = pt => { const svg = svgEl(), m = svg && svg.getScreenCTM(); return m ? { x: m.a * pt.x + m.c * pt.y + m.e, y: m.b * pt.x + m.d * pt.y + m.f } : null; };
+  const tokEl = pt => { const h = pt && opAt(pt), svg = svgEl(); return (h && svg && svg.querySelector(`[data-op="${CSS.escape(h.id)}"]`)) || svg; };
+  /* a made-up pointer id: the board's own handler captures the pointer, and the real mouse must stay with the 3D canvas */
+  const send = (el, type, pt) => { const c = cli(pt); if (!c || !el) return; const o = { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 0, buttons: type === 'pointerup' || type === 'click' ? 0 : 1, pointerId: 7301, isPrimary: false, pointerType: 'mouse' }; el.dispatchEvent(type === 'click' ? new MouseEvent('click', o) : new PointerEvent(type, o)); };
   /* a tap goes to the flat board at the same board point: onto an operative's token when it lands on one, else onto the board */
-  const tap = e => {
-    const pt = boardPt(e), svg = document.getElementById('kt-board'); if (!pt || !svg || !G) return;
-    let hit = null, bd = 1e9; for (const o of G.ops) { if (!alive(o)) continue; const dd = Math.hypot(o.x - pt.x, o.y - pt.y); if (dd < o.r + .35 && dd < bd) { bd = dd; hit = o; } }
-    const m = svg.getScreenCTM(); if (!m) return; const cx = m.a * pt.x + m.c * pt.y + m.e, cy = m.b * pt.x + m.d * pt.y + m.f;
-    const tgt = (hit && svg.querySelector(`[data-op="${CSS.escape(hit.id)}"]`)) || svg, o = { bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 0, pointerId: 1, isPrimary: true };
-    tgt.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ buttons: 1 }, o))); document.dispatchEvent(new PointerEvent('pointerup', o)); tgt.dispatchEvent(new MouseEvent('click', o));
-  };
-  const ptr = new Map(); let moved = false;
+  const tap = pt => { if (!pt || !G) return; send(tokEl(pt), 'pointerdown', pt); send(document, 'pointerup', pt); send(tokEl(pt), 'click', pt); };
+  const dragging = () => !!(G && (UI.tool === 'measure' || (UI.req && UI.req.type === 'deploy')));
+  const ptr = new Map(); let gest = null;
   cv.addEventListener('contextmenu', e => e.preventDefault());
-  cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button }); if (ptr.size === 1) moved = false; else moved = true; e.stopPropagation(); });
+  cv.addEventListener('pointerdown', e => {
+    e.stopPropagation(); try { cv.setPointerCapture(e.pointerId); } catch (er) { }
+    const o = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button, sh: e.shiftKey, touch: e.pointerType === 'touch', moved: false }; ptr.set(e.pointerId, o);
+    if (ptr.size > 1) { if (gest && gest.k === 'drag') send(document, 'pointerup', gest.pt); for (const q of ptr.values()) q.moved = true; gest = { k: 'cam' }; return; }
+    const pt = G ? boardPt(e) : null;
+    if (e.button === 0 && pt && dragging()) { gest = { k: 'drag', pt }; send(tokEl(pt), 'pointerdown', pt); k3Kick(); return; }
+    if (e.button === 0 && !o.touch) { gest = { k: 'click' }; return; }
+    gest = { k: 'cam' };
+  });
   cv.addEventListener('pointermove', e => {
-    const o = ptr.get(e.pointerId); if (!o) return; const dx = e.clientX - o.x, dy = e.clientY - o.y;
-    if (Math.abs(e.clientX - o.sx) + Math.abs(e.clientY - o.sy) > 6) moved = true;
-    k3Size(() => {
+    e.stopPropagation();
+    const o = ptr.get(e.pointerId);
+    if (!o) { if (e.pointerType === 'mouse' && G) { const pt = boardPt(e), h = pt && opAt(pt), id = h ? h.id : null; K3.hov = pt; if (id !== K3.hovId) { K3.hovId = id; k3Kick(); } } return; }
+    const dx = e.clientX - o.x, dy = e.clientY - o.y;
+    if (Math.abs(e.clientX - o.sx) + Math.abs(e.clientY - o.sy) > 5) o.moved = true;
+    if (gest && gest.k === 'drag') { const pt = boardPt(e); if (pt) { gest.pt = pt; send(document, 'pointermove', pt); } }
+    else k3Size(() => {
       if (ptr.size === 2) { const q = [...ptr.entries()].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(o.x - q.x, o.y - q.y), d1 = Math.hypot(e.clientX - q.x, e.clientY - q.y); if (d0 > 5) K3.cam.zoom(d0 / Math.max(d1, 5)); K3.cam.pan(dx / 2, dy / 2); }
-      else if (o.b === 2 || o.b === 1 || e.shiftKey) K3.cam.pan(dx, dy); else K3.cam.orbit(dx, dy);
+      else if (gest && gest.k === 'cam') { if (o.b === 1 || o.sh || e.shiftKey) K3.cam.pan(dx, dy); else K3.cam.orbit(dx, dy); }
     });
     K3.cam.dist = Math.min(K3.cam.dist, 80); o.x = e.clientX; o.y = e.clientY; k3Kick();
   });
-  const up = e => { const o = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (o && !moved && e.type === 'pointerup' && o.b === 0 && !ptr.size) tap(e); e.stopPropagation(); };
+  const up = e => {
+    e.stopPropagation();
+    const o = ptr.get(e.pointerId); ptr.delete(e.pointerId); const g = gest; if (!ptr.size) gest = null; if (!o || !g) return;
+    const done = e.type === 'pointerup' && !o.moved && !ptr.size;
+    /* a double-click resets the view; it is caught here because a tap redraws the board, which the browser's own dblclick does not survive */
+    const dbl = () => { if (!done || o.b !== 0) return false; const now = performance.now(), lt = K3.lastTap; K3.lastTap = { t: now, x: e.clientX, y: e.clientY }; if (lt && now - lt.t < 400 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 8) { K3.lastTap = null; k3Reset(false); return true; } return false; };
+    if (g.k === 'drag') { const pt = boardPt(e) || g.pt; send(document, 'pointerup', pt); if (done && !dbl()) send(tokEl(pt), 'click', pt); k3Kick(); return; }
+    if (!done) return;
+    if (g.k === 'click' || (g.k === 'cam' && o.touch && o.b === 0)) { if (!dbl()) tap(boardPt(e)); }
+    else if (o.b === 2) { const pt = boardPt(e), h = pt && opAt(pt); if (h) k3Inspect(h); }
+  };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('click', e => e.stopPropagation());
+  cv.addEventListener('pointerleave', () => { if (K3.hovId) { K3.hovId = null; k3Kick(); } K3.hov = null; });
   cv.addEventListener('wheel', e => { e.preventDefault(); K3.cam.zoom(Math.exp(e.deltaY * .0012)); K3.cam.dist = Math.min(K3.cam.dist, 80); k3Kick(); }, { passive: false });
-  cv.addEventListener('dblclick', () => k3Reset(false));
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (K3.fitted && Math.abs(K3.cam.dist - K3.fitted) < .01) K3.cam.dist = K3.fitted = k3Fit(); k3Kick(); }).observe(cv);
   return true;
 }
+/* right-click or 1 on an operative: show its datacard, as the solo battle opens a unit's datasheet */
+function k3Inspect(o) {
+  if (!o) return; UI.sel = o.id; render();
+  const c = document.querySelector('#kt-root .kt-card'); if (c && c.scrollIntoView) { try { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { } }
+}
+/* keys, as on the solo battle: in 3D WASD slides the view, Q and E turn it, R and F tilt, Z and X zoom, Shift is faster.
+   On both boards: 1 shows the datacard of the operative under the pointer (or the selected one), Enter confirms a placement or move,
+   Escape cancels it (or puts the Measure or Sight tool away), the arrow keys nudge it half an inch. */
+const k3Keys = new Set(); let k3kt = 0, k3kraf = 0;
+function k3KStep(t) {
+  const dt = Math.min(.05, (t - k3kt) / 1000 || .016); k3kt = t;
+  if (!K3.on || !K3.cam || !k3Keys.size || !K3.wrap || !K3.wrap.isConnected) { k3kt = 0; k3kraf = 0; return; }
+  const cam = K3.cam, f = k3Keys.has('shift') ? 2.6 : 1, sp = cam.dist * .75 * f * dt; let fx = 0, fz = 0;
+  if (k3Keys.has('w')) fz -= 1; if (k3Keys.has('s')) fz += 1; if (k3Keys.has('a')) fx -= 1; if (k3Keys.has('d')) fx += 1;
+  if (fx || fz) { const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw); cam.target[0] = BF.clamp(cam.target[0] + (cy * fx + sy * fz) * sp, -3, W + 3); cam.target[2] = BF.clamp(cam.target[2] + (-sy * fx + cy * fz) * sp, -3, H + 3); }
+  if (k3Keys.has('q')) cam.yaw -= 1.5 * f * dt; if (k3Keys.has('e')) cam.yaw += 1.5 * f * dt;
+  if (k3Keys.has('r')) cam.pitch = BF.clamp(cam.pitch + 1 * dt, .06, 1.52); if (k3Keys.has('f')) cam.pitch = BF.clamp(cam.pitch - 1 * dt, .06, 1.52);
+  if (k3Keys.has('z')) k3Size(() => cam.zoom(Math.exp(-1.1 * dt))); if (k3Keys.has('x')) k3Size(() => cam.zoom(Math.exp(1.1 * dt)));
+  cam.dist = Math.min(cam.dist, 80); k3Kick(); k3kraf = requestAnimationFrame(k3KStep);
+}
+function k3Live() { const r = document.getElementById('kt-root'); return !!(r && r.offsetParent !== null && UI.screen === 'battle' && G); }
+function k3Btn(act) { const b = document.querySelector(`#kt-root [data-act="${act}"]`); if (b && !b.disabled) { b.click(); return true; } return false; }
+function k3Nudge(dx, dy) {
+  const req = UI.req, sub = UI.sub;
+  if (req && req.type === 'deploy' && UI.pend) {
+    const op = G.ops.find(o => o.id === UI.pend.id); if (!op) return false;
+    const x = Math.min(W, Math.max(0, UI.pend.x + dx)), y = Math.min(H, Math.max(0, UI.pend.y + dy)); UI.pend = { id: op.id, x, y, ok: KT.deployOK(op, x, y) }; schedule(); return true;
+  }
+  if (sub && sub.kind === 'move') {
+    const from = sub.dest || { x: sub.op.x, y: sub.op.y }, p = { x: Math.round((from.x + dx) / CELL) * CELL, y: Math.round((from.y + dy) / CELL) * CELL };
+    if (sub.cells.has(p.x + ',' + p.y)) { sub.dest = p; sub.cost = sub.cells.get(p.x + ',' + p.y); UI.note = ''; } else UI.note = 'That spot is out of reach (or blocked).';
+    schedule(); return true;
+  }
+  return false;
+}
+document.addEventListener('keydown', e => {
+  if (!k3Live()) return;
+  const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const on3 = K3.on && K3.wrap && K3.wrap.isConnected, btn = t && t.tagName === 'BUTTON';
+  if (e.key === '1') { const h = (on3 && K3.hovId && G.ops.find(o => o.id === K3.hovId)) || (UI.hov2 && G.ops.find(o => o.id === UI.hov2)) || G.ops.find(o => o.id === UI.sel); if (h) { e.preventDefault(); k3Inspect(h); } return; }
+  if (e.key === 'Escape') { if (UI.tool) { e.preventDefault(); UI.tool = null; UI.meas = null; UI.sightOp = null; schedule(); } else if (k3Btn('depcancel') || k3Btn('back')) e.preventDefault(); return; }
+  if (e.key === 'Enter' && !btn) { if (k3Btn('depconfirm') || k3Btn('confirmmove')) e.preventDefault(); return; }
+  if (e.key.startsWith('Arrow') && !btn) { const dx = e.key === 'ArrowRight' ? CELL : e.key === 'ArrowLeft' ? -CELL : 0, dy = e.key === 'ArrowDown' ? CELL : e.key === 'ArrowUp' ? -CELL : 0; if (k3Nudge(dx, dy)) e.preventDefault(); return; }
+  if (!on3) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key === 'Shift' ? 'shift' : ''; if (!k || !('wasdqerfzx'.includes(k) || k === 'shift')) return;
+  if (k !== 'shift') e.preventDefault(); k3Keys.add(k); if (!k3kraf && k !== 'shift') k3kraf = requestAnimationFrame(k3KStep);
+});
+document.addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key === 'Shift' ? 'shift' : ''; k3Keys.delete(k); });
+addEventListener('blur', () => k3Keys.clear());
 /* after each render: put the 3D view back over the new board, or take it away */
 function k3Mount() {
   const box = document.querySelector('#kt-root .kt-mapbox');
@@ -31179,7 +31265,7 @@ function k3Mount() {
   if (K3.g !== G) { K3.g = G; K3.ssig = ''; K3.dsig = ''; k3Reset(false); K3.fitted = K3.cam.dist; }
   k3Kick();
 }
-KT.view3d = K3;
+KT.view3d = K3; K3.proj = (x, y) => { const p = k3Proj(x, K3.map ? K3.map.H(x, y) : 0, y), r = K3.cv && K3.cv.getBoundingClientRect(); return p && r ? { x: r.left + p[0], y: r.top + p[1] } : null; };
 function render() {
   const root = document.getElementById('kt-root'); if (!root) return;
   const pre = UI.coachPre ? UI.coachPre() : null;
@@ -31264,6 +31350,8 @@ function uStartFromCfg() {
 UI.init = function () {
   const root = document.getElementById('kt-root'); if (!root || root._kt) return;
   root._kt = true; root.addEventListener('pointerdown', uPDown); document.addEventListener('pointermove', uPMove); document.addEventListener('pointerup', uPUp); document.addEventListener('pointercancel', uPUp); root.addEventListener('click', uClick); root.addEventListener('change', uChange);
+  root.addEventListener('pointerover', e => { const t = e.target.closest && e.target.closest('#kt-board [data-op]'); UI.hov2 = t ? t.getAttribute('data-op') : null; });
+  root.addEventListener('contextmenu', e => { const t = e.target.closest && e.target.closest('#kt-board [data-op]'), o = t && G && G.ops.find(q => q.id === t.getAttribute('data-op')); if (o) { e.preventDefault(); k3Inspect(o); } });
   render();
 };
 UI.show = function () { UI.init(); schedule(); };
