@@ -4,6 +4,58 @@ Death Guard (Maggot Lords) against every other Combat Patrol, AI vs AI self-play
 
 How to rerun: `cd tools/selfplay && TAG=X W=4 bash runall.sh` (needs `app.html` at the repo root; `python3 balan2.py cpf_X` summarises). `node smoke.js` plays one game per patrol and reports errors.
 
+## Results, build 2026.12.06-1457 (rerun incl. Grey Knights deep dive)
+
+Rerun on main 158a7e5 (build 2026.12.06-1457) to answer "what is a good matchup for Death Guard, and how does it do against Grey Knights?". Same settings as the run above (`node tools/sp/run.js --defreact 1`, attacker/defender alternated every game), seed 1000, **160 games per patrol and 400 against Grey Knights** (Crowe's Sanctifiers, the Grey Knights Combat Patrol). 4,080 games, 0 errors or stalls. Standard error about ±4 points per row (±2.4 for Grey Knights). Old column = the 2026.12.02 table above (80 games each).
+
+| Opponent | Games | Old DG win % | New DG win % | DG avg VP | Opponent avg VP |
+|---|---|---|---|---|---|
+| claw-of-ascension | 160 | 94 | **94** | 20.4 | 6.5 |
+| askars-wolfpack | 160 | 86 | **78** | 8.9 | 1.3 |
+| bane-slayers-bulwark | 160 | 75 | **75** | 16.3 | 8.9 |
+| prism-of-zadophon | 160 | 77 | **73** | 20.1 | 13.0 |
+| callous-blades | 160 | 75 | **69** | 5.6 | 2.6 |
+| the-vardenghast-swarm | 160 | 71 | **68** | 14.5 | 9.4 |
+| ardmob | 160 | 74 | **66** | 21.0 | 16.8 |
+| coven-of-agonies | 160 | 64 | **62** | 18.1 | 14.5 |
+| frenzied-reavers | 160 | 67 | **59** | 10.9 | 7.0 |
+| amonhotekhs-guard | 160 | 47 | **53** | 21.4 | 18.9 |
+| sudden-dawn-cadre | 160 | 41 | **46** | 22.1 | 21.9 |
+| vow-sworn-of-vedrenn | 160 | 44 | **44** | 7.2 | 7.2 |
+| tristraens-gilded-blades | 160 | 34 | **44** | 19.6 | 20.1 |
+| purge-corps-deltic-9 | 160 | 34 | **44** | 20.6 | 20.7 |
+| kygharils-protectors | 160 | 44 | **43** | 15.2 | 18.1 |
+| zarkans-daemonkin | 160 | 39 | **39** | 13.1 | 13.8 |
+| assault-force | 160 | 44 | **38** | 13.7 | 15.1 |
+| inquisitors-hand | 160 | 41 | **37** | 12.0 | 14.9 |
+| **crowes-sanctifiers (Grey Knights)** | 400 | 30 | **33** | 17.6 | 22.7 |
+| sanguinary-spearhead | 160 | 28 | **30** | 3.7 | 8.6 |
+| drayden-s-lance | 160 | 28 | **28** | 11.2 | 19.2 |
+| sanctuary-guardians | 160 | 22 | **24** | 14.1 | 23.1 |
+| vengeful-brethren | 160 | 9 | **12** | 10.7 | 30.6 |
+| **Average** | | **51** | **50** | | |
+
+Mirror check (Maggot Lords vs Maggot Lords, 160 games): 48%, so the seats are fair.
+
+- **Closest to even (best "fair game" opponents):** Amonhotekh's Guard 53%, Sudden Dawn Cadre 46%, then a three-way tie at 44% (Vow-Sworn of Vedrenn, Tristraen's Gilded Blades, Purge Corps Deltic-9). All are within noise of 50%, and VP margins are under 3 points.
+- **No 0% or 100% results.** Extremes: Claw of Ascension 94% and Vengeful Brethren 12%.
+- Changes since 2026.12.02 are mostly within noise; Gilded Blades and Purge Corps moved up 10 points (closer to even), Askar's Wolfpack, Ardmob and Frenzied Reavers moved down 8.
+
+### Death Guard vs Grey Knights (Crowe's Sanctifiers): 33%
+
+400 games: DG 106 wins, 245 losses, 49 draws. Same as attacker (32%) or defender (33%). Average VP 17.6 vs 22.7. Missions: Inexorable Conquest (DG: 10 VP for the enemy home, 5 for the centre) vs Purification (GK: 5 VP per objective held at the end, 10 per objective sanctified). Numbers below come from `--metrics 1`.
+
+- **Grey Knights win on objectives, not on kills.** Each side is tabled about as often (DG 96 games, GK 89), but Grey Knights control objectives in 11.8 turn-starts per game against Death Guard's 5.5. Purification pays them at the end for what they hold and for sanctified objectives, and their AI parks the Strike Squad on objectives to sanctify them.
+- **Bodies with OC 2 and 2+ saves.** Strike Squad (10 models + Castellan Crowe) and Brotherhood Terminators are both Battleline at OC 2, so 15 OC-2 models with 2+ saves. Death Guard's plague weapons are mostly AP 0/-1 and can't shift them fast enough: the Strike Squad soaks 20 damage a game and still dies only half the time.
+- **Grey Knights damage is spread out.** Strike Squad 17 damage/game, Terminators 12.5, Venerable Dreadnought 8 (lascannon). Psycannons and nemesis force weapons (AP -2, D2) handle Plague Marines.
+- **Death Guard's damage is all in one unit.** Deathshroud Terminators do 22 damage/game and survive 60% of games. Plague Marines do 11 and die 66% of games; the Tallyman dies in 95% of games and the Chaos Rhino in 73%, so the DG home push loses its carriers early.
+- **Reserves blunt Death Guard's push.** Brotherhood Terminators arrive from round 2 and the Dreadnought from round 3, and Gate of Infinity lets units teleport out after the DG Fight phase, which keeps the GK home objective contested.
+- Stratagem use per game: DG Smoke 2.2, Vomitous Salvoes 2.0, Sickening Horror 1.8; GK Command Re-roll 4.4, Exigent Assignments 2.1.
+
+So Grey Knights are a hard matchup for Death Guard as the AI plays it: about the same tier as Sanguinary Spearhead and Drayden's Lance. A handicap (e.g. +1 CP or a few VP for DG via `G.hcap`) would be needed for a fair game.
+
+How this was run: `node tools/sp/run.js --app index.html --p cp-maggot-lords --a cp-crowes-sanctifiers --n 400 --workers 4 --seed 1000 --defreact 1 --metrics 1 --out gk.jsonl` (and `--n 160` for each other patrol). `--metrics 1` is new in this change: it writes the per-unit damage, kills, objective control and stratagem counts from `sp-page.js` into the `--out` file.
+
 ## Results, AI pushes for the enemy home objective (build 2026.12.02-0100)
 
 Change: in Inexorable Conquest (Maggot Lords' primary, 10 VP for the enemy home objective) every AI unit except the terminators now pushes for that objective. They deploy as close to it as the zone allows, Advance toward it while no enemy is within reach (and always on the last turn), the loaded Chaos Rhino drives all the way to it and drops its cargo there (earlier only if an enemy gets within 9", it gets stuck, or it is round 5), a loaded transport no longer charges, and charges go first at enemy units standing on that objective. The terminators still take the centre. Only the AI playing Maggot Lords is affected; other missions are unchanged. Switches: `AI_HOME` in app.html.
