@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.06-1701';
+  const VERSION = '2026.12.06-2335';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -3398,6 +3398,7 @@ function layoutDep(L, playerRed) {
   const polyWidth = P => { let w = 1e9; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; let lo = 1e9, hi = -1e9; for (const q of P) { const d = q[0] * nx + q[1] * ny; lo = Math.min(lo, d); hi = Math.max(hi, d); } w = Math.min(w, hi - lo); } return w; };
   const polyArea0 = P => { let a = 0; for (let k = 0; k < P.length; k++) { const q = P[(k + 1) % P.length]; a += P[k][0] * q[1] - q[0] * P[k][1]; } return Math.abs(a) / 2; };
   const terr = L.t.map((P, ti) => { const b = polyBox(P), c = polyCentroid(P), wd = polyWidth(P), ar = polyArea0(P), line = wd <= 3.2, big = ar >= 50; return { wseg: line ? null : ruinWalls(P, Math.round(ar * 131 + wd * 977 + P.length * 31), big), x: b.x, y: b.y, w: b.w, h: b.h, poly: P, cx: c.x, cy: c.y, open: true, cat: line ? 'light' : 'dense', ht: line ? 1 : big ? 5 : 3, floors: !line && big ? [3] : [], fp: line ? (ar > 18 ? 'long line' : 'short line') : big ? (P.length > 4 ? 'large triangle' : 'large rectangle') : 'medium rectangle' }; });
+  mirrorWalls(terr, L.cp ? 22 : 30, L.cp ? 15 : 22);
   const homeRed = L.o.find(o => o[0] === 'home_red'), homeBlue = L.o.find(o => o[0] === 'home_blue');
   const cen = L.o.filter(o => o[0] === 'central'), exp = L.o.filter(o => o[0] === 'exp');
   const mk = (o, name, kind) => ({ x: o[1], y: o[2], name, kind, terr: o[3], poly: terr[o[3]].poly, R: Math.max(1, distEdges(o[1], o[2], terr[o[3]].poly)) });
@@ -3521,6 +3522,21 @@ function ruinWalls(P, seed, big) {
   cand.sort((x, y) => y.wl - x.wl); let i = 0; while (gaps < 2 && i < cand.length) { const k = out.indexOf(cand[i++].w); if (k >= 0) { out.splice(k, 1); gaps++; } }
   return out;
 }
+/* the official layouts are point-symmetric about the centre of the battlefield, so each ruin's walls are copied, turned 180 degrees, onto its partner footprint: both players get the same openings and low walls */
+function mirrorWalls(terr, cx, cy) {
+  const done = new Set();
+  terr.forEach((t, k) => {
+    if (!t.wseg || done.has(k)) return;
+    let m = -1, best = 2;
+    terr.forEach((q, j) => { if (j === k || !q.wseg || done.has(j)) return; const d = Math.hypot(2 * cx - t.cx - q.cx, 2 * cy - t.cy - q.cy); if (d < best && Math.abs(q.w * q.h - t.w * t.h) <= .15 * t.w * t.h + 4) { best = d; m = j; } });
+    if (m < 0) return;
+    done.add(k); done.add(m);
+    const q = terr[m], ox = t.cx + q.cx, oy = t.cy + q.cy, rot = p => [+(ox - p[0]).toFixed(2), +(oy - p[1]).toFixed(2)];
+    const ws = t.wseg.map(w => Object.assign({}, w, { a: rot(w.a), b: rot(w.b) }));
+    const inside = p => ptInPoly(p[0], p[1], q.poly) || distEdges(p[0], p[1], q.poly) <= .25;
+    if (ws.every(w => inside(w.a) && inside(w.b))) q.wseg = ws;
+  });
+}
 function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
   const o = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
   const d1 = o(ax, ay, bx, by, cx, cy), d2 = o(ax, ay, bx, by, dx, dy), d3 = o(cx, cy, dx, dy, ax, ay), d4 = o(cx, cy, dx, dy, bx, by);
@@ -3545,6 +3561,17 @@ function wallHit(x, y, r) {
   for (const t of TERRAIN) { if (!t.wseg || x < t.x - r - 1 || x > t.x + t.w + r + 1 || y < t.y - r - 1 || y > t.y + t.h + r + 1) continue; for (const w of t.wseg) if (segCircleDist(w.a[0], w.a[1], w.b[0], w.b[1], x, y) < r + .15) return true; }
   return false;
 }
+/* the same test for a model's real footprint (a vehicle hull is a long rounded rectangle, not a circle): walls are drawn as 0.3"-thick strips */
+function wallHitS(sh) {
+  if (WALLS_OFF) return false;
+  if (!sh.hw && !sh.hh) return wallHit(sh.x, sh.y, sh.rho);
+  const b = shapeBox(sh);
+  for (const t of TERRAIN) { if (!t.wseg || sh.x < t.x - b.ex - 1 || sh.x > t.x + t.w + b.ex + 1 || sh.y < t.y - b.ey - 1 || sh.y > t.y + t.h + b.ey + 1) continue;
+    for (const w of t.wseg) { const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (gapS(sh, { x: (w.a[0] + w.b[0]) / 2, y: (w.a[1] + w.b[1]) / 2, rot: Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]), hw: L / 2, hh: 0, rho: .15, r: L / 2 + .15 }) < 0) return true; } }
+  return false;
+}
+/* the width a unit needs to drive between walls: a single vehicle hull goes through nose first, so half its width; anything else its whole circle */
+const wallR = u => { const ms = (typeof MODELS !== 'undefined' && MODELS.on && u.mods) ? u.mods.filter(m => m.alive !== false) : null; if (ms && ms.length === 1 && (ms[0].hw || ms[0].hh)) return Math.min(ms[0].hw, ms[0].hh) + (ms[0].rho || 0); return u.r; };
 /* 11th edition terrain (13.02, 13.06): dense features block sight and, when taller than 2", block vehicles and monsters; light and exposed features block neither; only light and dense features give cover */
 const terrHt = t => t.ht != null ? t.ht : (terrCat(t) === 'dense' ? 4 : 1);
 const blocksMove = t => !t.open && terrCat(t) === 'dense' && terrHt(t) > 2;
@@ -3657,7 +3684,7 @@ function segClear(u, x1, y1, x2, y2, o) {
   if (abIn(u, /^scuttling walker/i)) return true;
   o = o || {};
   if (!o.skies && !o.models) for (const e of aliveSide(other(u.side))) { if (e === o.exclude || isAircraft(e) || (hasFx(u, 'walker-over') && !has(e, 'titanic')) || (o.thru && !isMV(e))) continue; if (segCircleDist(x1, y1, x2, y2, e.x, e.y) < e.r + u.r - 0.05) return false; }
-  if (!o.skies && !passesRuins(u)) for (const t of TERRAIN) { if (t.wseg) { if (terrFloors(t).length && wallSweep(t, u.r, x1, y1, x2, y2)) return false; continue; } if (!blocksMove(t) || inRect({ x: x1, y: y1 }, t)) continue; if (segHitsRect(x1, y1, x2, y2, t) && (hardBlock(t) || inRect({ x: x2, y: y2 }, t))) return false; }
+  if (!o.skies && !passesRuins(u)) for (const t of TERRAIN) { if (t.wseg) { if (terrFloors(t).length && wallSweep(t, wallR(u), x1, y1, x2, y2)) return false; continue; } if (!blocksMove(t) || inRect({ x: x1, y: y1 }, t)) continue; if (segHitsRect(x1, y1, x2, y2, t) && (hardBlock(t) || inRect({ x: x2, y: y2 }, t))) return false; }
   return true;
 }
 /* climbing over a tall dense feature that has no floors or ceilings costs its height up and again down (13.06) */
@@ -3681,10 +3708,10 @@ function pathTo(u, x, y, o) {
   if (!(o && o.skies) && !passesRuins(u)) for (const t of TERRAIN) {
     if (t.wseg) {
       if (!near(t.x + t.w / 2, t.y + t.h / 2, Math.hypot(t.w, t.h) / 2 + u.r)) continue;
-      const m = u.r + .3;
+      const wr = wallR(u), m = wr + .3;
       const ends = []; for (const w of t.wseg) if (w.h > 2) ends.push({ p: w.a, q: w.b, w }, { p: w.b, q: w.a, w });
       for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
-        const A = ends[i], B = ends[j]; if (A.w === B.w) continue; const gd = Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]); if (gd < 2 * u.r + .6 || gd > 8) continue;
+        const A = ends[i], B = ends[j]; if (A.w === B.w) continue; const gd = Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]); if (gd < 2 * wr + .6 || gd > 8) continue;
         const mx = (A.p[0] + B.p[0]) / 2, my = (A.p[1] + B.p[1]) / 2, ex = (B.p[0] - A.p[0]) / gd, ey = (B.p[1] - A.p[1]) / gd;
         for (const sg of [-1, 0, 1]) { const nx = mx - ey * sg * m, ny = my + ex * sg * m; if (inB(nx, ny)) nodes.push([nx, ny]); }
       }
@@ -13273,7 +13300,7 @@ function fitRadius(u, t, ang, gap) {
 }
 function posOkModels(u, x, y, allowEngage) {
   const ms = u.mods, dx = x - u.x, dy = y - u.y, SM = ms.map(m => shAbs(u, m, dx, dy));
-  for (const sm of SM) { const b = shapeBox(sm); if (sm.x < b.ex || sm.x > BW - b.ex || sm.y < b.ey || sm.y > BH - b.ey) return false; if (wallHit(sm.x, sm.y, (b.ex + b.ey) / 2)) return false; }
+  for (const sm of SM) { const b = shapeBox(sm); if (sm.x < b.ex || sm.x > BW - b.ex || sm.y < b.ey || sm.y > BH - b.ey) return false; if (wallHitS(sm)) return false; }
   for (const o of alive()) {
     if (o === u) continue;
     if (Math.hypot(o.x - x, o.y - y) - o.r - u.r > ENG + 0.5) continue;
@@ -27778,7 +27805,7 @@ const isSimAbility = a => !!(/^(one shot|fortification|firing deck\b.*|hover|ord
 const CORE_GAPS = [
   ['Battlefield and movement', [
     'Models are placed and measured one by one (range, engagement, objective control, cover and line of sight all go model to model), and a unit that ends its turn out of coherency loses the models that are out of it. Models are drawn at an estimated base size, because the datasheets do not list base sizes.',
-    'Official layouts: each of the 45 Event Companion layouts has the standard 16 footprints (4 large rectangles, 2 large triangles, 4 medium rectangles, 2 long lines, 4 short lines). The layout data gives only the outlines, so this app treats the long and short lines as light terrain (barricades, 1" high) and the rectangles and triangles as dense ruins (5" for large, 3" for medium, with a floor at 3" in the large ones). That split is an assumption based on the published footprint sizes; the app adds no random craters, rubble or crates. Each dense footprint is given wall sections with gaps (made once per layout, the same in 2D and 3D; the heights and gap positions are assumptions, with at least two vehicle-sized openings per ruin). Models other than INFANTRY, BEASTS, SWARM and MOBILE cross a wall only where it is 2\" or lower: they use a gap that fits their base or go around, and in a ruin without floors they may instead climb a wall at twice its height in movement. Walls are solid, so no base can end on one. Terrain follows the 11th edition categories: dense features (ruins) block sight and give cover, light features (barricades) give cover but block neither sight nor movement, and exposed features block nothing and give no cover. Each feature has a height. Battlefields you generate mix all three; the fixed mission layouts use dense ruins only. Infantry, Beasts, Swarm and Mobile units walk through dense features, other units pass only those 2" high or lower; taller ones without floors can be climbed over (their height up and down counts against the move) and ones with floors and ceilings must be gone around. Infantry, Beasts, Swarm, Fly and Monster units can climb to a floor at the end of a move (the climb counts against the move; the AI does it too) and get Plunging Fire from a floor of 3" or more. Terrain areas holding light or dense features are obscuring and give cover and Hidden. Not modelled: each feature has one height and one set of floors over its whole footprint, a unit has one floor for all its models, climbing during a charge or pile-in, and the exact rule for cover between models on different floors (it was not found in the published rules; the area rule applies on every floor). Right-click a terrain feature to read its rules, or a unit to see its datasheet and current state.',
+    'Official layouts: each of the 45 Event Companion layouts has the standard 16 footprints (4 large rectangles, 2 large triangles, 4 medium rectangles, 2 long lines, 4 short lines). The layout data gives only the outlines, so this app treats the long and short lines as light terrain (barricades, 1" high) and the rectangles and triangles as dense ruins (5" for large, 3" for medium, with a floor at 3" in the large ones). That split is an assumption based on the published footprint sizes; the app adds no random craters, rubble or crates. Each dense footprint is given wall sections with gaps (made once per layout, the same in 2D and 3D; the heights and gap positions are assumptions, with at least two vehicle-sized openings per ruin). Models other than INFANTRY, BEASTS, SWARM and MOBILE cross a wall only where it is 2\" or lower: they use a gap that fits their base or go around, and in a ruin without floors they may instead climb a wall at twice its height in movement. Walls are solid, so no base can end on one. Terrain follows the 11th edition categories: dense features (ruins) block movement for vehicles and monsters where taller than 2" and give cover, light features (barricades) give cover and do not block movement, and exposed features block nothing and give no cover. A terrain area holding a light or dense feature is obscuring: a sight line that crosses it is blocked unless one of the two models is in it, whatever the height of the walls or barricades (so the 1" barricade lines block sight across their footprint too). Each feature has a height. Battlefields you generate mix all three; the fixed mission layouts use dense ruins and light barricade lines. The ruin walls are mirrored between each pair of matching footprints, so both sides get the same openings. Infantry, Beasts, Swarm and Mobile units walk through dense features, other units pass only those 2" high or lower; taller ones without floors can be climbed over (their height up and down counts against the move) and ones with floors and ceilings must be gone around. Infantry, Beasts, Swarm, Fly and Monster units can climb to a floor at the end of a move (the climb counts against the move; the AI does it too) and get Plunging Fire from a floor of 3" or more. Terrain areas holding light or dense features are obscuring and give cover and Hidden. Not modelled: each feature has one height and one set of floors over its whole footprint, a unit has one floor for all its models, climbing during a charge or pile-in, and the exact rule for cover between models on different floors (it was not found in the published rules; the area rule applies on every floor). Right-click a terrain feature to read its rules, or a unit to see its datasheet and current state.',
     'Movement is blocked by enemy units and by tall dense terrain; units moving through friendly units, and moving up and down the surface of terrain, are not tracked.',
     'Line of sight is traced from token centre to token centre.',
     'Pile-in and consolidation: you move the models yourself, while the AI moves its units automatically. Overrun fights, engaging consolidation and objective consolidation are simulated.',
@@ -27814,7 +27841,7 @@ const CORE_GAPS = [
     'Command Re-roll covers advance and charge rolls (buttons) and hit, wound, save and damage rolls (a per-phase selector in the Stratagems panel that re-rolls the first failed die of the chosen kind and spends 1 CP). Hazard and number-of-attacks re-rolls are still not offered.',
     'Reaction-move stratagems are simulated for you (the AI does not use them; it does use its own unit-targeted detachment stratagems such as Tyranid protocols, and Fall Back, Heroic Intervention, Rapid Ingress, Explosives, Crushing Impact, Overwatch and Epic Challenge): Squad Tactics, Wind-Swift Evasion, Reactive Repositioning and Reactive Evasion after an AI unit ends a move; Evasive Repositioning after your unit is shot; Calculated Feint when the AI declares a charge; Purge by Sectors and Rigid Discipline at the end of the Fight phase; and Guerrilla Tactics, Anti-grav Surge and Orbital Teleportarium into Strategic Reserves after the AI\'s Fight phase. Rapid Gunnery, Heresy Undone and Adaptive Operations let a unit shoot or charge after falling back or advancing, or after starting an action. Heresy Undone\'s "auspex scanned targets only" limit is not enforced. Squad Tactics always uses D6 (the Tactical Doctrine 6" bonus is not applied).',
     'Epic Challenge is simulated: select a unit with an attached Character in Engagement Range during the Fight phase; the whole unit\'s melee gains Precision for the phase (the Character\'s attacks are not separated from the bodyguard\'s). The AI uses it on its own Characters.',
-    'Overwatch is limited to targets within 24" and cannot be fired by Titanic units; cover now applies to Infantry, Beasts and Swarm in a terrain area or not fully visible because of terrain, and units that stay in terrain without shooting can become Hidden (seen only within 15"). Smokescreen is offered at the start of the opponent\'s Shooting phase. Plunging Fire and Super-Heavy Walker movement are not simulated, and the fixed mission layouts only contain dense ruins.',
+    'Overwatch is limited to targets within 24" and cannot be fired by Titanic units; cover now applies to Infantry, Beasts and Swarm in a terrain area or not fully visible because of terrain, and units that stay in terrain without shooting can become Hidden (seen only within 15"). Smokescreen is offered at the start of the opponent\'s Shooting phase. Super-Heavy Walker movement is not simulated.',
     'Charge and Advance debuffs from abilities (Pinned, Shaken, Disrupted, Gravitational Field) are not simulated, and the AI does not use "shoot then move" abilities.'
   ]],
   ['Missions', [
