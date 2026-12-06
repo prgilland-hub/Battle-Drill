@@ -850,6 +850,12 @@ html.fs-on{overflow:hidden}
 .loader-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:700px){.loader-row{grid-template-columns:1fr}}
 .loader label,.setup label{display:flex;flex-direction:column;gap:3px;font-size:.85rem;color:var(--muted)}
+/* random army opponent panel (solo setup) */
+.ra-box{border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:6px;background:var(--raised);padding:8px 10px;margin:2px 0 8px;font-size:.88rem;color:var(--ink)}
+.ra-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:6px}.ra-ctl label{flex:1 1 170px}.ra-ctl .btn{white-space:nowrap}
+.ra-sum{margin:2px 0 4px}.ra-list{margin:0 0 6px;padding-left:22px;max-height:260px;overflow:auto}.ra-list li{display:flex;justify-content:space-between;gap:8px;padding:1px 0;border-bottom:1px dotted var(--line)}.ra-list li small{color:var(--muted);white-space:nowrap}
+.ra-lead{color:var(--muted)}.ra-enh{background:var(--brass-soft);color:var(--ink);border-radius:4px;padding:0 4px;font-size:.8rem}.ra-wl{color:var(--brass);font-weight:600;font-size:.8rem}
+.ra-ok{color:var(--good);font-size:.84rem}.ra-msg{color:var(--bad);font-size:.84rem}.ra-note{color:var(--muted);font-size:.8rem;margin-top:3px}
 .loader select,.setup select{background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:6px 8px;color:var(--ink);width:100%;font-size:1rem}
 .loader p{margin:8px 0 0;font-size:.9rem}
 .army-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
@@ -1636,6 +1642,7 @@ html[data-look="cog"] .muted{color:var(--muted)}
         <div id="b-hot-l" hidden><div class="muted" style="font-size:.85rem;margin-bottom:4px">Who plays the second side?</div><div class="seg" id="b-opp" style="margin-bottom:6px"><button type="button" data-opp="ai" class="on">The AI</button><button type="button" data-opp="hot">Another player, on this device</button><button type="button" data-opp="online">Another player, online</button></div><div class="row" id="b-join-row" style="margin:0 0 8px"><button type="button" class="btn" id="b-join">Join a friend's online game</button></div><input type="checkbox" id="b-hot" hidden><div class="muted" id="b-opp-note" style="font-size:.88rem;margin-bottom:8px"></div></div>
         <label id="b-army-p-l">Your army (Imperial Forces)<select id="b-army-p"></select></label>
         <label id="b-army-a-l">AI army (Hostile Cogitator)<select id="b-army-a"></select></label>
+        <div id="b-rand" class="ra-box" hidden></div>
         <label id="b-disp-p-l">Your Force Disposition<select id="b-disp-p"><option value="auto">From my army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
         <label id="b-disp-a-l">AI Force Disposition<select id="b-disp-a"><option value="auto">From the AI army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
         <label id="b-diff-l">AI difficulty<select id="b-diff"><option value="recruit">Recruit: makes frequent mistakes</option><option value="trained">Trained: the odd mistake</option><option value="standard" selected>Standard: the normal AI</option><option value="veteran">Veteran: 5 VP head start</option><option value="warlord">Warlord: 10 VP head start</option></select></label>
@@ -13678,7 +13685,7 @@ function fillHcap(hot) {
 })();
 $$('#b-opp button').forEach(b => b.addEventListener('click', () => { $('#b-hot').checked = b.dataset.opp === 'hot' || b.dataset.opp === 'online'; ONL.want = b.dataset.opp === 'online'; oppRefresh(); }));
 $('#b-join').addEventListener('click', () => onlGuestStart());
-$('#b-army-p').addEventListener('change', () => { renderBattleLegal(); renderArmyLines(); fillDispSelects(); }); $('#b-army-a').addEventListener('change', () => { renderBattleLegal(); renderArmyLines(); fillDispSelects(); });
+$('#b-army-p').addEventListener('change', () => { raPanel(); renderBattleLegal(); renderArmyLines(); fillDispSelects(); }); $('#b-army-a').addEventListener('change', () => { raPanel(); renderBattleLegal(); renderArmyLines(); fillDispSelects(); });
 $('#b-guide').addEventListener('click', () => $('#b-guide').classList.toggle('open'));
 { const tr = $('#dice-tray'), mpp = $('#b-map'); if (tr && mpp) { const ph = $('#b-fs'); mpp.appendChild(tr); }
   if (tr && typeof MutationObserver !== 'undefined') new MutationObserver(() => {
@@ -14572,7 +14579,7 @@ const cpBuildOptions = (selected, withRandom) => {
   const groups = {}; for (const b of CP_BUILDS) (groups[b.faction] = groups[b.faction] || []).push(b);
   return (withRandom ? `<option value="cp-random"${selected === 'cp-random' ? ' selected' : ''}>Random patrol</option>` : '') + Object.keys(groups).map(f => `<optgroup label="${escH(f)}">${groups[f].map(b => `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${escH(b.name)}</option>`).join('')}</optgroup>`).join('');
 };
-const findBuild = id => allBuilds().find(b => b.id === id) || CP_BUILDS.find(b => b.id === id) || (allBuilds().length ? null : SAMPLES.find(b => b.id === id));
+const findBuild = id => (id === RA_ID ? raGet() : null) || allBuilds().find(b => b.id === id) || CP_BUILDS.find(b => b.id === id) || (allBuilds().length ? null : SAMPLES.find(b => b.id === id));
 /* ============ COMBAT PATROL RULES GAPS (coverage pass, Nov 2026) ============
    Closes gaps found by the rules coverage audit (claude/rules-coverage.md):
    - patrol abilities whose paraphrased text the parser missed, mapped onto engine effects that already exist (RG_ABFX)
@@ -18132,6 +18139,152 @@ function buildOptions(selected) {
   for (const b of allBuilds()) (groups[b.faction || 'Unsorted'] = groups[b.faction || 'Unsorted'] || []).push(b);
   return Object.keys(groups).map(f => `<optgroup label="${escH(f)}">${groups[f].map(b => `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${escH(b.name)}${!b.builtin && armyLegality(b).issues.length ? ' ⛔ illegal' : ''}</option>`).join('')}</optgroup>`).join('');
 }
+/* ============ RANDOM ARMY OPPONENT (solo setup) ============
+   "Random army" in the AI army list: a random legal army at the chosen battle size, made with the army builder's own state (B)
+   and checks (capFor, canAttach, enhEligible, armyLegality), so it is a list the builder would let you save. Ported from the
+   self-play generator in tools/incursion/gen-page.js, with the points limit taken from the battle size.
+   B is borrowed while generating and put back afterwards, so an army half-built in the builder is left as it was. */
+var RA_ID = 'rand-army';
+var RA = { b: null, g: null, size: 'match', fac: '', seed: 0, err: '', key: '' };
+function raLimit() {
+  if (RA.size !== 'match') return +RA.size || 2000;
+  const pv = $('#b-army-p') && $('#b-army-p').value, pb = pv && pv !== RA_ID ? findBuild(pv) : null;
+  return sizeFor((pb && (pb.limit || pb.points)) || 2000).pts;
+}
+function raGen(seed, limit, fac) {
+  let s = seed >>> 0; const R = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pk = a => a[Math.floor(R() * a.length)];
+  const dOk = w => { try { return !!(parseDice(w.A == null ? '1' : w.A) && parseDice(w.D == null ? '1' : w.D)); } catch (e) { return false; } };
+  const wpnOk = u => [...(u.ranged || []), ...(u.melee || []), ...(u.wgOpts || []).flatMap(r => (r.choices || []).flatMap(c => (c.add || []).map(a => a.w)))].every(w => !w || dOk(w));
+  const okUnit = u => u && !u.legends && +u.pts > 0 && u.role !== 'Fortification' && !(u.kw || []).some(k => k === 'titanic' || k === 'summoned' || k === 'plague legions') && +u.pts <= limit - 40 && wpnOk(u);
+  const MAXU = 12;   /* the battle uses the first 12 units */
+  const ptsOf = (u, m) => m === u.models ? +u.pts : estPts(u, m);
+  const unitsCount = () => B.roster.filter(e => !e.leadTo).length;
+  const pool = (f, ch) => {
+    B.faction = f; B.chapter = ch || '';
+    const units = LIB.filter(u => u.faction === f && okUnit(u) && chapterOk(u));
+    return { units, chars: units.filter(isChar), troops: units.filter(u => !isChar(u)), dets: detsFor(f).filter(d => (+d.dp || 0) <= 3 ) };
+  };
+  const optHasW = (u, r, models) => { if (!(r.take || []).length) return Infinity; const ws = [...(u.ranged || []), ...(u.melee || [])]; return Math.min(...r.take.map(t => { const w = ws.find(x => optHas(x, t)); return w ? (w.count != null ? +w.count : models) : models; })); };
+  const randW = (u, models) => {
+    const sel = {}, used = {};
+    for (const r of (u.wgOpts || [])) {
+      if (R() < .5 || !optGate(r, models)) continue;
+      if (r.perN) { const key = r.grp || r.id, cap = Math.min(optMax(r, models, u), optHasW(u, r, models)) - (used[key] || 0); const n = Math.floor(R() * (Math.max(0, cap) + 1)); if (n) { sel[r.id] = n; used[key] = (used[key] || 0) + n; } }
+      else sel[r.id] = Math.floor(R() * r.choices.length);
+    }
+    return Object.keys(sel).length ? { opt: sel } : null;
+  };
+  const addUnit = (u, m) => { const e = { key: B.seq++, id: u.id, models: m, pts: ptsOf(u, m), leadTo: null, wpn: randW(u, m) }; B.roster.push(e); return e; };
+  const drop = k => { B.roster = B.roster.filter(e => e.key !== k); B.roster.forEach(e => { if (e.leadTo === k) e.leadTo = null; }); if (B.warlord === k) B.warlord = null; for (const n in B.enh) if (B.enh[n] === k) delete B.enh[n]; };
+  /* faction (and Space Marine Chapter), then detachments that fit the Detachment Point budget */
+  const facs = libFactions().filter(f => !fac || f === fac);
+  const usable = facs.filter(f => { const p = pool(f, ''); return p.dets.length && p.chars.length && p.troops.length >= 2; });
+  if (!usable.length) return null;
+  const f = pk(usable), ch = f === 'Space Marines' ? pk(['', ...SM_CHAPS.map(c => c[0]).filter(c => !['Black Templars', 'Salamanders'].includes(c))]) : '';
+  Object.assign(B, { faction: f, chapter: ch, limit: limit, legends: false, roster: [], dets: [], det: null, enh: {}, warlord: null, seq: 1 });
+  const p = pool(f, ch); if (!p.dets.length || !p.chars.length || !p.troops.length) return null;
+  const size = curSize();
+  { const fits = p.dets.filter(d => !dpOver(d, size)), one = pk(fits.length ? fits : p.dets); B.dets = [one.id];
+    const two = p.dets.filter(d => d !== one && !(d.unique && d.unique === one.unique) && !dpOver(mergeDets([one, d], f), size));
+    if (two.length && R() < .35) B.dets.push(pk(two).id);
+    syncDet(); }
+  /* a Warlord, then units until the points run out */
+  const cheapC = p.chars.filter(u => +u.pts <= limit * .3), c0 = pk(cheapC.length ? cheapC : p.chars); B.warlord = addUnit(c0, c0.models).key;
+  const wantChars = Math.max(2, Math.round(limit / 700)), bigP = Math.min(.75, .25 + limit / 6000);
+  const fillUp = () => { for (let tries = 0; tries < 300; tries++) {
+    const left = limit - rosterPts(); if (left < 40 || unitsCount() >= MAXU) break;
+    const det = curDet(), wantChar = B.roster.filter(e => isChar(libOf(e))).length < wantChars && R() < .35;
+    const cands = (wantChar ? p.chars : p.troops).filter(u => B.roster.filter(e => e.id === u.id).length < capFor(u, size, det) && +u.pts <= left);
+    if (!cands.length) { if (wantChar) continue; break; }
+    const u = pk(cands), mx = maxModelsOf(u), m = (u.models > 1 && mx > u.models && R() < bigP && ptsOf(u, mx) <= left) ? mx : u.models;
+    addUnit(u, m);
+  } };
+  fillUp();
+  /* Leaders join units they can lead, which frees unit slots: fill again, then grow units to full size with what is left */
+  const leadUp = () => { for (const l of B.roster) { if (!isChar(libOf(l)) || l.leadTo || l.noLead || B.roster.some(x => x.leadTo === l.key)) continue; if (R() < .15) { l.noLead = true; continue; } const bg = B.roster.filter(o => o !== l && !o.leadTo && !isChar(libOf(o)) && canAttach(l, o) && !B.roster.some(x => x.leadTo === o.key)); if (bg.length) l.leadTo = pk(bg).key; } };
+  leadUp(); fillUp(); leadUp();
+  for (const e of B.roster.slice().sort(() => R() - .5)) { const u = libOf(e), mx = maxModelsOf(u); if (e.models < mx && ptsOf(u, mx) - e.pts <= limit - rosterPts()) { e.models = mx; e.pts = ptsOf(u, mx); e.wpn = randW(u, mx); } }
+  B.roster.forEach(e => { delete e.noLead; });
+  /* enhancements on eligible characters (not Epic Heroes), within the size's limit */
+  { const d = curDet(); if (d && (d.enh || []).length) { let room = size.enh;
+    for (const e of B.roster.filter(e => { const u = libOf(e); return isChar(u) && u.role !== 'Epic Hero' && !(u.kw || []).includes('epic hero'); }).sort(() => R() - .5)) {
+      if (room <= 0) break; if (R() < .25) continue;
+      const ok = d.enh.filter(x => !(x.name in B.enh) && !enhIsUpgrade(x) && enhEligible(x.text, libOf(e)) && rosterPts() + (+x.pts || 0) <= limit);
+      if (ok.length) { B.enh[pk(ok).name] = e.key; room--; } } } }
+  /* repair: points, unit count, a character Warlord */
+  for (let g = 0; g < 60 && (rosterPts() > limit || unitsCount() > MAXU); g++) { const c = B.roster.filter(e => e.key !== B.warlord); if (!c.length) break; drop(pk(c).key); }
+  if (!B.warlord || !B.roster.some(e => e.key === B.warlord)) { const c = B.roster.filter(e => isChar(libOf(e))); B.warlord = c.length ? pk(c).key : null; }
+  /* to a saved-army object, the shape saveRoster() writes */
+  const d = curDet(), units = rosterToUnits();
+  const dName = d ? (d.names || [d.name]).join(' + ') : 'no detachment';
+  const b = { id: RA_ID, faction: f, chapter: ch || undefined, name: `Random ${ch || f} (${dName})`, rules: [], units, points: rosterPts(), limit, updated: 0, random: true,
+    detachment: d ? snapDet(d) : null, detachments: curDets().length > 1 ? curDets().map(snapDet) : undefined };
+  const fds = b.detachment ? availDisps(b) : []; if (b.detachment) b.detachment.dispositions = [pk(fds.length ? fds : FD_ORDER)];   /* detachments with no recorded disposition get a random one */
+  const issues = armyLegality(b).issues.slice(); if (!B.warlord) issues.push('No Warlord.'); if (!units.length) issues.push('No units.');
+  /* a readable list for the preview: "10 Plague Marines {plague spewer} + Malignant Plaguecaster [enhancement] (Warlord)" */
+  const enhOf = k => Object.entries(B.enh).filter(([, kk]) => kk === k).map(([n]) => n);
+  const lines = B.roster.filter(e => !e.leadTo).map(e => { const u = libOf(e), Ls = B.roster.filter(x => x.leadTo === e.key), pts = (+e.pts || 0) + Ls.reduce((a, x) => a + (+x.pts || 0), 0);
+    return { name: `${e.models > 1 ? e.models + ' ' : ''}${u.name}`, lead: Ls.map(x => libOf(x).name), enh: [...enhOf(e.key), ...Ls.flatMap(x => enhOf(x.key))], warlord: B.warlord === e.key || Ls.some(x => x.key === B.warlord), pts, role: u.role }; });
+  return { b, issues, lines };
+}
+/* make (or remake) the random army; B is put back afterwards */
+function raRoll(newSeed) {
+  if (newSeed || !RA.seed) RA.seed = (Math.random() * 4294967296) >>> 0;
+  RA.err = ''; RA.b = null; RA.g = null;
+  if (!LIB.length) { RA.err = 'The datasheet library is not loaded yet, so there is nothing to build a random army from. Open the Library tab (or wait for it to load) and press Re-roll.'; return null; }
+  const keep = {}; for (const k of ['faction', 'chapter', 'limit', 'legends', 'roster', 'dets', 'det', 'enh', 'warlord', 'seq']) keep[k] = B[k];
+  const limit = raLimit();
+  try {
+    for (let i = 0; i < 12 && !RA.b; i++) {
+      const r = raGen(RA.seed + i * 7919, limit, RA.fac);
+      if (!r) break;
+      if (!r.issues.length || i === 11) { RA.b = r.b; RA.g = r; }
+    }
+    if (!RA.b) RA.err = RA.fac ? `No random ${RA.fac} army could be made at ${limit} pts from the library: it needs a detachment, a character and two other units.` : 'No random army could be made from the library.';
+  } catch (e) { console.error(e); RA.err = 'The random army could not be made: ' + (e && e.message || e); RA.b = null; }
+  finally { Object.assign(B, keep); }
+  RA.key = RA.size + '|' + RA.fac + '|' + limit;
+  return RA.b;
+}
+/* factions the generator can build from (a detachment, a character and two other units); the Library may hold others */
+function raFactions() {
+  const k = LIB.length + '|' + DETS.length; if (RA.facs && RA.facsKey === k) return RA.facs;
+  const keep = {}; for (const x of ['faction', 'chapter']) keep[x] = B[x];
+  try { RA.facs = libFactions().filter(f => { B.faction = f; B.chapter = ''; const us = LIB.filter(u => u.faction === f && !u.legends && +u.pts > 0); return detsFor(f).length && us.some(isChar) && us.filter(u => !isChar(u)).length >= 2; }); }
+  finally { Object.assign(B, keep); }
+  RA.facsKey = k; return RA.facs;
+}
+function raGet() { if (!RA.b && !RA.err) raRoll(false); return RA.b; }
+const raOption = sel => `<option value="${RA_ID}"${sel ? ' selected' : ''}>🎲 Random army (generated for you)</option>`;
+/* the panel under the AI army list: battle size, faction, Re-roll and the generated list */
+function raPanel() {
+  const box = $('#b-rand'); if (!box) return;
+  const on = !cpMenu && $('#b-army-a') && $('#b-army-a').value === RA_ID && !(ONL.want && $('#b-hot') && $('#b-hot').checked);
+  box.hidden = !on; if (!on) { box.innerHTML = ''; return; }
+  if (RA.key && RA.key !== RA.size + '|' + RA.fac + '|' + raLimit()) raRoll(true);
+  const b = raGet(), lim = raLimit(), pv = $('#b-army-p').value, pb = pv ? findBuild(pv) : null;
+  const sizes = [['match', `Match my army (${sizeFor((pb && (pb.limit || pb.points)) || 2000).name})`]].concat(BATTLE_SIZES.map(s => [String(s.pts), `${s.name}, ${s.pts} pts`]));
+  const facs = raFactions();
+  const head = `<div class="ra-ctl"><label>Battle size<select id="ra-size">${sizes.map(([v, t]) => `<option value="${v}"${RA.size === v ? ' selected' : ''}>${escH(t)}</option>`).join('')}</select></label>`
+    + `<label>Faction<select id="ra-fac"><option value="">Any faction</option>${facs.map(f => `<option${RA.fac === f ? ' selected' : ''}>${escH(f)}</option>`).join('')}</select></label>`
+    + `<button type="button" class="btn primary" id="ra-roll">🎲 Re-roll</button></div>`;
+  let body = '';
+  if (RA.err || !b) body = `<div class="ra-msg">${escH(RA.err || 'No random army yet.')}</div>`;
+  else {
+    const g = RA.g, d = b.detachment, fd = dispOf(b);
+    body = `<div class="ra-sum"><b>${escH(b.chapter ? b.chapter + ' (' + b.faction + ')' : b.faction)}</b> · ${b.points} / ${lim} pts · ${plural(b.units.length, 'unit')}${d ? ` · <span>${escH((d.names || [d.name]).join(' + '))}</span>` : ''}${fd ? ' · ' + dispChip(fd) : ''}</div>`
+      + `<ol class="ra-list">${g.lines.map(l => `<li><span>${escH(l.name)}${l.lead.length ? ` <span class="ra-lead">+ ${escH(l.lead.join(' + '))}</span>` : ''}${l.enh.map(n => ` <span class="ra-enh">${escH(n)}</span>`).join('')}${l.warlord ? ' <span class="ra-wl">Warlord</span>' : ''}</span><small>${l.pts} pts</small></li>`).join('')}</ol>`
+      + (g.issues.length ? `<div class="ra-msg">⛔ ${escH(g.issues.join(' '))}</div>` : `<div class="ra-ok">✓ Passes the army builder's ${escH(sizeFor(lim).name)} muster check: points, Detachment Points, datasheet limits, Leaders and enhancements.</div>`)
+      + (b.points < lim * .85 ? `<div class="ra-note">${b.points} of ${lim} pts: a battle fields at most 12 units, so a big random army can come in under the limit.</div>` : '')
+      + `<div class="ra-note">You see the AI's list before you start. Re-roll for a new one; the army is not saved to your armies.</div>`;
+  }
+  box.innerHTML = head + body;
+  const after = () => { raPanel(); renderBattleLegal(); renderArmyLines(); fillDispSelects(); if (typeof paintUI === 'function') paintUI(); };
+  $('#ra-size').addEventListener('change', e => { RA.size = e.target.value; raRoll(true); after(); });
+  $('#ra-fac').addEventListener('change', e => { RA.fac = e.target.value; raRoll(true); after(); });
+  $('#ra-roll').addEventListener('click', () => { raRoll(true); after(); });
+}
 const detDp = (d, faction) => { if (!d) return 0; if (d.names && d.names.length > 1) return +d.dp || 0; const l = (typeof findDet === 'function' && faction) ? findDet(faction, d.name) : null; return +((l && l.dp) || d.dp) || 0; };
 const detName = b => { const d = b && b.detachment; const dp = d ? detDp(d, b.faction) : 0; return d && d.name ? `${(d.names || [d.name]).join(' + ')}${dp ? ` (${dp} DP)` : ''}` : (b && b.builtin ? '' : 'No detachment'); };
 /* ---- force dispositions ---- */
@@ -18202,6 +18355,7 @@ function oppRefresh() {
   const it = $('#b-intro'); if (it) it.textContent = onl ? 'Pick your ' + (cpMenu ? 'patrol' : 'army') + ', choose how you want to roll dice, then make an invitation code for your friend. They join from their own device.' : hot ? 'Pick ' + (cpMenu ? 'a patrol' : 'an army') + ' for each player, choose how you want to roll dice, then start. Player 1 sets up first; the app tells you when to pass the device.' : "Pick your army and the AI's, choose how you want to roll dice, then start. A step-by-step walkthrough of the battle setup follows.";
   setLbl($('#b-disp-p-l'), hot ? "Player 1's Force Disposition" : 'Your Force Disposition'); setLbl($('#b-disp-a-l'), hot ? "Player 2's Force Disposition" : 'AI Force Disposition');
   const nw = $('#b-new .sub'); if (nw) nw.textContent = onl ? 'Make an invitation code for your friend' : hot ? 'Start a two-player game on this device' : 'Start a new game with these armies';
+  try { raPanel(); } catch (e) { }
 }
 function refreshArmyUI() {
   $('#a-store').textContent = storeNote() + (Store.recovered ? ` Recovered ${plural(Store.recovered, 'army')} saved in this browser.`.replace('armys', 'armies') : '');
@@ -18236,7 +18390,7 @@ function refreshArmyUI() {
     $('#b-army-a').innerHTML = cpBuildOptions(CP_BUILDS.some(b => b.id === av) || av === 'cp-random' ? av : 'cp-random', true);
   } else {
     $('#b-army-p').innerHTML = buildOptions(findBuild(pv) && !CP_BUILDS.some(b => b.id === pv) ? pv : defaultBuildId(0));
-    $('#b-army-a').innerHTML = buildOptions(findBuild(av) && !CP_BUILDS.some(b => b.id === av) ? av : defaultBuildId(1));
+    $('#b-army-a').innerHTML = raOption(av === RA_ID) + buildOptions(av === RA_ID ? '' : findBuild(av) && !CP_BUILDS.some(b => b.id === av) ? av : defaultBuildId(1));
   }
   for (const id of ['#b-disp-p', '#b-disp-a']) { const l = $(id) && $(id).closest('label'); if (l) { l.hidden = cpMenu; l.style.display = cpMenu ? 'none' : ''; } }
   { const hl = $('#b-hot-l'); if (hl) hl.hidden = false; oppRefresh(); }
@@ -18245,6 +18399,7 @@ function refreshArmyUI() {
   fillDispSelects();
   fillLoaders();
   renderUnitCards();
+  try { raPanel(); } catch (e) { console.error(e); }
   renderLegal(); renderBattleLegal(); renderLibOverview(); renderArmyLines(); renderLibStatus(); try { renderAdvice(); } catch (e) { }
 }
 function selectBuild(id) {
