@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.06-1457';
+  const VERSION = '2026.12.06-1701';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -22245,7 +22245,7 @@ function schAtt(u, w, t, shooting) {
 
 /* ===================== Detachment School: learn a faction's detachment rules, enhancements and stratagems ===================== */
 const DSC = { mode: 'unit', det: '', view: 'study', scope: 'det', card: 0, flip: false, q: null, deck: [] };
-function dscDets(fac) { let d = []; try { d = schDetSources(fac); } catch (e) { } return d.filter(x => x && x.name).sort((a, b) => a.name.localeCompare(b.name)); }
+function dscDets(fac) { let d = []; try { d = schDetSources(fac, fac === 'Space Marines' ? SCH.sel.chap || '' : undefined); } catch (e) { } return d.filter(x => x && x.name).sort((a, b) => a.name.localeCompare(b.name)); }
 function dscClean(t) { return String(t || '').replace(/^\s*Target:\s*/i, '<b>Target:</b> ').replace(/\s*Effect:\s*/i, '<br><b>Effect:</b> ').replace(/\s*Restrictions:\s*/i, '<br><b>Restrictions:</b> '); }
 function dscEff(t) { const m = /Effect:\s*([\s\S]*)$/i.exec(t || ''); return (m ? m[1] : t || '').trim(); }
 function dscMask(text, name) { return String(text || '').replace(new RegExp(String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), '_____'); }
@@ -22319,13 +22319,17 @@ function dscItemHtml(x) {
   return `<div class="sch-det"><h4>${escH(x.name)} <small class="muted">${escH(x.cp)} CP${x.type ? ' · ' + escH(x.type) : ''}${x.when ? ' · ' + escH(x.when) : ''}</small> ${sim ? '<span class="sch-badge">simulated</span>' : '<span class="muted" style="font-size:.75rem">not simulated yet</span>'}${did ? ' <span class="ok">✓ practised</span>' : ''}</h4><p>${dscClean(schTx(x.text))}</p>${sim ? `<button type="button" class="btn" data-dsc="prac" data-det="${escH(x.det)}" data-st="${escH(x.name)}">Practise it</button>` : ''}</div>`;
 }
 function dscRender(root) {
-  const facs = [...new Set(LIB.filter(l => !l.legends).map(l => l.faction))].sort(), sel = SCH.sel;
+  const facs = [...new Set(LIB.filter(l => !l.legends).map(l => SM_FAM.includes(l.faction) ? 'Space Marines' : l.faction))].sort(), sel = SCH.sel;
+  if (SM_FAM.includes(sel.fac) && sel.fac !== 'Space Marines') { if (SM_CHAPTERS[sel.fac]) sel.chap = sel.fac; sel.fac = 'Space Marines'; }
   if (!sel.fac || !facs.includes(sel.fac)) sel.fac = facs.includes('Death Guard') ? 'Death Guard' : facs[0] || '';
+  const isSM = sel.fac === 'Space Marines', chaps = smChapterNames();
+  if (isSM && !chaps.includes(sel.chap)) sel.chap = 'Ultramarines';
   const dets = dscDets(sel.fac);
   if (!dets.some(d => d.name === DSC.det)) DSC.det = (dets[0] || {}).name || '';
   const d = dets.find(x => x.name === DSC.det);
   let h = `<div class="panel sch-pick"><h2>Detachment School</h2><p class="muted">Learn a faction's detachment rules, enhancements and stratagems, then test yourself. These come from the detachment library and your saved armies.</p>
     <div class="sch-row"><label>Faction<select id="sch-fac">${facs.map(f => `<option${f === sel.fac ? ' selected' : ''}>${escH(f)}</option>`).join('')}</select></label>
+    ${isSM ? `<label>Chapter<select id="sch-chap">${chaps.map(c => `<option${c === sel.chap ? ' selected' : ''}>${escH(c)}</option>`).join('')}</select></label>` : ''}
     <label>Detachment<select id="dsc-det">${dets.map(x => `<option${x.name === DSC.det ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select></label></div>
     <div class="sch-row" style="margin-top:8px">${[['study', 'Study'], ['cards', 'Flashcards'], ['quiz', 'Quiz']].map(([k, l]) => `<button type="button" class="btn${DSC.view === k ? ' primary' : ''}" data-dsc="view" data-v="${k}">${l}</button>`).join('')}</div></div>`;
   if (!d) { root.innerHTML = h + `<div class="panel"><p class="muted">No detachments for ${escH(sel.fac)} are in the library yet.</p></div>`; return; }
@@ -22590,10 +22594,13 @@ const SCH_SYN = [
   { det: /death lord.s chosen/i, kw: 'death guard', title: 'Deadly Vectors rewards any unit that keeps enemies Afflicted',
     lines: ['Deadly Vectors only triggers for Afflicted enemies, so every Death Guard model that brings Contagion Range to the enemy adds to the damage.'] }
 ];
-function schDetSources(fac) {
-  const out = [], seen = new Set(), add = d => { if (!d || !d.name) return; const k = String(d.name).toLowerCase(); const e = out.find(x => x.k === k); if (e) { if (!(e.d.strats || []).length && (d.strats || []).length) e.d = d; return; } seen.add(k); out.push({ k, d }); };
-  try { detsFor(fac).forEach(add); } catch (e) { }
-  try { allBuilds().filter(b => b.faction === fac).forEach(b => { const src = (b.detachments && b.detachments.length) ? b.detachments : (b.detachment && b.detachment.list && b.detachment.list.length ? b.detachment.list : (b.detachment ? [b.detachment] : [])); src.forEach(add); }); } catch (e) { }
+function schDetSources(fac, chap) {
+  /* Space Marines in the schools: only the detachments the picked Chapter can take (universal ones plus its own) */
+  if (SM_FAM.includes(fac) && chap) { fac = 'Space Marines'; } else chap = undefined;
+  const chapOk = d => !chap || (c => !c || c === chap)(detChap(d));
+  const out = [], seen = new Set(), add = d => { if (!chapOk(d)) return; if (!d || !d.name) return; const k = String(d.name).toLowerCase(); const e = out.find(x => x.k === k); if (e) { if (!(e.d.strats || []).length && (d.strats || []).length) e.d = d; return; } seen.add(k); out.push({ k, d }); };
+  try { (chap ? detsFor(fac, chap) : detsFor(fac)).forEach(add); } catch (e) { }
+  try { allBuilds().filter(b => chap ? SM_FAM.includes(b.faction) && (b.faction === 'Space Marines' || b.faction === chap) : b.faction === fac).forEach(b => { const src = (b.detachments && b.detachments.length) ? b.detachments : (b.detachment && b.detachment.list && b.detachment.list.length ? b.detachment.list : (b.detachment ? [b.detachment] : [])); src.forEach(add); }); } catch (e) { }
   return out.map(x => x.d);
 }
 function schUnitTerms(lib) {
@@ -22618,9 +22625,10 @@ function schDetRelevance(lib, det) {
   return { strong, general, other };
 }
 function schDetPanel(lib) {
-  let dets = []; try { dets = schDetSources(lib.faction); } catch (e) { }
+  const chap = SM_FAM.includes(lib.faction) && SCH.sel.fac === 'Space Marines' ? SCH.sel.chap || '' : '', facN = chap || lib.faction;
+  let dets = []; try { dets = schDetSources(lib.faction, chap); } catch (e) { }
   const terms = schUnitTerms(lib), nm = escH(lib.name);
-  if (!dets.length) return `<div class="panel sch-dets"><h3>Detachment synergies</h3><p class="muted">No detachments saved for ${escH(lib.faction)} yet. Add one in the army builder and its rules and stratagems will be matched against ${nm} here.</p></div>`;
+  if (!dets.length) return `<div class="panel sch-dets"><h3>Detachment synergies</h3><p class="muted">No detachments saved for ${escH(facN)} yet. Add one in the army builder and its rules and stratagems will be matched against ${nm} here.</p></div>`;
   const cards = dets.map(d => {
     const r = schDetRelevance(lib, d), syn = SCH_SYN.filter(x => x.det.test(d.name) && terms.has(x.kw));
     const score = r.strong.length * 3 + syn.length * 5;
@@ -22633,7 +22641,7 @@ function schDetPanel(lib) {
       ${r.other.length ? `<p class="muted" style="font-size:.8rem">${r.other.length} more name keywords this unit does not have: ${escH(r.other.map(s => s.name).join(', '))}.</p>` : ''}</div>`;
     return { score, html };
   }).sort((a, b) => b.score - a.score);
-  return `<div class="panel sch-dets"><h3>Detachment synergies</h3><p class="muted">How each of your ${escH(lib.faction)} detachments fits ${nm}. A stratagem counts as a fit when the keyword it targets (such as TERMINATOR) is on this unit. Each detachment shows its Detachment Point (DP) cost. ${(() => { try { return 'Game sizes allow: ' + BATTLE_SIZES.map(z => z.name + ' ' + z.dp + ' DP').join(', ') + '.'; } catch (e) { return ''; } })()}</p>${cards.map(c => c.html).join('')}</div>`;
+  return `<div class="panel sch-dets"><h3>Detachment synergies</h3><p class="muted">How each of your ${escH(facN)} detachments fits ${nm}.${chap ? ` Only detachments ${escH(chap)} can take are shown: the ones open to every Chapter plus ${escH(chap)}'s own.` : ''} A stratagem counts as a fit when the keyword it targets (such as TERMINATOR) is on this unit. Each detachment shows its Detachment Point (DP) cost. ${(() => { try { return 'Game sizes allow: ' + BATTLE_SIZES.map(z => z.name + ' ' + z.dp + ' DP').join(', ') + '.'; } catch (e) { return ''; } })()}</p>${cards.map(c => c.html).join('')}</div>`;
 }
 function schAllLessons(lib) {
   const T = SCH_LESSONS[`${lib.faction}|${lib.name}`];
@@ -22691,7 +22699,7 @@ document.addEventListener('change', e => {
   const id = e.target && e.target.id; if (!id || !id.startsWith('sch-')) return;
   const sel = SCH.sel;
   if (id === 'sch-fac') { sel.fac = e.target.value; sel.unit = ''; sel.leader = ''; sel.models = 0; schRender(); }
-  else if (id === 'sch-chap') { sel.chap = e.target.value; if (!smChapterUnits(sel.chap).some(u => u.name === sel.unit)) { sel.unit = ''; sel.leader = ''; sel.models = 0; } else if (sel.leader && !smChapterUnits(sel.chap).some(u => u.name === sel.leader)) sel.leader = ''; schRender(); }
+  else if (id === 'sch-chap') { sel.chap = e.target.value; if (typeof DSC !== 'undefined') DSC.q = null; if (!smChapterUnits(sel.chap).some(u => u.name === sel.unit)) { sel.unit = ''; sel.leader = ''; sel.models = 0; } else if (sel.leader && !smChapterUnits(sel.chap).some(u => u.name === sel.leader)) sel.leader = ''; schRender(); }
   else if (id === 'sch-unit') { sel.unit = e.target.value; sel.leader = ''; sel.models = 0; schRender(); }
   else if (id === 'sch-lead') { sel.leader = e.target.value; }
   else if (id === 'sch-bg') { sel.bg = e.target.value; sel.models = 0; schRender(); }
@@ -26298,10 +26306,14 @@ async function persistDet(d) {
 }
 /* Space Marine chapters: units and detachments tied to one chapter can be hidden when you pick that chapter in the builder */
 const SM_CHAPS = [['Dark Angels', ['dark angels', 'deathwing', 'ravenwing']], ['Blood Angels', ['blood angels', 'death company']], ['Space Wolves', ['space wolves']], ['Deathwatch', ['deathwatch']], ['Black Templars', ['black templars']], ['Ultramarines', ['ultramarines']], ['Imperial Fists', ['imperial fists']], ['White Scars', ['white scars']], ['Raven Guard', ['raven guard']], ['Iron Hands', ['iron hands']], ['Salamanders', ['salamanders']], ['Crimson Fists', ['crimson fists']]];
-const SM_DET_CHAP = { 'angelic inheritors': 'Blood Angels', 'encarmine speartip': 'Blood Angels', 'wrath of the doomed': 'Blood Angels', 'liberator assault group': 'Blood Angels', 'rage-cursed onslaught': 'Blood Angels', 'champions of fenris': 'Space Wolves', 'saga of the beastslayer': 'Space Wolves', 'saga of the great wolf': 'Space Wolves', 'saga of the hunter': 'Space Wolves', 'saga of the bold': 'Space Wolves', 'inner circle task force': 'Dark Angels', 'unforgiven task force': 'Dark Angels', 'company of hunters': 'Dark Angels', "lion's blade task force": 'Dark Angels', 'darkflight pursuit': 'Dark Angels', 'black spear task force': 'Deathwatch', 'deathwatch support': 'Deathwatch', 'blade of ultramar': 'Ultramarines', 'companions of vehemence': 'Black Templars', 'wrathful procession': 'Black Templars', 'righteous crusaders': 'Black Templars', 'vindication task force': 'Black Templars', 'ceramite sentinels': 'Imperial Fists', 'spearpoint task force': 'White Scars', "medusa's wrath": 'Iron Hands', 'wrath of the rock': 'Dark Angels', "forgefather's seekers": 'Salamanders', 'shadowmark talon': 'Raven Guard', 'vow-sworn crusaders': 'Black Templars', 'fist of the god-emperor': 'Black Templars', "marshal's household": 'Black Templars' };
+const SM_DET_CHAP = { 'angelic inheritors': 'Blood Angels', 'encarmine speartip': 'Blood Angels', 'wrath of the doomed': 'Blood Angels', 'liberator assault group': 'Blood Angels', 'rage-cursed onslaught': 'Blood Angels', 'champions of fenris': 'Space Wolves', 'saga of the beastslayer': 'Space Wolves', 'saga of the great wolf': 'Space Wolves', 'saga of the hunter': 'Space Wolves', 'saga of the bold': 'Space Wolves', 'inner circle task force': 'Dark Angels', 'unforgiven task force': 'Dark Angels', 'company of hunters': 'Dark Angels', "lion's blade task force": 'Dark Angels', 'darkflight pursuit': 'Dark Angels', 'black spear task force': 'Deathwatch', 'deathwatch support': '', 'blade of ultramar': 'Ultramarines', 'companions of vehemence': 'Black Templars', 'wrathful procession': 'Black Templars', 'righteous crusaders': 'Black Templars', 'vindication task force': 'Black Templars', 'ceramite sentinels': 'Imperial Fists', 'spearpoint task force': 'White Scars', "medusa's wrath": 'Iron Hands', 'wrath of the rock': 'Dark Angels', "forgefather's seekers": 'Salamanders', 'shadowmark talon': 'Raven Guard', 'vow-sworn crusaders': 'Black Templars', 'fist of the god-emperor': 'Black Templars', "marshal's household": 'Black Templars', 'godhammer assault force': 'Black Templars', 'the living miracle': 'Black Templars' };
 const unitChaps = u => { const kw = (u.kw || []).map(k => String(k).toLowerCase()); return SM_CHAPS.filter(([, ks]) => ks.some(k => kw.includes(k))).map(c => c[0]); };
 function detChap(d) {
-  const n = String(d.name || '').toLowerCase().replace(/[\u2019]/g, "'"); if (SM_DET_CHAP[n]) return SM_DET_CHAP[n];
+  const n = String(d.name || '').toLowerCase().replace(/[\u2019]/g, "'"); if (Object.prototype.hasOwnProperty.call(SM_DET_CHAP, n)) return SM_DET_CHAP[n];   /* '' = open to every Chapter (Deathwatch Support lets any Chapter bring Deathwatch Kill Teams) */
+  /* Chapter detachments print "Your army can include <Chapter> units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter" */
+  const all = [d.ruleText, ...(d.enh || []).map(x => x.text || ''), ...(d.strats || []).map(x => x.text || '')].join(' ');
+  const rm = /army can include ([A-Za-z ]+?) units,? but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter/i.exec(all);
+  if (rm) { const c = SM_CHAPS.find(([cn, ks]) => ks.includes(rm[1].trim().toLowerCase()) || cn.toLowerCase() === rm[1].trim().toLowerCase()); if (c) return c[0]; }
   const txt = [d.name, d.rule, d.ruleText, ...(d.enh || []).map(x => x.name + ' ' + (x.text || '')), ...(d.strats || []).map(x => x.name + ' ' + (x.text || '') + ' ' + (x.when || ''))].join(' ').toLowerCase();
   const hits = SM_CHAPS.map(([c, ks]) => [c, ks.reduce((a, k) => a + (txt.split(k).length - 1), 0)]).filter(x => x[1] > 0);
   return hits.length === 1 && hits[0][1] >= 2 ? hits[0][0] : '';
@@ -26309,11 +26321,13 @@ function detChap(d) {
 const curChapter = () => B.faction === 'Salamanders' ? 'Salamanders' : B.faction === 'Black Templars' ? 'Black Templars' : (B.faction === 'Space Marines' ? (B.chapter || '') : '');
 const chapterOk = u => { const c = curChapter(); if (!c) return true; const uc = unitChaps(u); return !uc.length || uc.includes(c); };
 const detChapterOk = d => { if (B.faction !== 'Space Marines' && B.faction !== 'Salamanders' && B.faction !== 'Black Templars') return true; const c = curChapter(); if (!c) return true; const dc = detChap(d); return !dc || dc === c; };
-function detsFor(f) {
-  const fs = f === 'Salamanders' || f === 'Black Templars' ? [f, 'Space Marines'] : [f];   /* Salamanders and Black Templars play with the Space Marine detachments (the chapter filter hides other Chapters' own) */
+function detsFor(f, chap) {
+  const fs = f === 'Salamanders' || f === 'Black Templars' ? [f, 'Space Marines'] : (f === 'Space Marines' && chap && chap !== f ? [f, chap] : [f]);   /* Salamanders and Black Templars play with the Space Marine detachments (the chapter filter hides other Chapters' own) */
   const out = SEED_DETACH.filter(d => fs.includes(d.faction) && !DETS.some(x => x.id === d.id));
   const all = [...out, ...DETS.filter(d => fs.includes(d.faction))], seen = new Set();
-  return all.filter(d => (f !== B.faction || detChapterOk(d)) && (() => { const k = d.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })()).sort((a, b) => a.name.localeCompare(b.name));
+  /* chap (Unit School) picks the Chapter directly; otherwise the builder's Chapter applies to its own faction */
+  const ok = chap !== undefined ? (d => !chap || !SM_FAM.includes(d.faction) || (c => !c || c === chap)(detChap(d))) : (d => f !== B.faction || detChapterOk(d));
+  return all.filter(d => ok(d) && (() => { const k = d.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })()).sort((a, b) => a.name.localeCompare(b.name));
 }
 const dpUsed = () => curDets().reduce((a, d) => a + (+d.dp || 0), 0);
 const curDets = () => (B.dets || []).map(id => detsFor(B.faction).find(d => d.id === id)).filter(Boolean);
