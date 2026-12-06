@@ -20971,7 +20971,7 @@ async function fixUnitSizes() {
 /* ===================== Unit School: learn one unit by playing it ===================== */
 let NEXT_B = null;
 const SCH_KEY = 'battleDrill.school.v1';
-const SCH = { sel: { fac: '', unit: '', leader: '', bg: '', models: 0 }, foe: 'horde', ai: 'hold', dist: 18, done: {}, wg: {} };
+const SCH = { sel: { fac: '', chap: '', unit: '', leader: '', bg: '', models: 0 }, foe: 'horde', ai: 'hold', dist: 18, done: {}, wg: {} };
 let SCH_FOE = false;   /* true while building the enemy, which never takes your wargear choices */
 const schWgOf = lib => (!SCH_FOE && lib && lib.id && SCH.wg[lib.id]) || null;
 try { SCH.done = JSON.parse(localStorage.getItem(SCH_KEY) || '{}') || {}; } catch (e) { SCH.done = {}; }
@@ -21619,28 +21619,72 @@ if (typeof document !== 'undefined') {
     else if (id === 'dsc-scope') { DSC.scope = e.target.value; }
   });
 }
+/* ---- Space Marine Chapters in the Unit School ----
+   The library files every Chapter's datasheets under one faction (or under a Chapter's own name for some imports) with no Chapter keyword,
+   so the Chapter of each named or Chapter-only unit comes from this list. Anything not listed is a universal Space Marine unit and shows under every Chapter. */
+const SM_FAM = ['Space Marines', 'Salamanders', 'Black Templars', 'Dark Angels', 'Blood Angels', 'Space Wolves', 'Deathwatch', 'Ultramarines', 'Imperial Fists', 'Iron Hands', 'Raven Guard', 'White Scars'];
+const SM_CHAPTERS = {
+  'Ultramarines': ['Captain Titus', 'Cato Sicarius', 'Chief Librarian Tigurius', 'Kaius Konorius', 'Marneus Calgar', 'Roboute Guilliman', 'Victrix Honour Guard', 'Wardens of Ultramar', 'Ferren Areios'],
+  'Blood Angels': ['Astorath', 'Baal Predator', 'Blood Angels Captain', 'Chief Librarian Mephiston', 'Commander Dante', 'Death Company Captain', 'Death Company Captain with Jump Pack', 'Death Company Dreadnought', 'Death Company Marines', 'Death Company Marines with Jump Packs', 'Lemartes', 'Sanguinary Guard', 'Sanguinary Priest', 'The Sanguinor', 'Furioso Dreadnought', 'Brother Corbulo', 'Gabriel Seth'],
+  'Dark Angels': ['Asmodai', 'Azrael', 'Belial', 'Ezekiel', 'Lazarus', 'Sammael', "Lion El'jonson", 'Deathwing Knights', 'Deathwing Terminator Squad', 'Inner Circle Companions', 'Ravenwing Black Knights', 'Ravenwing Command Squad', 'Ravenwing Dark Talon', 'Ravenwing Darkshroud', 'Nephilim Jetfighter', 'Land Speeder Vengeance'],
+  'Space Wolves': ['Arjac Rockfist', 'Bjorn the Fell-handed', 'Blood Claws', 'Fenrisian Wolves', 'Grey Hunters', 'Iron Priest', 'Logan Grimnar', 'Murderfang', 'Njal Stormcaller', 'Ragnar Blackmane', 'Thunderwolf Cavalry', 'Ulrik the Slayer', 'Wolf Guard Battle Leader', 'Wolf Guard Headtakers', 'Wolf Guard Terminators', 'Wolf Priest', 'Wolf Scouts', 'Wulfen', 'Wulfen Dreadnought', 'Wulfen with Storm Shields', 'Long Fangs', 'Wolf Lord on Thunderwolf'],
+  'Black Templars': ['Castellan', 'Chaplain Grimaldus', 'Crusade Ancient', 'Crusader Squad', "Emperor's Champion", 'Execrator', 'High Marshal Helbrecht', 'Marshal', 'Sword Brethren Squad', 'Companions of Vehemence'],
+  'Deathwatch': ['Corvus Blackstar', 'Deathwatch Terminator Squad', 'Deathwatch Veterans', 'Decimus Kill Team', 'Fortis Kill Team', 'Indomitor Kill Team', 'Spectrus Kill Team', 'Talonstrike Kill Team', 'Watch Captain Artemis', 'Watch Master', 'Kill Team Cassius', 'Chaplain Kastiel', 'Judiciar Xacharus'],
+  'Imperial Fists': ['Darnath Lysander', 'Tor Garadon'],
+  'Iron Hands': ['Caanok Var', 'Iron Father Feirros'],
+  'Raven Guard': ['Aethon Shaan', 'Kayvaan Shrike'],
+  'Salamanders': ['Adrax Agatone', "Vulkan He'stan"],
+  'White Scars': ["Kor'sarro Khan", 'Suboden Khan']
+};
+const smKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const SM_CHAP_OF = (() => { const m = {}; for (const [c, ns] of Object.entries(SM_CHAPTERS)) for (const n of ns) m[smKey(n)] = c; return m; })();
+const smChapterNames = () => Object.keys(SM_CHAPTERS).sort();
+/* the Chapter a datasheet belongs to, or '' when every Chapter can field it */
+function smChapterOf(l) {
+  const c = SM_CHAP_OF[smKey(l.name)]; if (c) return c;
+  const kw = l.kw || [];
+  if (kw.includes('wulfen')) return 'Space Wolves';
+  if (kw.includes('death company')) return 'Blood Angels';
+  /* a unit filed only under a Chapter's own name, with no Space Marines copy, belongs to that Chapter */
+  if (l.faction !== 'Space Marines' && SM_CHAPTERS[l.faction] && !LIB.some(x => x.faction === 'Space Marines' && smKey(x.name) === smKey(l.name))) return l.faction;
+  return '';
+}
+/* the datasheets one Chapter can field: universal units plus its own, one entry per name (the Space Marines copy wins, as schLib finds it) */
+function smChapterUnits(chap) {
+  const seen = new Map();
+  const pool = LIB.filter(l => SM_FAM.includes(l.faction) && !l.legends).sort((a, b) => (a.faction === 'Space Marines' ? 0 : 1) - (b.faction === 'Space Marines' ? 0 : 1));
+  for (const l of pool) { const k = smKey(l.name); if (seen.has(k)) continue; const c = smChapterOf(l); if (chap && c && c !== chap) continue; seen.set(k, l); }
+  return [...seen.values()];
+}
+const smInChapter = (l, chap) => { const c = smChapterOf(l); return !chap || !c || c === chap; };
 function schRender() {
   const root = $('#sch-root'); if (!root) return;
   const modeBar = `<div class="sch-row" style="gap:6px"><button type="button" class="btn${DSC.mode === 'unit' ? ' primary' : ''}" data-smode="unit">Unit School</button><button type="button" class="btn${DSC.mode === 'det' ? ' primary' : ''}" data-smode="det">Detachment School</button></div>`;
   if (DSC.mode === 'det') { dscRender(root); root.insertAdjacentHTML('afterbegin', modeBar); return; }
-  const facs = [...new Set(LIB.filter(l => !l.legends).map(l => l.faction))].sort();
+  /* every Space Marine Chapter (and any import filed under a Chapter's own name) is one faction here, split by the Chapter picker */
+  const facs = [...new Set(LIB.filter(l => !l.legends).map(l => SM_FAM.includes(l.faction) ? 'Space Marines' : l.faction))].sort();
   const sel = SCH.sel;
+  if (SM_FAM.includes(sel.fac) && sel.fac !== 'Space Marines') { if (SM_CHAPTERS[sel.fac]) sel.chap = sel.fac; sel.fac = 'Space Marines'; }
   if (!sel.fac || !facs.includes(sel.fac)) { sel.fac = facs.includes('Death Guard') ? 'Death Guard' : facs[0] || ''; sel.unit = ''; }
-  const units = LIB.filter(l => l.faction === sel.fac && !l.legends && true).sort((a, b) => a.name.localeCompare(b.name));
+  const isSM = sel.fac === 'Space Marines', chaps = smChapterNames();
+  if (isSM && !chaps.includes(sel.chap)) sel.chap = 'Ultramarines';
+  const units = (isSM ? smChapterUnits(sel.chap) : LIB.filter(l => l.faction === sel.fac && !l.legends)).sort((a, b) => a.name.localeCompare(b.name));
+  const inChap = l => !isSM || smInChapter(l, sel.chap);
   const written = new Set(Object.keys(SCH_LESSONS).filter(k => k.startsWith(sel.fac + '|')).map(k => k.split('|')[1]));
   if (!sel.unit || !units.some(u => u.name === sel.unit)) { sel.unit = (units.find(u => written.has(u.name)) || units[0] || {}).name || ''; sel.leader = ''; sel.models = 0; }
-  const lib = schLib(sel.fac, sel.unit);
-  let h = `<div class="panel sch-pick"><h2>Unit School</h2><p class="muted">Pick a unit, read its card, then play it in a small staged battle. Units with hand-written lessons are marked with a star.</p>${schDiceRow()}
+  const lib = units.find(u => u.name === sel.unit) || schLib(sel.fac, sel.unit);
+  let h = `<div class="panel sch-pick"><h2>Unit School</h2><p class="muted">Pick a unit, read its card, then play it in a small staged battle. Units with hand-written lessons are marked with a star.${isSM ? ' Space Marines are split by Chapter: units every Chapter can field show under each one, Chapter units only under their own.' : ''}</p>${schDiceRow()}
     <div class="sch-row"><label>Faction<select id="sch-fac">${facs.map(f => `<option${f === sel.fac ? ' selected' : ''}>${escH(f)}</option>`).join('')}</select></label>
+    ${isSM ? `<label>Chapter<select id="sch-chap">${chaps.map(c => `<option${c === sel.chap ? ' selected' : ''}>${escH(c)}</option>`).join('')}</select></label>` : ''}
     <label>Unit<select id="sch-unit">${units.map(u => `<option value="${escH(u.name)}"${u.name === sel.unit ? ' selected' : ''}>${written.has(u.name) ? '★ ' : ''}${escH(u.name)}</option>`).join('')}</select></label>`;
   if (lib && schIsChar(lib)) {
-    const bgs = leadsOf(lib).filter(n => schLib(sel.fac, n));
+    const bgs = leadsOf(lib).filter(n => { const b = schLib(sel.fac, n); return b && inChap(b); });
     if (!bgs.includes(sel.bg)) sel.bg = bgs[0] || '';
     const bl = schLib(sel.fac, sel.bg), base = bl ? (bl.baseModels || bl.models) : 5;
     h += `<label>Bodyguard unit<select id="sch-bg">${bgs.map(n => `<option${n === sel.bg ? ' selected' : ''}>${escH(n)}</option>`).join('')}</select></label>
       <label>Bodyguard models<input id="sch-models" type="number" min="1" max="${base * 2}" value="${sel.models || base}" style="width:5em"></label>`;
   } else if (lib) {
-    const leaders = LIB.filter(l => l.faction === sel.fac && !l.legends && (leadsOf(l) || []).includes(lib.name));
+    const leaders = (isSM ? units : LIB.filter(l => l.faction === sel.fac && !l.legends)).filter(l => inChap(l) && (leadsOf(l) || []).includes(lib.name));
     const base = lib.baseModels || lib.models;
     h += `<label>Leader<select id="sch-lead"><option value="">None</option>${leaders.map(l => `<option${l.name === sel.leader ? ' selected' : ''}>${escH(l.name)}</option>`).join('')}</select></label>
       <label>Models<input id="sch-models" type="number" min="${base}" max="${base * 2}" value="${sel.models || base}" style="width:5em"></label>`;
@@ -21750,7 +21794,9 @@ function schBasicLesson(lib) {
 /* ---- leaders: what each available leader does for the selected unit ---- */
 function schLeadersFor(lib) {
   if (schIsChar(lib)) return [];
-  return LIB.filter(l => l.faction === lib.faction && !l.legends && schIsChar(l) && (leadsOf(l) || []).includes(lib.name)).sort((a, b) => a.name.localeCompare(b.name));
+  /* Space Marines: only leaders the picked Chapter can field (universal ones plus its own) */
+  const pool = SM_FAM.includes(lib.faction) && SCH.sel.fac === 'Space Marines' && SCH.sel.chap ? smChapterUnits(SCH.sel.chap) : LIB.filter(l => l.faction === lib.faction && !l.legends);
+  return pool.filter(l => schIsChar(l) && (leadsOf(l) || []).includes(lib.name)).sort((a, b) => a.name.localeCompare(b.name));
 }
 function schLeaderEffects(ld) {
   return (ld.abilities || []).filter(a => !/^(leader|support)$/i.test(a.name)).map(a => ({ name: a.name, text: (a.text || '').replace(/\*+/g, ''), sim: isSimAbility(a), leading: /leading|attached|bodyguard/i.test(a.text || '') }));
@@ -21887,6 +21933,7 @@ document.addEventListener('change', e => {
   const id = e.target && e.target.id; if (!id || !id.startsWith('sch-')) return;
   const sel = SCH.sel;
   if (id === 'sch-fac') { sel.fac = e.target.value; sel.unit = ''; sel.leader = ''; sel.models = 0; schRender(); }
+  else if (id === 'sch-chap') { sel.chap = e.target.value; if (!smChapterUnits(sel.chap).some(u => u.name === sel.unit)) { sel.unit = ''; sel.leader = ''; sel.models = 0; } else if (sel.leader && !smChapterUnits(sel.chap).some(u => u.name === sel.leader)) sel.leader = ''; schRender(); }
   else if (id === 'sch-unit') { sel.unit = e.target.value; sel.leader = ''; sel.models = 0; schRender(); }
   else if (id === 'sch-lead') { sel.leader = e.target.value; }
   else if (id === 'sch-bg') { sel.bg = e.target.value; sel.models = 0; schRender(); }
