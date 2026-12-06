@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Run self-play games in headless Chromium.
-   node tools/sp/run.js --app index.html --p cp-maggot-lords --a cp-frenzied-reavers --n 20 --seed 1 --workers 4 [--setup "js"] [--out file.jsonl] [--defreact 1]
+   node tools/sp/run.js --app index.html --p cp-maggot-lords --a cp-frenzied-reavers --n 20 --seed 1 --workers 4 [--setup "js"] [--out file.jsonl] [--defreact 1] [--metrics 1 (per-unit damage/kills, objectives, strats in --out)] [--aireact 1 (the side not taking its turn uses the AI's own Overwatch / Rapid Ingress / Heroic Intervention / Smokescreen logic)]
    --setup is page JS run before each newGame(); --after is page JS run right after it, e.g. --after "G.diff.ai='recruit'" (side 'ai' is army --a).
    Handicaps: --after "G.hcap.ai={cp:1,vp:0}" or "G.vp.player.hc=5".
    Each game alternates which side is Attacker. Prints a summary; writes one JSON line per game with --out. */
@@ -22,9 +22,9 @@ const html = fs.readFileSync(app, 'utf8');
     await page.evaluate(drv);
     while (jobs.length) {
       const i = jobs.shift(), seed = seed0 + i, roleP = i % 2 ? 'defender' : 'attacker';
-      const r = await page.evaluate(([p, a, roleP, seed, setup, maxMs, after, defReact]) => SP.play(p, a, roleP, { seed, maxMs, defReact, setup: setup ? new Function(setup) : null, after: after ? new Function(after) : null }), [A.p, A.a, roleP, seed, A.setup || '', maxMs, A.after || '', !!+(A.defreact || 0)]).catch(e => ({ err: String(e) }));
+      const r = await page.evaluate(([p, a, roleP, seed, setup, maxMs, after, defReact, metrics, aiReact]) => SP.play(p, a, roleP, { seed, maxMs, defReact, metrics, aiReact, setup: setup ? new Function(setup) : null, after: after ? new Function(after) : null }), [A.p, A.a, roleP, seed, A.setup || '', maxMs, A.after || '', !!+(A.defreact || 0), !!+(A.metrics || 0), !!+(A.aireact || 0)]).catch(e => ({ err: String(e) }));
       r.seed = seed; r.roleP = roleP; out.push(r);
-      if (A.out) fs.appendFileSync(A.out, JSON.stringify(Object.assign({ p: A.p, a: A.a, tag: A.tag || '' }, { pv: r.p, av: r.a, winner: r.winner, seed, roleP, rounds: r.rounds, err: r.err ? String(r.err).slice(0, 300) : null, ms: r.ms })) + '\n');
+      if (A.out) fs.appendFileSync(A.out, JSON.stringify(Object.assign({ p: A.p, a: A.a, tag: A.tag || '' }, { pv: r.p, av: r.a, winner: r.winner, seed, roleP, rounds: r.rounds, err: r.err ? String(r.err).slice(0, 300) : null, ms: r.ms }, A.metrics ? { m: r.m } : {})) + '\n');
       if (A.v) console.log(JSON.stringify(r).slice(0, 300));
     }
     await ctx.close();
