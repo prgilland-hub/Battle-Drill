@@ -29,6 +29,13 @@
   function aiScouts() {
     for (const u of scoutUnits('ai')) { const o = (typeof aiCentreGoal === 'function' && aiCentreGoal(u)) ? { x: BW / 2, y: BH / 2, R: 1.2 } : OBJ.filter(o => controller(o) !== 'ai').sort((a, b) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(u.x - b.x, u.y - b.y))[0] || OBJ[0]; moveToward(u, o.x, o.y, u.scouts, (o.R || OBJ_R) + u.r - 1, false, (x, y) => !nearEnemy(u, x, y, 8), { free: true }); u.scouted = true; }
   }
+  /* aiReact: in the active side's turn, the other side makes its reactive choices with the app's own AI code
+     (Fire Overwatch + Rapid Ingress, Heroic Intervention, Smokescreen), as the AI does against a person */
+  async function asAI(fn) { swap(); try { return await fn(); } finally { swap(); } }
+  const origPEMR = playerEndOfMovementReactions, origPH = playerHeroic, origSmk = smokeScreenAsk;
+  playerEndOfMovementReactions = async function () { if (!SP.aiReact) return origPEMR.apply(this, arguments); await embarkEnd('player', 'embark-mount'); if (G.stage !== 'battle') return; await asAI(async () => { await aiOverwatch(); if (G.stage === 'battle') await aiIngress(); }); };
+  playerHeroic = async function () { if (!SP.aiReact) return origPH.apply(this, arguments); await asAI(() => aiHeroic()); };
+  smokeScreenAsk = async function () { if (!SP.aiReact) return origSmk.apply(this, arguments); await asAI(async () => aiSmokeScreen()); };
   let busyStep = false;
   async function tick() {
     if (!G || G.stage === 'over' || busyStep) return;
@@ -69,7 +76,7 @@
   const origUseStrat = useStrat;
   useStrat = function (side, key) {
     const c0 = G && G.cp ? G.cp[side] : 0, r = origUseStrat.apply(this, arguments);
-    if (r && SP.M) { const arm = armOf(side); SP.M.cp[arm] += Math.max(0, c0 - G.cp[side]); SP.M.strat[arm][key] = (SP.M.strat[arm][key] || 0) + 1; }
+    if (r && SP.M) { const arm = armOf(side); SP.M.cp[arm] += Math.max(0, c0 - G.cp[side]); SP.M.strat[arm][key] = (SP.M.strat[arm][key] || 0) + 1; const pk = key + '|' + (G.phase || '?') + '|' + (G.active === side ? 'own' : 'opp') + '|r' + (G.round || 0); SP.M.stratPh[arm][pk] = (SP.M.stratPh[arm][pk] || 0) + 1; }
     return r;
   };
   function mSnap() {   /* start of each turn: objective control, VP, unit deaths */
@@ -84,7 +91,7 @@
   setPhase = function () { try { mDeaths(); } catch (e) { } return origSetPhase.apply(this, arguments); };
   SP.mSnap = mSnap;
   function mStart() {
-    const M = SP.M = { u: {}, cp: { p: 0, a: 0 }, strat: { p: {}, a: {} }, obj: { p: 0, a: 0 }, vp: [], firstCas: {}, meta: {} };
+    const M = SP.M = { u: {}, cp: { p: 0, a: 0 }, strat: { p: {}, a: {} }, stratPh: { p: {}, a: {} }, obj: { p: 0, a: 0 }, vp: [], firstCas: {}, meta: {} };
     G.units.forEach((u, k) => { u._k = k; M.u[k] = { arm: u.side === 'player' ? 'p' : 'a', name: u.name, ig: u.ig || null, pts: +u.pts || 0, dmg: 0, hit: 0, att: 0, kills: 0, died: null }; });
     M.meta = { map: G.map && G.map.key, pri: { p: G.pri && G.pri.player, a: G.pri && G.pri.ai }, fd: { p: G.fd && G.fd.player, a: G.fd && G.fd.ai } };
   }
@@ -92,7 +99,7 @@
     const M = SP.M; if (!M) return null; mSnap();
     for (const u of G.units) { const r = urec(u); if (!r) continue; r.alive = !!u.alive && !u.reserve; r.end = hp(u); if (!u.alive && r.died == null) r.died = G.round; }
     const by = arm => G.units.filter(u => urec(u) && urec(u).arm === arm);
-    const out = { units: Object.values(M.u), cp: M.cp, cpLeft: {}, strat: M.strat, obj: M.obj, vp: M.vp, firstCas: M.firstCas, meta: M.meta, vpSplit: {}, tabled: {}, mentions: {} };
+    const out = { units: Object.values(M.u), cp: M.cp, cpLeft: {}, strat: M.strat, stratPh: M.stratPh, obj: M.obj, vp: M.vp, firstCas: M.firstCas, meta: M.meta, vpSplit: {}, tabled: {}, mentions: {} };
     for (const s of ['player', 'ai']) { const arm = armOf(s); out.cpLeft[arm] = G.cp[s]; out.vpSplit[arm] = { pri: G.vp[s].pri, sec: G.vp[s].sec }; }
     for (const arm of ['p', 'a']) out.tabled[arm] = by(arm).every(u => !u.alive);
     /* which named rules show up in the game log at all (a rough "did this ever trigger" check) */
@@ -112,7 +119,7 @@
       const seed = (opts.seed !== undefined ? opts.seed : SP.seed) >>> 0;
       GR = rng(seed); Math.random = rng(seed ^ 0x9E3779B9);
       diceMode = 'off'; MODELS.manualClose = false;
-      flipped = false; SP.err = null; SP.first = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact;
+      flipped = false; SP.err = null; SP.first = null; SP.roleP = roleP || null; SP.live = true; SP.defReact = !!opts.defReact; SP.aiReact = !!opts.aiReact;
       window.onerror = (m, s, l, c, e) => { SP.err = SP.err || String(e && e.stack || m); };
       window.onunhandledrejection = ev => { SP.err = SP.err || ('async: ' + String(ev.reason && ev.reason.stack || ev.reason)); };
       const pb = typeof pid === 'object' ? pid : CP_BUILDS.find(b => b.id === pid), ab = typeof aid === 'object' ? aid : CP_BUILDS.find(b => b.id === aid);
