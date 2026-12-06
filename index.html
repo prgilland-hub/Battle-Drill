@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.06-1701';
+  const VERSION = '2026.12.06-2350';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -908,7 +908,10 @@ input[type=checkbox]{accent-color:var(--brass);width:17px;height:17px}
 .terr-lab{font-size:.9px;fill:var(--ruin-edge);opacity:.8;pointer-events:none}
 .wall{stroke:var(--ruin-edge);stroke-width:.55;stroke-linecap:round}
 .obj-ring{fill:none;stroke:var(--muted);stroke-width:.14;stroke-dasharray:.55 .35}
-.obj-ring.player{stroke:var(--you);stroke-width:.22}.obj-ring.ai{stroke:var(--them);stroke-width:.22}
+.obj-ring.player{stroke:var(--you);stroke-width:.28;stroke-dasharray:none}.obj-ring.ai{stroke:var(--them);stroke-width:.28;stroke-dasharray:none}
+/* a controlled objective's outline pulses in its controller's colour (steady for reduced motion) */
+@keyframes objpulse{0%,100%{stroke-opacity:1;stroke-width:.36}50%{stroke-opacity:.3;stroke-width:.2}}
+@media (prefers-reduced-motion: no-preference){.obj-ring.player,.obj-ring.ai{animation:objpulse 1.6s ease-in-out infinite}}
 .obj-dot{fill:var(--ink);opacity:.7}
 .reach{fill:var(--brass-soft);stroke:var(--brass);stroke-width:.14;stroke-dasharray:.6 .35}
 .tok{stroke:var(--field);stroke-width:.18}
@@ -9487,10 +9490,11 @@ function renderBoard() {
       s.push(`<line class="wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
     }
   }
+  const objPh = c => c ? ` style="animation-delay:-${((performance.now() % 1600) / 1000).toFixed(2)}s"` : '';   // keep the pulse in step across re-renders
   for (const o of OBJ) {
     const c = G.stage === 'battle' || G.stage === 'over' ? controller(o) : null;
-    if (o.poly) s.push(`<polygon class="obj-ring ${c || ''}" points="${o.poly.map(p => p[0] + ',' + p[1]).join(' ')}" fill="none" stroke-linejoin="round"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
-    else s.push(`<circle class="obj-ring ${c || ''}" cx="${o.x}" cy="${o.y}" r="${OBJ_R}"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
+    if (o.poly) s.push(`<polygon class="obj-ring ${c || ''}"${objPh(c)} points="${o.poly.map(p => p[0] + ',' + p[1]).join(' ')}" fill="none" stroke-linejoin="round"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
+    else s.push(`<circle class="obj-ring ${c || ''}"${objPh(c)} cx="${o.x}" cy="${o.y}" r="${OBJ_R}"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
   }
   for (const m of (G.mk || [])) s.push(`<path d="M${m.x} ${m.y - .8}L${m.x + .8} ${m.y}L${m.x} ${m.y + .8}L${m.x - .8} ${m.y}Z" fill="${hotBlue(m.side) ? '#6aa7ff' : '#ff7a6a'}" stroke="#fff" stroke-width=".12"><title>${m.side === 'player' ? 'Your' : 'AI'} operation marker (${m.kind})</title></path>`);
   const sel = G.sel && G.sel.placed ? G.sel : null;
@@ -20915,6 +20919,17 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(235,222,190,.35)'; ctx.fillText(text.toUpperCase(), p[0] + .6, p[1] - 1.4 + .8); ctx.fillStyle = '#231c12'; ctx.fillText(text.toUpperCase(), p[0], p[1] - 1.4); ctx.globalAlpha = 1; };
     const labels = [];
     const sel = G.sel && G.sel.placed ? G.sel : null;
+    /* objectives: the outline pulses in the colour of whoever controls it; contested or empty ones keep only the gold ring */
+    try {
+      if (BF3D.opt.objs && (G.stage === 'battle' || G.stage === 'over')) {
+        const k = objPulseStill() ? 1 : .5 + .5 * Math.cos(performance.now() / 1600 * 6.2832);
+        for (const o of OBJ) {
+          const c = controller(o); if (!c) continue;
+          const col = hotBlue(c) ? '#5b9bff' : '#ff5a4d', w = 2 + 1.6 * k, a = .35 + .6 * k;
+          if (o.poly) { path(o.poly.concat([o.poly[0]]).map(p => P(p[0], p[1], .14))); stroke(col, w, [], a); } else ring(o.x, o.y, OBJ_R, col, w, [], a, .14);
+        }
+      }
+    } catch (e) { }
     /* faction auras */
     try {
       for (const sd of ['player', 'ai']) if (dgFaction(sd) && G.stage === 'battle') for (const d of dgSources(sd)) ring(d.x, d.y, d.r + contRange(d), '#9acd50', 1.4, [7, 5], .55);
@@ -21112,7 +21127,16 @@ function gfxStatsText(Rn) {
   const q = Rn.q, fr = q.fr || [], avg = fr.length ? fr.reduce((a, b) => a + b, 0) / fr.length : 0, mx = fr.length ? Math.max(...fr) : 0;
   return (avg ? Math.round(1000 / avg) + ' fps \u00b7 ' + avg.toFixed(1) + ' ms (worst ' + mx.toFixed(0) + ')' : 'move the view to measure') + '\n' + Rn.cv.width + '\u00d7' + Rn.cv.height + ' \u00b7 scale ' + q.dpr.toFixed(2) + ' \u00b7 shadow ' + q.shadow + (q.ao ? ' \u00b7 AO' : '') + (q.bloom ? ' \u00b7 bloom' : '') + '\n' + ['low', 'standard', 'high'][q.level] + (q.auto ? ' (auto)' : '');
 }
-function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationFrame(() => { BF3D.raf = 0; if (!BF3D.on || !BF3D.map || !BF3D.dirty) return; BF3D.dirty = false; place(); try { BF3D.R.fades = bfFades(); } catch (e) { BF3D.R.fades = []; } try { BF3D.pulseOn = gfxPulse(BF3D.R); } catch (e) { BF3D.pulseOn = false; } BF3D.R.draw(BF3D.cam, BF3D.map.th.env); try { gfxSample(BF3D.R, performance.now()); gfxStatsEl(); } catch (e) { } try { overlay(); } catch (e) { console.error(e); } try { if (BF3D.pulseOn) { BF3D.dirty = true; kick(); } } catch (e) { } }); }
+const objPulseStill = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.hidden;
+/* redraws only the 2D overlay (about 30 times a second) while a controlled objective pulses in the 3D view */
+function objPulseTick() {
+  if (BF3D.objRaf) return;
+  const live = () => BF3D.on && BF3D.opt.objs && G && (G.stage === 'battle' || G.stage === 'over') && !objPulseStill() && OBJ.some(o => controller(o));
+  let last = 0;
+  const step = t => { if (!live()) { BF3D.objRaf = 0; return; } BF3D.objRaf = requestAnimationFrame(step); if (t - last < 33 || BF3D.raf) return; last = t; try { overlay(); } catch (e) { } };
+  if (live()) BF3D.objRaf = requestAnimationFrame(step);
+}
+function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationFrame(() => { BF3D.raf = 0; if (!BF3D.on || !BF3D.map || !BF3D.dirty) return; BF3D.dirty = false; place(); try { BF3D.R.fades = bfFades(); } catch (e) { BF3D.R.fades = []; } try { BF3D.pulseOn = gfxPulse(BF3D.R); } catch (e) { BF3D.pulseOn = false; } BF3D.R.draw(BF3D.cam, BF3D.map.th.env); try { gfxSample(BF3D.R, performance.now()); gfxStatsEl(); } catch (e) { } try { overlay(); } catch (e) { console.error(e); } try { if (BF3D.pulseOn) { BF3D.dirty = true; kick(); } } catch (e) { } try { objPulseTick(); } catch (e) { } }); }
   /* ---- dice trays and rolling: the game decides every result, the table only shows it ---- */
   const TW = 18, TD = 6.4, TOFF = 5.6;
   const TRAY = { get player() { return { x: BW / 2, z: BF3D.trayFlip ? -TOFF : BH + TOFF, w: TW, d: TD }; }, get ai() { return { x: BW / 2, z: BF3D.trayFlip ? BH + TOFF : -TOFF, w: TW, d: TD }; } };
