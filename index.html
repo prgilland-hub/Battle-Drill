@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.07-0522';
+  const VERSION = '2026.12.07-2144';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -2049,6 +2049,10 @@ html[data-look="cog"] .muted{color:var(--muted)}
 #kt-root .kt-pick{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--raised);border:1px solid var(--line);border-left-width:6px;border-radius:8px;padding:10px 12px;cursor:pointer;color:var(--ink)}
 #kt-root .kt-pick b{font:600 1.1rem "Barlow Condensed",system-ui,sans-serif}
 #kt-root .kt-pick span{font-size:.88rem;color:var(--muted)}
+#kt-root .kt-mis{align-items:center;flex-wrap:wrap}
+#kt-root .kt-mis .kt-tsel.on select{box-shadow:inset 0 0 0 2px var(--brass)}
+#kt-root .kt-brief h4{margin:10px 0 4px}
+#kt-root .kt-brief p{margin:6px 0}
 #kt-root .kt-pick.on{box-shadow:inset 0 0 0 2px var(--brass);background:var(--brass-soft)}
 #kt-root .kt-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:10px 0}
 #kt-root .kt-form label{display:flex;flex-direction:column;gap:3px;font-size:.85rem;color:var(--muted)}
@@ -30230,6 +30234,34 @@ JOINT_OPS.sniper2 = { id: 'sniper2', name: 'Deadly Sniper 2: Flank the Sniper', 
   how: 'The Sniper NPO sits in its nest in Stronghold B; up to 90 wounds of other NPOs are spread through the NPO half of the board. Your operatives escape by reaching the NPO (right) killzone edge. The battle ends when none of your operatives are left: you win if more than 50% escaped. Reinforcements: if half the NPOs (not the Sniper) are down, two (or one Heavy) return in the stronghold within 6" of the NPO edge. Not simulated: Reserve set-up, and the campaign link to mission 3.' };
 JOINT_OPS.sniper3 = { id: 'sniper3', name: 'Deadly Sniper 3: Sniper Surrounded', win: 'stronghold', short: 'Take Stronghold B: more APL wholly inside it than the NPOs when the battle ends.', limit: 90, reinf: 'edges', reinfFrom: 3, sniper: true, layout: 'stronghold', npoZone: 'stronghold', defend: true,
   how: 'The Sniper NPO and up to 90 wounds of other NPOs hold Stronghold B, and they stay to defend it. No Escape: when one of your operatives wholly inside the stronghold shoots an NPO also wholly inside it, its ranged weapons have Seek Light (so the Sniper can be targeted). At the end of any turning point after the third you may end the battle; it also ends if your team is wiped out. You win if the total APL of your operatives wholly inside the stronghold is greater than the NPOs\'. Reinforcements from turning point 3: if half the NPOs (not the Sniper) are down, two (or one Heavy) return within 4" of the centre of a random NPO killzone edge. Not simulated: Flanking Forces set-up and the barricade.' };
+/* mission briefings for the PVE picker: story, objectives, deployment and what the app leaves out */
+const JOINT_INFO = {
+  breach: { pack: 'Joint Ops (core rules)', desc: 'Your kill team breaks into a position held by a garrison of non-player operatives. There is nothing to grab or hold: clear the area.',
+    obj: ['Win: every NPO is incapacitated.', 'Lose: all your operatives are incapacitated.', 'No turning point limit: the battle lasts until one side is gone.', 'NPO force: up to 90 wounds. No reinforcements.'],
+    setup: ['The NPOs set up first, with a Conceal order, wholly within the NPO drop zone (the right-hand 3"), spread out and in cover from your drop zone where possible.', 'Then you set up your whole kill team wholly within your drop zone (the left-hand 3"), with Conceal orders.', 'Initiative is rolled at the start of every turning point, including the first; if the NPOs win, they always take it.'],
+    notSim: ['The printed Breach map: any of the app\'s killzones is used instead.'] },
+  sabotage: { pack: 'Joint Ops (core rules)', desc: 'The objective markers are enemy installations. Get operatives onto them and wreck them while the garrison keeps calling in more troops.',
+    obj: ['Win: every objective marker is sabotaged.', 'Sabotage (1 AP): an objective marker you control that is not sabotaged yet. Not in turning point 1, and not while within control range of an enemy.', 'Lose: all your operatives are incapacitated.', 'Reinforcements: at the start of each Strategy phase, if half the NPOs are incapacitated, two of them (not Heavies) or one Heavy return in cover within 3" of a Reinforcement (R) marker.', 'NPO force: up to 90 wounds. No turning point limit.'],
+    setup: ['The NPOs set up first, with a Conceal order, wholly within the NPO drop zone, spread out and in cover from your drop zone where possible.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['The printed Sabotage map: the app places the two R markers near the corners of the NPO drop zone.'] },
+  escape: { pack: 'Joint Ops (core rules)', desc: 'Your team is cut off behind enemy lines. Break through the enemy position and get out the far side.',
+    obj: ['Escape: an operative that reaches the NPO (right-hand) killzone edge escapes and leaves the board.', 'The battle ends when none of your operatives are left on the board. Win if more than half of them escaped; otherwise you lose.', 'Reinforcements: at the start of each Strategy phase, if half the NPOs are incapacitated, two of them (not Heavies) or one Heavy return in the NPO drop zone, in cover and more than 6" from your operatives.', 'NPO force: up to 77 wounds. No turning point limit.'],
+    setup: ['The NPOs set up first, with a Conceal order, wholly within the NPO drop zone, spread out and in cover from your drop zone where possible.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Moving wholly over the edge: the app counts an operative as escaped when its base reaches the edge, as the board has no space beyond it.'] },
+  sniper1: { pack: 'Deadly Sniper mission pack, mission 1', desc: 'An assault on an enemy stronghold has faltered, and a senior officer lies wounded and pinned down by sniper fire. Brave the sharpshooter, repel the enemy and get the officer back to safety.',
+    obj: ['Pick Up Marker (1 AP) on the wounded officer (marker 1). Its carrier\'s weapons hit 1 worse. If the carrier is incapacitated, the officer is dropped where it fell.', 'Your operatives can escape over your own (left-hand) killzone edge.', 'Win: the carrier escapes with the officer. The battle ends when none of your operatives are left on the board.', 'Lose: an NPO is within 2" of the officer at the start of a turning point and, at its end, an NPO is still within 2" and none of your operatives are within 6" of it. You also lose if the officer is never carried off.', 'The Sniper: it never moves or activates. Whenever an NPO would activate, a loaded Sniper shoots instead (targets cannot be obscured from its nest), then reloads after D6 of your activations. It also reloads at the start of every turning point.', 'Reinforcements: if half the NPOs (not the Sniper) are incapacitated, two (or one Heavy) return in the stronghold within 6" of the NPO edge.', 'NPO force: the Sniper plus up to 90 wounds.'],
+    setup: ['The Sniper sets up in its nest in the middle of Stronghold B.', 'The other NPOs set up with a Conceal order wholly within Stronghold B, each either out of sight of your drop zone or in cover from it.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Killzone: Volkus and its mission map: a stand-in board with a walled Stronghold B is used.', 'The Vantage height: the Sniper sees from points around its nest instead.', 'Equipment for your team.'] },
+  sniper2: { pack: 'Deadly Sniper mission pack, mission 2', desc: 'The enemy sniper continues to take a toll on your allies. Break through to flank its position, by stealth or by force.',
+    obj: ['Escape: an operative that reaches the NPO (right-hand) killzone edge escapes and leaves the board.', 'The battle ends when none of your operatives are left on the board. Win if more than half of them escaped; otherwise you lose.', 'The Sniper shoots instead of an NPO activation whenever it is loaded (see Sniper\'s Alley), then reloads after D6 of your activations.', 'Reinforcements: if half the NPOs (not the Sniper) are incapacitated, two (or one Heavy) return in the stronghold within 6" of the NPO edge.', 'NPO force: the Sniper plus up to 90 wounds.'],
+    setup: ['The Sniper sets up in its nest in Stronghold B.', 'The other NPOs set up with a Conceal order wholly within the NPO drop zone (the app uses the NPO side of the board from 19" across), spread out and either out of sight of your drop zone or in cover from it.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Reserve: setting operatives up off the board to arrive in the first Firefight phase, and operatives lost in mission 1 starting in reserve.', 'Only the left half of the NPO edge counts for escaping in the pack; the app accepts the whole edge.', 'Killzone: Volkus: a stand-in board is used.'] },
+  sniper3: { pack: 'Deadly Sniper mission pack, mission 3', desc: 'You have the sniper surrounded, but it is still deadly. The enemy are trapped in their last strongpoint: fight through the defenders and put an end to the target.',
+    obj: ['Win: when the battle ends, the total APL of your operatives wholly within Stronghold B is greater than that of the NPOs in it. Otherwise you lose.', 'At the end of any turning point after the third you may choose to end the battle. It also ends if all your operatives are incapacitated.', 'No Escape: when one of your operatives wholly inside the stronghold shoots an NPO also wholly inside it, its ranged weapons have Seek Light, so the Sniper can be targeted.', 'Defend the Stronghold: the NPOs stay inside the stronghold until your operatives come within 6" of it.', 'Reinforcements from turning point 3: if half the NPOs (not the Sniper) are incapacitated, two (or one Heavy) return within 4" of the centre of a random NPO killzone edge.', 'NPO force: the Sniper plus up to 90 wounds.'],
+    setup: ['The Sniper sets up in its nest in Stronghold B.', 'The other NPOs set up with a Conceal order wholly within Stronghold B, each either out of sight of your drop zone or in cover from it.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Flanking Forces: operatives that escaped over the NPO edge in mission 2 set up on the other side of the map.', 'The barricade in the centre of the stronghold.', 'Killzone: Volkus: a stand-in board is used.'] },
+};
+KT.JOINT_INFO = JOINT_INFO;
 const SNIPER_CARD = { k: 'sniper', name: 'Sniper', beh: 'sniper', apl: 1, move: 0, save: 3, w: 12, base: 32, ab: ['sniperNest'],
   weapons: [wp('Sniper rifle', 'r', 4, 2, 3, 3, 'Devastating 3,Heavy,Silent'), wp('Gun butt', 'm', 3, 4, 2, 3, '')] };
 KT.JOINT_OPS = JOINT_OPS; KT.SH_BOX = SH_BOX;
@@ -31112,6 +31144,15 @@ KT.run = () => runBattle();
 
 async function deployment() {
   G.phase = 'deploy';
+  if (G.joint) {
+    /* Joint Ops: the NPOs are set up first, as the mission describes; then the player(s) set up the whole kill team. Initiative is rolled in each Strategy phase. */
+    const npos = G.ops.filter(o => o.side === 1 && !o.placed), mine = G.ops.filter(o => o.side === 0 && !o.placed);
+    log(1, 'The NPOs set up first, with Conceal orders, in cover from your drop zone where possible.', 'sys');
+    await ctl(1).deploy(G, 1, npos); touch(); await pause(250);
+    log(0, 'Set up your whole kill team in your drop zone.', 'sys');
+    await ctl(0).deploy(G, 0, mine); touch();
+    return;
+  }
   G.init = Math.floor(RNG() * 2); log(G.init, `${sidesName(G.init)} has initiative and deploys first.`, 'sys');
   const rem = [0, 1].map(s => G.ops.filter(o => o.side === s && !o.placed));
   const chunk = rem.map(r => Math.ceil(r.length / 3));
@@ -31127,8 +31168,10 @@ async function deployment() {
 
 async function strategyPhase() {
   G.phase = 'strategy';
-  if (G.tp > 1) {
-    const a = d6(), b = d6(); let w = a > b ? 0 : b > a ? 1 : other(G.init);
+  if (G.tp > 1 || G.joint) {
+    let a = d6(), b = d6();
+    if (G.tp === 1) while (a === b) { a = d6(); b = d6(); }   /* Joint Ops: first turning point roll-off, re-rolled on a tie */
+    let w = a > b ? 0 : b > a ? 1 : other(G.init);
     log(w, `Initiative roll: ${a} vs ${b}. ${sidesName(w)} takes initiative.`, 'sys'); G.init = w;
   }
   if (G.tp === 1) { G.cp[0] += 1; G.cp[1] += 1; }
@@ -32251,11 +32294,30 @@ function npoPriority(op) {
   });
   return [can ? 0 : 1, -threat, npoInCover(op) ? 1 : 0, near ? gap(op, near) : 99];
 }
+function npoDeploy(ops) {
+  const z = dropZone(1), zy0 = z.y0 || 0, zy1 = z.y1 == null ? H : z.y1, zd = dropZone(0);
+  const view = []; for (let y = 1; y < H; y += 2) for (const x of [zd.x0 + 0.6, zd.x1 - 0.6]) view.push({ x, y, r: 0.1, side: 0 });
+  for (const op of ops) {
+    let best = null, bs = -1e9;
+    for (let t = 0; t < 420; t++) {
+      const x = Math.round((z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r)) / CELL) * CELL, y = Math.round((zy0 + op.r + RNG() * (zy1 - zy0 - 2 * op.r)) / CELL) * CELL;
+      if (!deployOK(op, x, y)) continue;
+      const me = { x, y, r: op.r, side: 1 };
+      let hidden = true, covered = true;
+      for (const v of view) { const ti = terrainInfo(v, me); if (ti.vis) { hidden = false; if (!(ti.cover || ti.obscured)) { covered = false; break; } } }
+      let sc = (hidden ? 6 : covered ? 5 : 0) + RNG() * 0.8;
+      for (const m of G.ops) if (m !== op && alive(m) && m.side === 1) { const g = gap(me, m); if (g < 3) sc -= (3 - g) * 1.3; }
+      if (sc > bs) { bs = sc; best = [x, y]; }
+    }
+    if (best) placeOp(op, best[0], best[1]); else autoPlace(1, [op]);
+  }
+}
+KT.npoDeploy = npoDeploy;
 const NPO = {
   npo: true,
   async choose(g, side, prompt, options, aiPick) { return aiPick ? aiPick(options) : options[0].id; },
   async gambit() { return null; },
-  async deploy(g, side, ops) { autoPlace(side, ops); },
+  async deploy(g, side, ops) { npoDeploy(ops); },
   async activate(g, side, ready) {
     const op = ready.map(o => ({ o, k: npoPriority(o).concat([RNG()]) })).sort((a, b) => npoLex(a.k, b.k))[0].o;
     return { op, order: npoOrder(op) };
@@ -32839,18 +32901,33 @@ function uOptSelect(slot) {
   return `<div class="kt-form">${Object.keys(o).map(k => { const cur = (UI.cfg['opts' + slot] || {})[k] || o[k].def; return `<label>${uEsc(o[k].label)}<select data-act="opt" data-slot="${slot}" data-k="${k}">${o[k].values.map(v => `<option${v === cur ? ' selected' : ''}>${uEsc(v)}</option>`).join('')}</select></label>`; }).join('')}</div>`;
 }
 function uNpoList(id, limit) { const c = {}; npoOps(id, limit).forEach(o => { c[o.name] = (c[o.name] || 0) + 1; }); return Object.entries(c).map(([n, x]) => x + ' × ' + uEsc(n)).join(', '); }
+/* mission picker: Approved Ops as a button, every PvE mission in one "PVE" dropdown grouped by pack */
+function uMissionPicker(cur, act) {
+  const packs = {}; Object.values(JOINT_OPS).forEach(j => { const p = JOINT_INFO[j.id] ? JOINT_INFO[j.id].pack.replace(/, mission \d+$/, '') : 'Joint Ops'; (packs[p] = packs[p] || []).push(j); });
+  const joint = cur !== 'ao';
+  const opts = Object.entries(packs).map(([p, js]) => `<optgroup label="${uEsc(p)}">${js.map(j => `<option value="${j.id}"${j.id === cur ? ' selected' : ''}>${uEsc(j.name)}</option>`).join('')}</optgroup>`).join('');
+  return `<h3>Mission</h3><div class="kt-sub kt-mis"><button class="${joint ? '' : 'on'}" data-act="${act}" data-id="ao">Approved Ops: vs a kill team</button>
+  <label class="kt-tsel${joint ? ' on' : ''}">PVE <select data-act="${act}-sel"><option value=""${joint ? '' : ' selected'}>Choose a PvE mission…</option>${opts}</select></label></div>`;
+}
+function uMissionBrief(id) {
+  const J = JOINT_OPS[id], I = JOINT_INFO[id]; if (!J) return '';
+  if (!I) return `<p class="kt-note">${uEsc(J.how)}</p>`;
+  const li = a => `<ul class="kt-rules">${a.map(x => `<li>${uEsc(x)}</li>`).join('')}</ul>`;
+  return `<div class="kt-card kt-brief" style="border-left-color:${TEAMS.npo.color};margin:8px 0 12px"><h3>${uEsc(J.name)}</h3><small class="kt-note">${uEsc(I.pack)}</small>
+  <p>${uEsc(I.desc)}</p><h4>Objectives</h4>${li(I.obj)}<h4>Deployment</h4>${li(I.setup)}${I.notSim && I.notSim.length ? `<h4>Not simulated</h4>${li(I.notSim)}` : ''}
+  <p class="kt-note">NPOs are not the AI: each one follows its Brawler or Marksman behaviour from the Joint Ops rules.</p></div>`;
+}
 function uJointPick() {
   const c = UI.cfg, J = JOINT_OPS[c.mission];
   const sets = Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === c.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="npoSet" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, J.limit)} wounds)</b><span>${uEsc(n.blurb)}</span><span>${uNpoList(n.id, J.limit)}</span></button>`).join('');
   const tps = [[0, 'No limit (as written)'], [4, '4 turning points'], [6, '6 turning points']];
-  return `<p class="kt-note">${uEsc(J.how)} NPOs are not the AI: each one follows its Brawler or Marksman behaviour from the Joint Ops rules. Wounds limit: ${J.limit}.</p><div class="kt-grid" style="grid-template-columns:1fr">${sets}</div>
+  return `<p class="kt-note">Wounds limit: ${J.limit}${J.sniper ? ', plus the Sniper' : ''}.</p><div class="kt-grid" style="grid-template-columns:1fr">${sets}</div>
   <div class="kt-form"><label>Turning point limit<select data-act="jointTp">${tps.map(([v, l]) => `<option value="${v}"${+c.jointTp === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
 }
 function uPlay() {
   const c = UI.cfg, joint = c.mission !== 'ao';
   if (joint && c.mode === 'hot') c.mode = 'ai';
-  const missions = [['ao', 'Approved Ops: vs a kill team']].concat(Object.values(JOINT_OPS).map(j => [j.id, j.name + ' (PvE)']));
-  const misBar = `<h3>Mission</h3><div class="kt-sub">${missions.map(m => `<button class="${c.mission === m[0] ? 'on' : ''}" data-act="mission" data-id="${m[0]}">${uEsc(m[1])}</button>`).join('')}</div>`;
+  const misBar = uMissionPicker(c.mission, 'mission') + (joint ? uMissionBrief(c.mission) : '');
   if (joint) {
     const jm = [['ai', 'Play vs NPOs'], ['watch', 'Watch AI vs NPOs']];
     return `<div class="panel"><h2>Skirmish</h2>${misBar}
@@ -32894,9 +32971,8 @@ function uRulesTab() {
 }
 function uGuidedSetup() {
   const s = UI.gs, joint = s.mission !== 'ao' && JOINT_OPS[s.mission];
-  const missions = [['ao', 'Approved Ops: vs the AI']].concat(Object.values(JOINT_OPS).map(j => [j.id, j.name + ' (PvE)']));
-  const misBar = `<h3>Mission</h3><div class="kt-sub">${missions.map(m => `<button class="${s.mission === m[0] ? 'on' : ''}" data-act="gs-mis" data-id="${m[0]}">${uEsc(m[1])}</button>`).join('')}</div>`;
-  const npoPick = () => `<p class="kt-note">${uEsc(joint.how)}</p><div class="kt-grid" style="grid-template-columns:1fr">${Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === s.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="gs-npo" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, joint.limit)} wounds)</b><span>${uEsc(n.blurb)}</span></button>`).join('')}</div>`;
+  const misBar = uMissionPicker(s.mission || 'ao', 'gs-mis') + (joint ? uMissionBrief(s.mission) : '');
+  const npoPick = () => `<div class="kt-grid" style="grid-template-columns:1fr">${Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === s.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="gs-npo" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, joint.limit)} wounds)</b><span>${uEsc(n.blurb)}</span></button>`).join('')}</div>`;
   const side = i => { const t = TEAMS[s['team' + i]]; return `<div class="kt-pick on" style="border-left-color:${t.color}"><label class="kt-tsel">Team<select data-act="gs-team" data-slot="${i}">${uTeamOptions(s['team' + i])}</select></label><span>${uEsc(t.faction)} · ${t.ops.length} operatives</span><span>${uEsc(t.blurb)}</span></div>`; };
   return `<div class="panel"><h2>Guided game: set-up</h2>
   <p class="kt-note">Your coach will help you choose, or pick yourself. ${joint ? 'A Joint Ops mission: you against non-player operatives (NPOs) that follow fixed behaviours, until the mission is won or lost.' : 'The game is four turning points on a 30" × 22" board against the AI.'}</p>
@@ -33268,6 +33344,8 @@ function uChange(ev) {
   if (act === 'gs-team') { UI.gs['team' + el.getAttribute('data-slot')] = el.value; schedule(); return; }
   if (act === 'tsel') { const slot = el.getAttribute('data-slot'); UI.cfg['team' + slot] = el.value; UI.cfg['opts' + slot] = {}; uSave(CFG_KEY, UI.cfg); schedule(); return; }
   if (act === 'rsel') { UI.ruleTeam = el.value; schedule(); return; }
+  if (act === 'mission-sel' && el.value) { UI.cfg.mission = el.value; uSave(CFG_KEY, UI.cfg); schedule(); return; }
+  if (act === 'gs-mis-sel' && el.value) { UI.gs.mission = el.value; schedule(); return; }
   if (act === 'jointTp') { UI.cfg.jointTp = +el.value; uSave(CFG_KEY, UI.cfg); return; }
   if (el.getAttribute && el.getAttribute('data-act') === 'opt') {
     const slot = el.getAttribute('data-slot'); UI.cfg['opts' + slot] = Object.assign({}, UI.cfg['opts' + slot], { [el.getAttribute('data-k')]: el.value }); uSave(CFG_KEY, UI.cfg);
