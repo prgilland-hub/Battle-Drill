@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.07-0028';
+  const VERSION = '2026.12.07-0039';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -6220,17 +6220,53 @@ async function lethalOrDev(u, w, t, p) {
 /* ===== Game record: how every unit performed, game by game ===== */
 const GREC = {
   list: null, loading: null,
+  /* a datasheet's library cost for a number of models (lists from some imports and older saves carry no points) */
+  libPts(name, fac, models) {
+    try {
+      if (!name || typeof LIB === 'undefined' || !LIB.length) return 0; const n = String(name).toLowerCase();
+      const L = LIB.find(x => x.faction === fac && x.name.toLowerCase() === n && +x.pts > 0) || LIB.find(x => x.name.toLowerCase() === n && +x.pts > 0); if (!L) return 0;
+      const base = +L.baseModels || +L.models || 1, m = +models || base;
+      return m === base ? +L.pts : Math.max(5, Math.round(+L.pts * m / base / 5) * 5);
+    } catch (e) { return 0; }
+  },
+  /* a battle unit's points: its list cost, or the library cost of its datasheet plus its leaders */
+  ptsOf(u) {
+    if (+u.pts > 0) return +u.pts;
+    const L = typeof leadersOf === 'function' ? leadersOf(u) : [];
+    return this.libPts(u.ds || u.name, u.faction, u.start || u.models) + L.reduce((a, l) => a + this.libPts(l.ds || l.name, u.faction, 1), 0);
+  },
+  /* fill in what older records lack: points for units saved without them, points each side lost, and kill credit priced at the corrected cost */
+  fixRec(g) {
+    try {
+      if (!g || !Array.isArray(g.sides) || g.sides.length !== 2) return g;
+      for (const s of g.sides) for (const r of s.units || []) {
+        if (!(+r.pts > 0)) { const ls = r.leader ? String(r.leader).split(' + ').filter(Boolean) : [], p = this.libPts(r.ds || r.name, s.faction, Math.max(1, (+r.start || 1) - ls.length)) + ls.reduce((a, n) => a + this.libPts(n, s.faction, 1), 0); if (p > 0) { r.pts = p; r.ptsEst = 1; g.ptsEst = 1; } }
+        if (r.lostN == null) { const st = +r.start || 1; r.lostN = r.alive ? Math.max(+r.lost || 0, 0, Math.min(st, st - (+r.left || 0))) : st; }
+        if (r.pl == null || (r.ptsEst && !r.pl)) r.pl = (+r.pts || 0) * Math.min(1, r.lostN / Math.max(1, +r.start || 1));
+      }
+      /* kills priced at 0 because the target had no points: share the points the enemy lost to attacks among the units that killed models, by models slain */
+      for (let i = 0; i < 2; i++) {
+        const s = g.sides[i], o = g.sides[1 - i], mk = s.units.reduce((a, r) => a + (+r.mk || 0), 0), pk = s.units.reduce((a, r) => a + (+r.pk || 0), 0);
+        if (!mk || pk > 0 || !o.units.some(r => r.ptsEst)) continue;
+        const oLost = o.units.reduce((a, r) => a + (+r.pts || 0) * Math.min(1, (+r.lost || 0) / Math.max(1, +r.start || 1)), 0);
+        for (const r of s.units) if (r.mk) { r.pk = oLost * r.mk / mk; r.pkEst = 1; }
+      }
+    } catch (e) { }
+    return g;
+  },
+  /* points a side lost: every model removed, whatever removed it (attacks, mortal wounds, hazards) */
+  ptsLost(side) { return (side.units || []).reduce((a, r) => a + (+r.pl || 0), 0); },
   row(u) {
     if (!G) return null; const R = G.rec = G.rec || { units: {} };
     let r = R.units[u.id];
-    if (!r) { const L = typeof leadersOf === 'function' ? leadersOf(u) : []; r = R.units[u.id] = { id: u.id, side: u.side, name: u.name, ds: u.ds || u.name, pts: +u.pts || 0, start: (u.start || u.models || 1) + L.length, leader: L.length ? L.map(l => l.name).join(' + ') : '', att: 0, hit: 0, wnd: 0, uns: 0, dmg: 0, mk: 0, pk: 0, taken: 0, lost: 0, shoot: 0, melee: 0, chg: 0, chgOk: 0, ow: 0, died: 0, w: {} }; }
+    if (!r) { const L = typeof leadersOf === 'function' ? leadersOf(u) : []; r = R.units[u.id] = { id: u.id, side: u.side, name: u.name, ds: u.ds || u.name, pts: this.ptsOf(u), start: (u.start || u.models || 1) + L.length, leader: L.length ? L.map(l => l.name).join(' + ') : '', att: 0, hit: 0, wnd: 0, uns: 0, dmg: 0, mk: 0, pk: 0, taken: 0, lost: 0, shoot: 0, melee: 0, chg: 0, chgOk: 0, ow: 0, died: 0, w: {} }; }
     return r;
   },
   attack(u, w, t, shooting, st, killed, snap) {
     try {
       if (!G || !u || !t) return;
       const a = this.row(u), d = this.row(t), A = +st.A || 0, hit = (+st.hits || 0) + (+st.extra || 0), wnd = +st.wounds || 0, uns = +st.unsaved || 0, dmg = +st.dmg || 0, k = Math.max(0, +killed || 0);
-      const per = (t.pts || 0) / Math.max(1, d.start), pk = Math.min(t.pts || 0, per * k);
+      const per = (d.pts || 0) / Math.max(1, d.start), pk = Math.min(d.pts || 0, per * k);
       a.att += A; a.hit += hit; a.wnd += wnd; a.uns += uns; a.dmg += dmg; a.mk += k; a.pk += pk; if (snap) a.ow += 1; else if (shooting) a.shoot += 1; else a.melee += 1;
       d.taken += dmg; d.lost += k;
       const wn = (w && w.name) || 'weapon', x = a.w[wn] || (a.w[wn] = { A: 0, hit: 0, wnd: 0, uns: 0, dmg: 0, mk: 0, use: 0, rng: shooting ? 1 : 0 });
@@ -6246,7 +6282,7 @@ const GREC = {
   score(g, i) {
     const s = g.sides[i], o = g.sides[1 - i], sd = i === 0 ? 'player' : 'ai', E = (g.events || []).filter(e => e.s === sd);
     const vpS = s.vp + o.vp > 0 ? s.vp / (s.vp + o.vp) : .5, ob = E.filter(e => e.k === 'obj'), hold = ob.length ? ob.filter(e => e.h >= e.o && e.h > 0).length / ob.length : .5;
-    const pk = s.units.reduce((a, r) => a + r.pk, 0), pl = o.units.reduce((a, r) => a + r.pk, 0), ratio = pk + pl > 0 ? pk / (pk + pl) : .5;
+    this.fixRec(g); const pk = this.ptsLost(o), pl = this.ptsLost(s), ratio = pk + pl > 0 ? pk / (pk + pl) : .5;
     const kills = E.filter(e => e.k === 'kill').length, lost = (g.events || []).filter(e => e.k === 'kill' && e.s !== sd).length, kr = kills + lost > 0 ? kills / (kills + lost) : .5;
     const acts = E.filter(e => e.k === 'action').length, strats = E.filter(e => e.k === 'strat').length;
     const obj = Math.round(100 * (.5 * vpS + .5 * hold)), des = Math.round(100 * (.7 * ratio + .3 * kr)), act = Math.min(100, acts * 30 + strats * 12);
@@ -6301,12 +6337,13 @@ const GREC = {
     for (const t of this.trends(list, buildId)) lines.push('Pattern: ' + t.text);
     return lines.join('\n');
   },
-  died(u) { try { const r = this.row(u); if (r && !r.died) { r.died = G.round || 1; const by = G.curAtt && G.curAtt.side !== u.side ? G.curAtt : null; if (by) { const k = this.row(by); if (k) k.kills = (k.kills || 0) + 1; } this.ev(by ? by.side : (u.side === 'player' ? 'ai' : 'player'), 'kill', { u: u.name, p: +u.pts || 0, by: by ? by.name : '' }); } } catch (e) { } },
+  died(u) { try { const r = this.row(u); if (r && !r.died) { r.died = G.round || 1; const by = G.curAtt && G.curAtt.side !== u.side ? G.curAtt : null; if (by) { const k = this.row(by); if (k) k.kills = (k.kills || 0) + 1; } this.ev(by ? by.side : (u.side === 'player' ? 'ai' : 'player'), 'kill', { u: u.name, p: r.pts || 0, by: by ? by.name : '' }); } } catch (e) { } },
   finish(early) {
     try {
       if (!G || G.recSaved) return; G.recSaved = 1;
       const R = G.rec = G.rec || { units: {} };
       for (const u of G.units) { const r = this.row(u); if (!r) continue; r.alive = u.alive ? 1 : 0; r.left = u.alive ? (typeof totalModels === 'function' ? totalModels(u) : u.models) : 0; r.pts = +u.pts || r.pts; r.name = u.name; }
+      for (const u of G.units) { const r = R.units[u.id]; if (!r) continue; const away = G.units.filter(v => v.splitFrom === u.id && v.alive).length, st = Math.max(1, r.start); r.lostN = Math.max(0, Math.min(st, st - r.left - away)); r.pl = r.pts * r.lostN / st; }
       const side = s => {
         const b = s === 'player' ? G.pb : G.ab, vp = G.vp[s], oth = G.vp[s === 'player' ? 'ai' : 'player'], mine = vpTotal(s), theirs = vpTotal(s === 'player' ? 'ai' : 'player');
         const units = G.units.filter(u => u.side === s && !u.spawned).map(u => R.units[u.id]).filter(Boolean);
@@ -6324,6 +6361,7 @@ const GREC = {
       let l = [];
       try { if (typeof Store !== 'undefined' && Store.mode === 'db' && Store.db) l = await readCollection('games'); } catch (e) { }
       try { const loc = JSON.parse(localStorage.getItem('bd.games') || '[]'); const seen = new Set(l.map(g => g.id)); for (const g of loc) if (!seen.has(g.id)) l.push(g); } catch (e) { }
+      for (const g of l) this.fixRec(g);
       l.sort((a, b) => b.at - a.at); this.list = l; this.loading = null; return l;
     })();
     return this.loading;
@@ -6341,6 +6379,7 @@ const GREC = {
   },
   /* one army's results rolled up across games: army totals, then each datasheet */
   rollup(list, buildId) {
+    for (const g of list) this.fixRec(g);
     const A = { games: 0, win: 0, loss: 0, draw: 0, vp: 0, vpAgainst: 0, rounds: 0 }, U = new Map();
     for (const g of list) for (let i = 0; i < 2; i++) {
       const s = g.sides[i], o = g.sides[1 - i]; if (buildId ? s.buildId !== buildId : s.human === false) continue;
@@ -22041,7 +22080,7 @@ function splitLeaders(t) {
   const strip = w => { const c = Object.assign({}, w); delete c.leader; delete c.count; delete c.per; delete c.lid; return c; };
   for (const L of live.slice(1)) {
     const nu = { name: L.name, ds: L.ds || L.name, M: L.M, T: L.T, Sv: L.Sv, inv: L.inv || 0, W: L.W, Ld: L.Ld, OC: L.OC, fnp: L.fnp || 0, kw: [...(L.kw || [])], scouts: 0, abilities: JSON.parse(JSON.stringify(L.abilities || [])), ranged: t.ranged.filter(w => w.leader && (w.lid || 0) === (L.lid || 0)).map(strip), melee: t.melee.filter(w => w.leader && (w.lid || 0) === (L.lid || 0)).map(strip) };
-    Object.assign(nu, { id: Math.max(...G.units.map(v => v.id)) + 1, side: t.side, alive: true, placed: !!t.placed, reserve: !!t.reserve, models: 1, start: 1, cur: L.cur, faction: t.faction, tag: unitTag(nu.name), r: 1.6, x: t.x, y: t.y, role: t.role });
+    Object.assign(nu, { id: Math.max(...G.units.map(v => v.id)) + 1, splitFrom: t.id, side: t.side, alive: true, placed: !!t.placed, reserve: !!t.reserve, models: 1, start: 1, cur: L.cur, faction: t.faction, tag: unitTag(nu.name), r: 1.6, x: t.x, y: t.y, role: t.role });
     resetFlags(nu); for (const f of ['moved', 'advanced', 'fellBack', 'shot', 'charged', 'fought', 'shocked', 'stayed', 'chargeTried', 'movedDist', 'arrived']) nu[f] = t[f];
     if (t.placed) for (let ring = 0; ring <= 6; ring += .5) { let ok = false; for (let a = 0; a < 6.3 && !ok; a += .6) { const x = t.x + Math.cos(a) * ring, y = t.y + Math.sin(a) * ring; if (typeof posOk !== 'function' || posOk(nu, x, y, false)) { nu.x = x; nu.y = y; ok = true; } } if (ok) break; }
     L.alive = false; t.ranged = t.ranged.filter(w => !(w.leader && (w.lid || 0) === (L.lid || 0))); t.melee = t.melee.filter(w => !(w.leader && (w.lid || 0) === (L.lid || 0)));
@@ -25848,7 +25887,7 @@ function rosterUnit(sel) {
   const groups = []; const seenAb = new Set(), seenRule = new Set(); let modelKids = 0;
   walkSel(sel, (s, d, parent) => {
     if (s !== sel && s.type === 'model' && !(parent && parent.type === 'model')) modelKids += (+s.number || 1);
-    for (const c of s.costs || []) if (c.name === 'pts') u.pts += +c.value || 0;
+    for (const c of s.costs || []) if (/^\s*(pts|points)\s*$/i.test(c.name || '')) u.pts += +c.value || 0;
     if (/^warlord$/i.test(s.name)) u.warlord = true;
     if ((s.group || '').toLowerCase().startsWith('enhancement')) {
       const txt = (s.profiles || []).map(p => mdClean((p.characteristics || [])[0] && p.characteristics[0].$text)).join(' ') || (s.rules || []).map(r => mdClean(r.description)).join(' ');
@@ -28143,12 +28182,12 @@ async function renderRecords() {
   }).join('');
   const gl = list.filter(g => !REC.army || g.sides.some(s => s.buildId === REC.army)).slice(0, 60).map(g => {
     const [p, a] = g.sides, d = new Date(g.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const tbl = s => `<h4 style="margin:8px 0 2px">${escH(s.who)}: ${escH(s.buildName || s.faction)} <span class="muted">(${s.vp} VP, ${s.result})</span></h4><div class="rec-scroll"><table class="rec-t"><tr><th>Unit</th><th>Pts</th><th>Attacks</th><th>Hit</th><th>Dmg</th><th>Slain</th><th>Pts killed</th><th>Dmg taken</th><th>Fate</th></tr>${s.units.map(r => `<tr><td>${escH(r.name)}${r.leader ? ' <span class="muted">+ ' + escH(r.leader) + '</span>' : ''}</td><td>${r.pts}</td><td>${r.att}</td><td>${recPct(r.hit, r.att)}</td><td>${recN(r.dmg, 0)}</td><td>${r.mk}</td><td>${recN(r.pk, 0)}</td><td>${recN(r.taken, 0)}</td><td>${r.alive ? r.left + '/' + r.start + ' left' : 'destroyed R' + (r.died || '?')}</td></tr>`).join('')}</table></div>`;
+    const tbl = s => `<h4 style="margin:8px 0 2px">${escH(s.who)}: ${escH(s.buildName || s.faction)} <span class="muted">(${s.vp} VP, ${s.result})</span></h4><div class="rec-scroll"><table class="rec-t"><tr><th>Unit</th><th>Pts</th><th>Attacks</th><th>Hit</th><th>Dmg</th><th>Slain</th><th>Pts killed</th><th>Dmg taken</th><th>Fate</th></tr>${s.units.map(r => `<tr><td>${escH(r.name)}${r.leader ? ' <span class="muted">+ ' + escH(r.leader) + '</span>' : ''}</td><td>${r.pts}${r.ptsEst ? '<span class="muted" title="Not in the army list: estimated from the datasheet library">*</span>' : ''}</td><td>${r.att}</td><td>${recPct(r.hit, r.att)}</td><td>${recN(r.dmg, 0)}</td><td>${r.mk}</td><td>${r.pkEst ? '≈' : ''}${recN(r.pk, 0)}</td><td>${recN(r.taken, 0)}</td><td>${r.alive ? r.left + '/' + r.start + ' left' : 'destroyed R' + (r.died || '?')}</td></tr>`).join('')}</table></div>`;
     const bars = i => { const c = GREC.score(g, i), b = (n, v) => `<div class="rec-bar"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`; return `<div class="rec-sc">${b('Objectives', c.obj)}${b('Destruction', c.des)}${b('Actions and tactics', c.act)}${b('Overall', c.all)}</div>`; };
     const fbk = i => `<ul class="rec-fb">${GREC.feedback(g, i).map(f => `<li class="${f.tone}">${escH(f.text)}</li>`).join('')}</ul>`;
     const humanI = g.hot ? [0, 1] : [0];
     const evt = (g.events || []).map(e => { const who = e.s === 'player' ? p.who : a.who, t = e.k === 'primary' ? `scored ${e.vp} primary VP (${e.n})` : e.k === 'secondary' ? `scored ${e.vp} VP: ${e.n}` : e.k === 'kill' ? `destroyed ${e.u}${e.by ? ' with ' + e.by : ''} (${e.p} pts)` : e.k === 'strat' ? `used ${e.n}${e.u ? ' on ' + e.u : ''} (${e.cp} CP)` : e.k === 'charge' ? `${e.u} charged ${e.t}` : e.k === 'action' ? `completed an action (${e.a})` : e.k === 'obj' ? `held ${e.h} of ${e.n} objectives (enemy ${e.o})` : ''; return t ? `<div class="rec-ev"><b>R${e.r}</b> ${escH(who)} ${escH(t)}</div>` : ''; }).join('');
-    return `<details class="rec-g"${REC.open === g.id ? ' open' : ''}><summary><b>${d}</b> · ${escH(p.buildName || p.faction)} ${p.vp}–${a.vp} ${escH(a.buildName || a.faction)} · ${g.rounds} rounds${g.early ? ' (ended early)' : ''}${g.mission ? ' · ' + escH(g.mission) : ''}</summary>${humanI.map(i => `<h4 style="margin:8px 0 2px">Feedback: ${escH(g.sides[i].who)}</h4>${bars(i)}${fbk(i)}`).join('')}${tbl(p)}${tbl(a)}${evt ? `<details><summary class="muted">Game log (${(g.events || []).length} events)</summary><div class="rec-evs">${evt}</div></details>` : ''}<p><button class="btn small" data-recdel="${g.id}">Delete this record</button></p></details>`;
+    return `<details class="rec-g"${REC.open === g.id ? ' open' : ''}><summary><b>${d}</b> · ${escH(p.buildName || p.faction)} ${p.vp}–${a.vp} ${escH(a.buildName || a.faction)} · ${g.rounds} rounds${g.early ? ' (ended early)' : ''}${g.mission ? ' · ' + escH(g.mission) : ''}</summary>${humanI.map(i => `<h4 style="margin:8px 0 2px">Feedback: ${escH(g.sides[i].who)}</h4>${bars(i)}${fbk(i)}`).join('')}${tbl(p)}${tbl(a)}${g.ptsEst ? '<p class="muted" style="font-size:.8rem;margin:4px 0">* This army list had no points for these units, so their cost comes from the datasheet library. ≈ marks points killed shared out by models slain, for records saved before that fix.</p>' : ''}${evt ? `<details><summary class="muted">Game log (${(g.events || []).length} events)</summary><div class="rec-evs">${evt}</div></details>` : ''}<p><button class="btn small" data-recdel="${g.id}">Delete this record</button></p></details>`;
   }).join('');
   box.innerHTML = `<div class="panel rec-wrap"><div class="row"><h2 style="margin:0">Game records</h2><label class="muted">Army <select id="rec-army" class="btn"><option value="">All armies</option>${[...armies].map(([id, n]) => `<option value="${escH(id)}"${id === REC.army ? ' selected' : ''}>${escH(n)}</option>`).join('')}</select></label></div>
     <div class="rec-cards"><div class="rec-card"><b>${A.games}</b>games</div><div class="rec-card"><b>${A.win}–${A.loss}–${A.draw}</b>wins, losses, draws</div><div class="rec-card"><b>${A.games ? recN(A.vp / A.games) : '–'}</b>average VP scored</div><div class="rec-card"><b>${A.games ? recN(A.vpAgainst / A.games) : '–'}</b>average VP conceded</div></div>
