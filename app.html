@@ -253,6 +253,12 @@ footer{margin-top:24px;color:var(--muted);font-size:.85rem;max-width:80ch}
 .tray .trow{display:grid;grid-template-columns:minmax(120px,200px) 1fr auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
 .tray .tlabel{font-size:.82rem;color:var(--muted)}
 .tray .tsum{font-weight:600;font-size:.9rem;white-space:nowrap}
+.tray .trr{grid-column:1/-1;font-size:.8rem;color:var(--brass);margin-top:-2px}
+.tray .die.rr{position:relative;overflow:visible}
+.tray .die.rr::after{content:'↻';position:absolute;top:-7px;right:-7px;width:13px;height:13px;border-radius:50%;background:var(--brass);color:#111;font-size:9px;line-height:13px;text-align:center;font-weight:700}
+.rrbox{margin:6px 0 2px;padding:6px 8px;border:1px dashed var(--brass);border-radius:6px;font-size:.8rem}
+.rrbox .rrh{font-weight:600;color:var(--brass);margin-right:4px}
+.rrchip{display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border-radius:9px;background:var(--raised);border:1px solid var(--line);cursor:help}
 .tray .tbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .tray .tres{margin-top:6px;font-weight:600}
 @media (max-width:640px){.tray .trow{grid-template-columns:1fr}.tray .tsum{white-space:normal}}
@@ -1202,6 +1208,10 @@ html[data-look="cog"] .muted{color:var(--muted)}
 #kt-root .kt-pick{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--raised);border:1px solid var(--line);border-left-width:6px;border-radius:8px;padding:10px 12px;cursor:pointer;color:var(--ink)}
 #kt-root .kt-pick b{font:600 1.1rem "Barlow Condensed",system-ui,sans-serif}
 #kt-root .kt-pick span{font-size:.88rem;color:var(--muted)}
+#kt-root .kt-mis{align-items:center;flex-wrap:wrap}
+#kt-root .kt-mis .kt-tsel.on select{box-shadow:inset 0 0 0 2px var(--brass)}
+#kt-root .kt-brief h4{margin:10px 0 4px}
+#kt-root .kt-brief p{margin:6px 0}
 #kt-root .kt-pick.on{box-shadow:inset 0 0 0 2px var(--brass);background:var(--brass-soft)}
 #kt-root .kt-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:10px 0}
 #kt-root .kt-form label{display:flex;flex-direction:column;gap:3px;font-size:.85rem;color:var(--muted)}
@@ -1920,11 +1930,61 @@ function pSucc(need, mod) {
   return c / 6;
 }
 
+/* ---- re-roll tracing: which rule gave each re-roll, so the dice tray and the battle log can name it ----
+   rrSrc = { hit, wound, dmg, a, one }: lists of { n: rule name, v: 'all' | '1s' | budget kinds }. Pure bookkeeping: never rolls a die. */
+function rrMk() { return { hit: [], wound: [], dmg: [], a: [], one: [] }; }
+function rrAdd(S, k, n, v) { if (!S || !n || !S[k]) return; const e = S[k].find(x => x.n === n); if (e) { if (v === 'all') e.v = 'all'; else if (k === 'one' && v && !String(e.v).split(',').includes(v)) e.v += ',' + v; } else S[k].push({ n, v: v || 'all' }); }
+function rrMerge(S, src) { if (S && src) for (const k in src) (src[k] || []).forEach(e => rrAdd(S, k, e.n, e.v)); }
+/* wraps a modifier block's note function: the rule named right after a re-roll field changes is recorded as that re-roll's source */
+function rrNoter(r) {
+  r.rrSrc = r.rrSrc || rrMk();
+  const B = () => { const b = r.budget || {}; return ['hit', 'wound', 'dmg', 'wrath', 'hw'].filter(k => (b[k] || 0) > 0).map(k => k + b[k]).join(' ') + (r.rr1hit ? ' rr1hit' : ''); };
+  const last = { h: r.rrHit, w: r.rrWound, d: !!r.rrDmg, a: !!r.rrA, b: B() };
+  return n => {
+    if (!r.notes.includes(n)) r.notes.push(n);
+    if (r.rrHit !== last.h) { if (r.rrHit && r.rrHit !== 'none') rrAdd(r.rrSrc, 'hit', n, r.rrHit); last.h = r.rrHit; }
+    if (r.rrWound !== last.w) { if (r.rrWound && r.rrWound !== 'none') rrAdd(r.rrSrc, 'wound', n, r.rrWound); last.w = r.rrWound; }
+    if (!!r.rrDmg !== last.d) { if (r.rrDmg) rrAdd(r.rrSrc, 'dmg', n); last.d = !!r.rrDmg; }
+    if (!!r.rrA !== last.a) { if (r.rrA) rrAdd(r.rrSrc, 'a', n); last.a = !!r.rrA; }
+    const b = B(); if (b !== last.b) { const was = last.b.split(' '); b.split(' ').filter(x => x && !was.includes(x)).forEach(x => rrAdd(r.rrSrc, 'one', n, x === 'rr1hit' ? 'hit' : x.replace(/\d+$/, ''))); last.b = b; }
+  };
+}
+/* who re-rolled a die of kind k ('hit' | 'wound' | 'dmg'), given the profile's flag value v ('all' | '1s' | true) */
+function rrBy(p, k, v) {
+  const L = ((p.rrSrc || {})[k] || []); if (!L.length) return k === 'wound' && p.twin ? 'Twin-linked' : 'Re-roll';
+  const m = v === '1s' ? L : L.filter(e => e.v === 'all' || e.v === true); return (m.length ? m : L).map(e => e.n).join(' / ');
+}
+const rrOneBy = (p, k) => { const L = ((p.rrSrc || {}).one || []).filter(e => String(e.v).split(',').includes(k)); return L.length ? L.map(e => e.n).join(' / ') : k === 'wrath' ? 'Wrath' : 'one re-roll'; };
+const RR_KIND = { hit: ['hit roll', 'hit'], wound: ['wound roll', 'wound'], save: ['saving throw', 'save'], dmg: ['damage roll', 'damage'], a: ['Attacks roll', 'attack'] };
+/* one line per (rule, roll kind): which dice were re-rolled, first and second values, and what it changed */
+function rrSummary(rec, opt) {
+  const g = new Map();
+  for (const k of ['a', 'hit', 'wound', 'save', 'dmg']) for (const d of (rec[k] || [])) if (d.rrBy) { const key = d.rrBy + '|' + k; if (!g.has(key)) g.set(key, { by: d.rrBy, k, list: [] }); g.get(key).list.push(d); }
+  const out = [];
+  for (const x of g.values()) {
+    const [one] = RR_KIND[x.k], n = x.list.length;
+    const pairs = x.list.map(d => `${d.r0}→${x.k === 'dmg' ? d.dRaw : x.k === 'a' ? d.v : d.r}`).join(', ');
+    let gain = '';
+    if (x.k === 'dmg' || x.k === 'a') { const net = x.list.reduce((a, d) => a + ((x.k === 'dmg' ? d.dRaw : d.v) - d.r0), 0); gain = `${net >= 0 ? '+' : ''}${net} ${x.k === 'dmg' ? 'damage' : (Math.abs(net) === 1 ? 'attack' : 'attacks')}`; }
+    else { const won = x.list.filter(d => d.ok).length; gain = won ? `+${won} ${x.k === 'save' ? (won === 1 ? 'save' : 'saves') : x.k === 'hit' ? (won === 1 ? 'hit' : 'hits') : (won === 1 ? 'wound' : 'wounds')}` : 'no change'; }
+    if (x.k === 'save' && opt && opt.def) x.by += ` (${opt.def})`;
+    out.push(opt && opt.html ? `<b>${escH(x.by)}</b> re-rolled ${n === 1 ? 'a ' + one : n + ' ' + one + 's'} (${pairs}): ${gain}` : `${x.by} re-rolled ${n === 1 ? 'a ' + one : n + ' ' + one + 's'} (${pairs}): ${gain}`);
+  }
+  return out;
+}
+/* active re-roll sources as short labels, e.g. ['Hits: Oath of Moment', 'Wounds of 1: Chaos Lord'] */
+function rrActive(p) {
+  const S = p.rrSrc || rrMk(), out = [];
+  const lab = (k, e) => k === 'one' ? `One ${String(e.v).split(',').map(x => x === 'wrath' ? 'hit, wound or damage' : x === 'hw' ? 'hit or wound' : x === 'dmg' ? 'damage' : x).join('/')} re-roll` : k === 'a' ? 'Attacks roll' : k === 'dmg' ? 'Damage' : (k === 'hit' ? 'Hits' : 'Wounds') + (e.v === '1s' ? ' of 1' : '');
+  for (const k of ['hit', 'wound', 'dmg', 'a', 'one']) for (const e of S[k]) out.push({ k, n: e.n, v: e.v, label: lab(k, e) });
+  if (p.twin && !S.wound.some(e => e.v === 'all')) out.push({ k: 'wound', n: 'Twin-linked', v: 'all', label: 'Wounds' });
+  return out;
+}
 /* One full attack sequence. def = {models, cur, W} is mutated. */
 function resolve(p, def, rec) {
   const st = { A: 0, hits: 0, extra: 0, auto: 0, wounds: 0, dev: 0, unsaved: 0, dmg: 0, start: def.models, used: { hit: 0, wound: 0, dmg: 0, wrath: 0 } };
-  const bud = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0 }, p.budget || {});
-  for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr && rollExpr(p.Aexpr) < avgDice(p.Aexpr) ? Math.max(rollExpr(p.Aexpr), rollExpr(p.Aexpr)) : rollExpr(p.Aexpr)) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
+  const bud = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0, hw: 0 }, p.budget || {});
+  for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr ? (() => { const a0 = rollExpr(p.Aexpr); if (a0 >= avgDice(p.Aexpr)) return rollExpr(p.Aexpr); const a1 = Math.max(rollExpr(p.Aexpr), rollExpr(p.Aexpr)); if (rec) (rec.a = rec.a || []).push({ r0: a0, v: a1, rrBy: rrBy(p, 'a') }); return a1; })() : rollExpr(p.Aexpr)) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
   const afA = p.afU ? asPlanAtk(p, def, st) : null;
   const { skill, mod } = hitNeedOf(p);
   const critAt = p.critAt || 6;
@@ -1933,14 +1993,14 @@ function resolve(p, def, rec) {
   for (let i = 0; i < st.A; i++) {
     if (p.torrent) { st.hits++; toWound++; if (rec) rec.hit.push({ r: '✓', ok: true }); continue; }
     let r, rr = false; if (afA && afA.kind === 'hit' && !afA.done && asCan(p.afU)) { afA.done = true; r = asUse(p.afU, afA.V, 'a hit roll', st); } else r = d6();
-    let ok = hitOk(r);
-    if (!ok && !p.snap && (p.rrHit === 'all' || (p.rrHit === '1s' && r === 1))) { r = d6(); ok = hitOk(r); rr = true; }
-    if (!ok && !p.snap && !p.noRRHit && !rr) { if (bud.hit > 0) { bud.hit--; st.used.hit++; r = d6(); ok = hitOk(r); rr = true; } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = hitOk(r); rr = true; } }
-    if (!ok && !rr && !p.snap && !p.noRRHit && p.cmd && p.cmd.kind === 'hit' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = hitOk(r); rr = true; }
+    let ok = hitOk(r); const r0 = r; let by = '';
+    if (!ok && !p.snap && (p.rrHit === 'all' || (p.rrHit === '1s' && r === 1))) { r = d6(); ok = hitOk(r); rr = true; by = rrBy(p, 'hit', p.rrHit === '1s' && r0 === 1 && !((p.rrSrc || {}).hit || []).some(e => e.v === 'all') ? '1s' : 'all'); }
+    if (!ok && !p.snap && !p.noRRHit && !rr) { if (bud.hit > 0) { bud.hit--; st.used.hit++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'hit'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'wrath'); } else if (bud.hw > 0) { bud.hw--; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'hw'); } }
+    if (!ok && !rr && !p.snap && !p.noRRHit && p.cmd && p.cmd.kind === 'hit' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = hitOk(r); rr = true; by = p.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'; }
     if (!ok && !p.snap && p.forged && !st.forgedUsed) { st.forgedUsed = true; r = 6; ok = hitOk(r); }
     if (!ok && !p.snap && p.shrineU && !p.shrineU.shrineUsed) { p.shrineU.shrineUsed = true; r = 6; ok = hitOk(r); if (typeof log === 'function' && typeof G !== 'undefined' && G) log(`Aspect Shrine Token: ${p.shrineU.name} turns a failed Hit roll into an unmodified 6.`, p.shrineU.side); }
     const crit = ok && (r >= critAt || !!p.hitCritAll);
-    if (rec) rec.hit.push({ r, ok, crit, rr });
+    if (rec) rec.hit.push(rr ? { r, ok, crit, rr, r0, rrBy: by } : { r, ok, crit, rr });
     if (!ok) continue;
     st.hits++;
     if (crit && p.sustained) { const sx = p.susD3 ? Math.ceil(d6() / 2) : p.sustained; st.extra += sx; toWound += sx; }
@@ -1951,12 +2011,12 @@ function resolve(p, def, rec) {
   let normal = st.auto;
   for (let i = 0; i < toWound; i++) {
     let r, rr = false; if (afA && afA.kind === 'wound' && !afA.done && asCan(p.afU)) { afA.done = true; r = asUse(p.afU, afA.V, 'a wound roll', st); } else r = d6();
-    let ok = wOk(r);
-    if (!ok && (p.twin || p.rrWound === 'all' || (p.rrWound === '1s' && r === 1))) { r = d6(); ok = wOk(r); rr = true; }
-    if (!ok && !rr) { if (bud.wound > 0) { bud.wound--; st.used.wound++; r = d6(); ok = wOk(r); rr = true; } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = wOk(r); rr = true; } }
-    if (!ok && !rr && p.cmd && p.cmd.kind === 'wound' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = wOk(r); rr = true; }
+    let ok = wOk(r); const r0 = r; let by = '';
+    if (!ok && (p.twin || p.rrWound === 'all' || (p.rrWound === '1s' && r === 1))) { r = d6(); ok = wOk(r); rr = true; by = (p.rrWound === 'none' || !p.rrWound) && p.twin ? 'Twin-linked' : rrBy(p, 'wound', p.rrWound === '1s' && !p.twin ? '1s' : 'all'); }
+    if (!ok && !rr) { if (bud.wound > 0) { bud.wound--; st.used.wound++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wound'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wrath'); } else if (bud.hw > 0) { bud.hw--; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'hw'); } }
+    if (!ok && !rr && p.cmd && p.cmd.kind === 'wound' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = wOk(r); rr = true; by = p.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'; }
     const crit = ok && (r === 6 || (antiN && r >= antiN) || p.allWoundCrit);
-    if (rec) rec.wound.push({ r, ok, crit, rr });
+    if (rec) rec.wound.push(rr ? { r, ok, crit, rr, r0, rrBy: by } : { r, ok, crit, rr });
     if (!ok) continue;
     if (crit && p.dev) st.dev++; else normal++;
   }
@@ -1986,16 +2046,19 @@ function resolve(p, def, rec) {
     const pinv = (p.shooting && P.invR && (!P.inv || P.invR < P.inv)) ? P.invR : P.inv;
     const armour = P.Sv - ((p.shooting && P.svR && P.Sv > 2 && !P.imp) ? 1 : 0) + p.AP, need = pinv && pinv < armour ? pinv : armour;
     let r = (afD && !afD.done && asCan(def.afU)) ? (afD.done = true, afD.used = true, asUse(def.afU, afD.V, 'a saving throw', st)) : saveDice[i], saved = need <= 6 && r !== 1 && r >= need;
-    if (!saved && def.cmd && def.cmd.kind === 'save' && !def.cmd.used) { def.cmd.used = true; r = d6(); saved = need <= 6 && r !== 1 && r >= need; }
+    const sr0 = r; let sBy = '';
+    if (!saved && def.rr1Save && r === 1 && need <= 6) { r = d6(); saved = r !== 1 && r >= need; sBy = def.rr1Save; }
+    if (!saved && !sBy && def.cmd && def.cmd.kind === 'save' && !def.cmd.used) { def.cmd.used = true; r = d6(); saved = need <= 6 && r !== 1 && r >= need; sBy = def.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'; }
     if (afD && afD.used && !afD.tripDone) { afD.tripDone = true; if (enhHolder(def.afU, /triptych of the macharian/i)) saved = true; }
     if (!saved && def.forgedU && def.forgedU.forgedTurn !== (G.turnNo || 0)) { def.forgedU.forgedTurn = G.turnNo || 0; r = 6; saved = need <= 6; }
-    if (rec) rec.save.push({ r, ok: saved });
+    if (rec) rec.save.push(sBy ? { r, ok: saved, rr: true, r0: sr0, rrBy: sBy } : { r, ok: saved });
     if (saved) continue;
     fails++;
-    let dmg = rollDmg(p);
+    let dmg = rollDmg(p), dmg0 = p._dmgRR ? p._dmgRR.from + (dmg - p._dmgRR.to) : dmg, dBy = p._dmgRR ? rrBy(p, 'dmg', p.rrDmg ? true : '1s') : '';
     if (afA && afA.kind === 'dmg' && !afA.done && asCan(p.afU)) { afA.done = true; const V = asUse(p.afU, afA.V, 'a damage roll', st); dmg = (p.Dexpr.sides === 3 ? Math.ceil(V / 2) : V) + p.Dexpr.flat + (p.melta || 0); }
-    if ((bud.dmg > 0 || bud.wrath > 0) && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (bud.dmg > 0) { bud.dmg--; st.used.dmg++; } else { bud.wrath--; st.used.wrath++; } dmg = rollDmg(p); }
-    if (p.cmd && p.cmd.kind === 'dmg' && !p.cmd.used && p.Dexpr && dmg < avgDice(p.Dexpr)) { p.cmd.used = true; dmg = rollDmg(p); }
+    if ((bud.dmg > 0 || bud.wrath > 0) && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; if (bud.dmg > 0) { bud.dmg--; st.used.dmg++; dBy = (dBy ? dBy + ' + ' : '') + rrOneBy(p, 'dmg'); } else { bud.wrath--; st.used.wrath++; dBy = (dBy ? dBy + ' + ' : '') + rrOneBy(p, 'wrath'); } dmg = rollDmg(p); }
+    if (p.cmd && p.cmd.kind === 'dmg' && !p.cmd.used && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; p.cmd.used = true; dBy = (dBy ? dBy + ' + ' : '') + (p.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'); dmg = rollDmg(p); }
+    const dRaw = dmg;
     if (P.mantle && (p.isMelta || p.torrent)) dmg = 1;
     if (P.half) dmg = Math.max(1, Math.ceil(dmg / 2));
     if (P.dm) dmg = Math.max(1, dmg - P.dm);
@@ -2004,7 +2067,7 @@ function resolve(p, def, rec) {
     if (def.omniB && def.omniB.omniRound !== (G.round || 0)) { def.omniB.omniRound = G.round || 0; dmg = 0; st.omni = (st.omni || 0) + 1; }
     if (def.invio && dmg >= 2 && def.invio.invRound !== (G.round || 0)) { def.invio.invRound = G.round || 0; dmg = 0; st.invio = (st.invio || 0) + 1; }
     const inf = hurt(P, dmg); st.dmg += inf;
-    if (rec) rec.dmg.push({ d: dmg, inf });
+    if (rec) rec.dmg.push(dBy ? { d: dmg, inf, rr: true, r0: dmg0, rrBy: dBy, dRaw } : { d: dmg, inf });
   }
   st.unsaved = fails;
   for (let i = 0; i < st.dev; i++) {  // devastating: mortal wounds after normal damage, one model max each
@@ -2442,24 +2505,25 @@ function playTray(x) {
     const tray = $('#dice-tray');
     const { u, w, t, p, st, rec, snap } = x;
     const h = hitNeedOf(p);
-    const rrTxt = r => r === 'all' ? ', re-rolling misses' : r === '1s' ? ', re-rolling 1s' : '';
-    const dieH = (v, cls, rr) => `<span class="die ${cls}${rr ? ' rr' : ''}" data-v="${v}">${v}</span>`;
+    const rrTxt = (r, k) => r === 'all' || r === '1s' ? `, re-rolling ${r === 'all' ? 'misses' : '1s'} (${rrBy(p, k, r)})` : '';
+    const dieH = (v, cls, rr, d) => `<span class="die ${cls}${rr ? ' rr' : ''}" data-v="${v}"${d && d.rrBy ? ` title="${escH(`Rolled ${d.r0}, re-rolled to ${d.dRaw !== undefined ? d.dRaw : v} by ${d.rrBy}`)}"` : ''}>${v}</span>`;
+    const rrRow = k => { const L = rrSummary({ [k]: rec[k] }); return L.length ? '↻ ' + L.join('; ') : ''; };
     const steps = [];
-    const hitDice = rec.hit.map(d => d.r === '✓' ? dieH('✓', 'ok') : dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr)).join('');
-    steps.push({ key: 'hit', btn: 'Roll to hit', label: p.torrent ? 'Hits (torrent, no roll)' : `Hit rolls: ${snap ? '6s only' : (h.need >= 7 ? '6' : h.need + '+')}${rrTxt(p.rrHit)}`, dice: hitDice,
+    const hitDice = rec.hit.map(d => d.r === '✓' ? dieH('✓', 'ok') : dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr, d)).join('');
+    steps.push({ key: 'hit', btn: 'Roll to hit', label: p.torrent ? 'Hits (torrent, no roll)' : `Hit rolls: ${snap ? '6s only' : (h.need >= 7 ? '6' : h.need + '+')}${rrTxt(p.rrHit, 'hit')}`, dice: hitDice, rr: rrRow('a') + (rec.a && rec.a.length && rrRow('hit') ? ' · ' : '') + rrRow('hit'),
       sum: `${st.hits + st.extra} ${st.hits + st.extra === 1 ? 'hit' : 'hits'}${st.extra ? ` (+${st.extra} sustained)` : ''}${st.auto ? `, ${st.auto} lethal` : ''}` });
-    if (rec.wound.length || st.auto) steps.push({ key: 'wound', btn: 'Roll to wound', label: `Wound rolls: ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${p.woundMod > 0 ? ' (after +1)' : p.woundMod < 0 ? ' (after -1)' : ''}${rrTxt(p.twin ? 'all' : p.rrWound)}`, dice: rec.wound.map(d => dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr)).join(''),
+    if (rec.wound.length || st.auto) steps.push({ key: 'wound', btn: 'Roll to wound', label: `Wound rolls: ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${p.woundMod > 0 ? ' (after +1)' : p.woundMod < 0 ? ' (after -1)' : ''}${rrTxt(p.rrWound !== 'none' ? p.rrWound : p.twin ? 'all' : 'none', 'wound')}`, dice: rec.wound.map(d => dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr, d)).join(''), rr: rrRow('wound'),
       sum: `${plural(st.wounds, 'wound')}${st.auto ? ` (${st.auto} from Lethal Hits)` : ''}${st.dev ? `, ${st.dev} devastating` : ''}` });
     /* a flat damage value (D1, D2...) cannot vary, so there is nothing to roll: fold the damage into the save result instead of a row of identical dice */
     const flatD = !!(p.Dexpr && p.Dexpr.n === 0) && rec.save.length > 0 && rec.dmg.length > 0 && rec.dmg.every(d => d.d === rec.dmg[0].d);
-    if (rec.save.length) steps.push({ key: 'save', btn: `${t.name} rolls saves`, label: `${t.name} saves`, dice: rec.save.map(d => dieH(d.r, d.ok ? 'saved' : 'bad')).join(''), sum: `${st.unsaved} failed` + (flatD ? `, ${plural(st.dmg, 'wound')} dealt (damage ${rec.dmg[0].d} each)` : '') });
-    if (rec.dmg.length && !flatD) steps.push({ key: 'dmg', btn: 'Roll damage', label: 'Damage', dice: rec.dmg.map(d => dieH(d.d, (d.inf ? 'bad' : 'no') + (d.mw ? ' crit' : ''))).join(''), sum: `${plural(st.dmg, 'wound')} dealt` });
+    if (rec.save.length) steps.push({ key: 'save', btn: `${t.name} rolls saves`, label: `${t.name} saves`, dice: rec.save.map(d => dieH(d.r, d.ok ? 'saved' : 'bad', d.rr, d)).join(''), rr: rrRow('save'), sum: `${st.unsaved} failed` + (flatD ? `, ${plural(st.dmg, 'wound')} dealt (damage ${rec.dmg[0].d} each)` : '') });
+    if (rec.dmg.length && !flatD) steps.push({ key: 'dmg', btn: 'Roll damage', label: `Damage${p.rrDmg ? ` (re-rolling low rolls: ${rrBy(p, 'dmg', true)})` : ''}`, dice: rec.dmg.map(d => dieH(d.d, (d.inf ? 'bad' : 'no') + (d.mw ? ' crit' : ''), d.rr, d)).join(''), rr: rrRow('dmg'), sum: `${plural(st.dmg, 'wound')} dealt` });
     const killed = x.before - x.after;
     const result = x.after <= 0 ? `${t.name} is wiped out!` : killed ? `${plural(killed, 'model')} slain.` : st.dmg ? `${plural(st.dmg, 'wound')} dealt, no models slain.` : 'No damage.';
     let shown = 0;
     const head = `<h4><span class="un ${u.side}">${escH(u.name)}</span> → <span class="un ${t.side}">${escH(t.name)}</span>: ${escH(w.name)} <span class="muted" style="font-weight:400">(${plural(st.A, 'attack')})</span></h4>`;
     const draw = () => {
-      const rows = steps.slice(0, shown).map((s, i) => `<div class="trow" data-row="${i}"><div class="tlabel">${escH(s.label)}</div><div class="dice">${s.dice || '<span class="muted">none</span>'}</div><div class="tsum">${escH(s.sum)}</div></div>`).join('');
+      const rows = steps.slice(0, shown).map((s, i) => `<div class="trow" data-row="${i}"><div class="tlabel">${escH(s.label)}</div><div class="dice">${s.dice || '<span class="muted">none</span>'}</div><div class="tsum">${escH(s.sum)}</div>${s.rr ? `<div class="trr">${escH(s.rr)}</div>` : ''}</div>`).join('');
       const done = shown >= steps.length;
       let btns = '';
       if (x.interactive) btns = done ? `<button class="btn primary" data-t="done">Done</button>` : `<button class="btn primary" data-t="next">${escH(steps[shown].btn)}</button><button class="btn" data-t="all">Roll everything</button>`;
@@ -3202,9 +3266,18 @@ const wIsIndirect = w => wKw(w).some(k => /^indirect fire/.test(k));
 const wIsOneShot = w => wKw(w).some(k => /^one shot/.test(k));
 const wAnti = w => wKw(w).map(k => k.match(/^anti-(.+?)\s+(\d)\+/)).filter(Boolean).map(m => ({ kw: m[1].trim(), n: +m[2] }));
 const isMV = u => has(u, 'monster') || has(u, 'vehicle');
-const auraKwOk = (u, spec) => spec === 'slaanesh-daemon' ? (has(u, 'slaanesh') && has(u, 'daemon')) : spec === 'khorne-daemon' ? (has(u, 'khorne') && has(u, 'daemon')) : spec === 'any' || spec === 'faction' || (spec === 'faction-nomonster' ? !has(u, 'monster') : (has(u, spec) || (/-/.test(spec) && (has(u, spec.replace(/-/g, ' ')) || has(u, spec.replace(/-/g, ' ').replace(/'/g, '\u2019'))))));
+/* full-rules games: library datasheets carry no Faction keywords (ADEPTUS ASTARTES, HERETIC ASTARTES, AELDARI...), so rules that name one read it from the unit's faction.
+   Combat Patrol units list their own keywords and are left alone. */
+const FAC_KW = { 'Space Marines': ['adeptus astartes'], 'Chaos Space Marines': ['heretic astartes'], 'Death Guard': ['heretic astartes', 'nurgle'], 'World Eaters': ['heretic astartes', 'khorne'], 'Thousand Sons': ['heretic astartes', 'tzeentch'], "Emperor's Children": ['heretic astartes', 'slaanesh'],
+  'Adeptus Custodes': ['adeptus custodes'], 'Adeptus Mechanicus': ['adeptus mechanicus'], 'Aeldari': ['aeldari'], 'Drukhari': ['aeldari', 'drukhari'], 'Necrons': ['necrons'], "T'au Empire": ["t'au empire"], 'Imperial Agents': ['agents of the imperium'], 'Astra Militarum': ['astra militarum'],
+  'Adepta Sororitas': ['adepta sororitas'], 'Tyranids': ['tyranids'], 'Genestealer Cults': ['genestealer cults'], 'Orks': ['orks'], 'Leagues of Votann': ['leagues of votann'], 'Imperial Knights': ['imperial knights'], 'Chaos Knights': ['chaos knights'], 'Chaos Daemons': ['legiones daemonica'], 'Grey Knights': ['grey knights'] };
+const facKws = u => { if (!u || (typeof G !== 'undefined' && G && G.cpMode)) return []; const f = u.faction || ''; const o = (FAC_KW[f] || []).slice(); if (typeof SM_FAM !== 'undefined' && SM_FAM.includes(f)) { o.push('adeptus astartes'); if (f !== 'Space Marines') o.push(f.toLowerCase()); } return o; };
+const hasK = (u, k) => has(u, k) || facKws(u).includes(k);
+const auraKwOk = (u, spec) => (spec && spec !== 'any' && spec !== 'faction' && /-/.test(spec) && facKws(u).includes(spec.replace(/-/g, ' '))) || auraKwOk0(u, spec);
+const auraKwOk0 = (u, spec) => spec === 'slaanesh-daemon' ? (has(u, 'slaanesh') && has(u, 'daemon')) : spec === 'khorne-daemon' ? (has(u, 'khorne') && has(u, 'daemon')) : spec === 'any' || spec === 'faction' || (spec === 'faction-nomonster' ? !has(u, 'monster') : (has(u, spec) || (/-/.test(spec) && (has(u, spec.replace(/-/g, ' ')) || has(u, spec.replace(/-/g, ' ').replace(/'/g, '\u2019'))))));
 const auraFor = u => aliveSide(u.side).filter(v => v !== u).flatMap(v => fxGet(v, 'aura').filter(x => auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1]));
-const freeChargeReroll = u => hasFx(u, 'reroll-charge') || (typeof btVow === 'function' && btVow(u, 'abhor') && aliveSide(other(u.side)).some(e => has(e, 'psyker') && edge(u, e) <= 12)) || auraFor(u).some(x => x.t[3] === 'reroll-charge') || !!(typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i) && (u.arrived || u.disembarked)) || !!(typeof dgFaction === 'function' && dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u));
+const freeChargeReroll = u => hasFx(u, 'reroll-charge') || (typeof btVow === 'function' && btVow(u, 'abhor') && aliveSide(other(u.side)).some(e => has(e, 'psyker') && edge(u, e) <= 12)) || auraFor(u).some(x => x.t[3] === 'reroll-charge') || !!(typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i) && (u.arrived || u.disembarked)) || !!(typeof dgFaction === 'function' && dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u)) || !!rr2ChargeName(u);
+const chargeRrName = u => { const f = fxGet(u, 'reroll-charge')[0]; if (f) return f.a.name; const au = auraFor(u).find(x => x.t[3] === 'reroll-charge'); if (au) return au.a.name; if (typeof btVow === 'function' && btVow(u, 'abhor')) return btRerollName(u); if (typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i)) return 'Laurels of Thunder'; if (abIn(u, /^sickening vitality/i)) return 'Sickening Vitality'; return rr2ChargeName(u) || btRerollName(u); };
 const ntAuraCharge = u => (!G || !u.side) ? 0 : (aliveSide(u.side).some(v => v !== u && fxGet(v, 'aura-charge').some(x => edge(u, v) <= +x.t[1] && ntIs(u, x.t.slice(2).join(' ')))) ? 1 : 0);
 const chargeBonus = u => -((typeof G !== 'undefined' && G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) - (tsSnared(u) ? 2 : 0) - (isShaken(u) ? 2 : 0) + fxGet(u, 'charge+1').length + ledFx(u, 'charge+1-led').length + ntSurging(u) + ntAuraCharge(u) + auraAC(u) + (asRelic(u, 'fiery-heart') ? 1 : 0) + (typeof caCharge === 'function' ? caCharge(u) : 0);
 const auraAC = u => (!G || !u.side) ? 0 : (aliveSide(u.side).some(v => v !== u && fxGet(v, 'aura-ac').some(x => edge(u, v) <= +x.t[1] && auraKwOk(u, x.t[2]))) ? 1 : 0);
@@ -3216,7 +3289,7 @@ const ledFx = (u, k) => fxGet(u, k).filter(x => x.src === 'leader');
 const permHas = (u, k) => fxGet(u, 'perm').some(x => x.t.includes(k)) || rgPermHas(u, k) || (k === 'charge-adv' && ((typeof isRiled === 'function' && isRiled(u)) || (G && u.advChargeTurn === G.turnNo)));
 const cqEligible = u => isMV(u) || !!(u.dg && u.dg.cq) || u.ranged.some(w => wIsCQ(w) && (!w.leader || wLeadUp(u, w)));
 const cqExcl = u => !isMV(u) && !isEngaged(u);
-function rollDmg(p) { let d = rollExpr(p.Dexpr); if (p.rrDmg && p.Dexpr && d < avgDice(p.Dexpr)) d = rollExpr(p.Dexpr); return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
+function rollDmg(p) { let d = rollExpr(p.Dexpr); p._dmgRR = null; if (p.Dexpr && ((p.rrDmg && d < avgDice(p.Dexpr)) || (!p.rrDmg && p.rrDmg1 && p.Dexpr.n > 0 && d === p.Dexpr.n + p.Dexpr.flat))) { const d0 = d; d = rollExpr(p.Dexpr); p._dmgRR = { from: d0, to: d }; } return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
 function isClosest(u, t, shooting) {
   if (!shooting) return true;
   const foes = aliveSide(other(u.side)).filter(e => visible(u, e) && !isEngaged(e));
@@ -3230,6 +3303,19 @@ function modCond(c, ctx, x) {
   if (c.startsWith('wn:')) return (w.name || '').toLowerCase().replace(/ /g, '_').includes(c.slice(3));
   if (/^beyond-\d+$/.test(c) && c !== 'beyond-12') return edge(u, t) > +c.slice(7);
   switch (c) {
+    case 'vs-prey': return preyOf(u) === t;
+    case 'torrent-melta': return !!w.torrent || wKw(w).some(k => /^melta/.test(k));
+    case 'if-arrived': return !!u.arrived;
+    case 'vs-fated': return has(t, fatedKw(u));
+    case 'vs-titanic': return has(t, 'titanic');
+    case 'vs-engaged-sw-veh': return aliveSide(u.side).some(v => v.placed && has(v, 'vehicle') && hasK(v, 'space wolves') && edge(v, t) <= ENG + 1e-6);
+    case 'emp': return !!G && u.empPh === G.phaseNo;
+    case 'geo': return !!G && u.geoPh === G.phaseNo;
+    case 'pact': return !!G && u.pactPh === G.phaseNo;
+    case 'has-anti': return wAnti(w).length > 0;
+    case 'vs-spotted': return !!G && t.spotPh === G.phaseNo && t.spotSide === u.side;
+    case 'guided': return !!G && t.spotBy !== undefined && t.spotBy !== u.id;
+    case 'near-mech-bl6': return aliveSide(u.side).some(v => v !== u && v.placed && !v.reserve && has(v, 'battleline') && hasK(v, 'adeptus mechanicus') && edge(u, v) <= 6);   /* Searing Conflagration: within 6" of a friendly Adeptus Mechanicus Battleline unit */
     case 'vs-lowt': return ((t.models > 0 || !t.leader) ? t.T : t.leader.T) < 7;
     case 'melee': return !shooting; case 'ranged': return !!shooting;
     case 'half-range': return !!w && +w.range > 0 && edge(u, t) <= w.range / 2;
@@ -3735,7 +3821,7 @@ function tsButtons() {
 /* ---- attack modifiers: called from profile() ---- */
 function tsMods(u, w, t, shooting) {
   const r = { hit: 0, wound: 0, s: 0, ap: 0, a: 0, rrHit: 'none', rrWound: 'none', noCover: false, sus: 0, lethal: false, rrDmg: false, forged: false, dev: false, notes: [] };
-  const N = n => { if (!r.notes.includes(n)) r.notes.push(n); };
+  const N = rrNoter(r);
   const better = (a, b) => a === 'all' || b === 'all' ? 'all' : a === '1s' || b === '1s' ? '1s' : 'none';
   const nm = x => x.a.name.replace(/ \(.*$/, '');
   const psy = tsPsyW(w), ph = G && G.phaseNo;
@@ -4189,9 +4275,156 @@ function ncCommand2(side) {
   }
 }
 
+/* ---- re-roll abilities the text parser missed (library audit 2026-12-07, claude/reroll-audit.md): ability name -> engine effects.
+   Only used when the ability's text mentions a re-roll, so a same-named ability without one is left alone. */
+function rr2Fx() {
+  return rr2Fx.M || (rr2Fx.M = {
+    'reap a terrible tally': ['mod rr-hit-1s vs-infantry', 'mod rr-wound-1s vs-infantry'],
+    "seeker's instincts": ['reroll-advance', 'reroll-charge'],
+    'strike from the skies': ['mod rr-hit-all ranged if-arrived'],
+    'invocation of machine vengeance': ['mark-rr hit all adeptus-mechanicus prey'],
+    'focused hunters': ['mod rr-hit-all vs-prey'],
+    'structural collapse': ['mod rr-dmg-1s wn:d-cannon', 'mod rr-dmg wn:d-cannon vs-titanic'],
+    'crystal matrix': ['rr1 any hit wound'],
+    'point-blank devastation': ['mod rr-a half-range wn:heavy_wraithcannon', 'mod rr-a half-range wn:suncannon'],
+    'fated hero': ['mod rr-hit-1s vs-fated', 'mod rr-wound-1s vs-fated'],
+    'shadow field': ['no-inv-rr'], 'shadowfield': ['no-inv-rr'],
+    'herald of ynnead': ['mark-rr wound 1s aeldari engaged melee'],
+    'political overwatch': ['rr-ld-led'],
+    'shadow lord': ['aura 6 legiones-daemonica rr-hit-1s', 'aura 6 shadow-legion rr-hit-1s', 'mod rr-hit-1s'],
+    'prey of the blood god': ['mod rr-wound-all melee vs-prey'],
+    'shadow of khorne': ['shock-rr 6 khorne-daemon'],
+    'symphony of pain': ['mark-rr hit+wound all slaanesh-daemon shocked12'],
+    'consumed with hunger': ['aura 6 war-dog rr-hit-all vs-big'],
+    'seething hatred': ['rr1 any hw melee-too'],
+    'paragon of hatred': ['aura 6 heretic-astartes rr-hit-all', 'mod rr-hit-all'],
+    'lord of the traitor legions': ['shock-rr 6 heretic-astartes'],
+    'daemonforge': ['mod rr-wound-1s pact'],
+    'ascended daemon': ['rr1 any hit wound melee-too'],
+    'spirit thief': ['mark-rr wound 1s heretic-astartes veh ranged'],
+    "raider's due": ['rrc-raiders'],
+    'hatred eternal': ['pain-emp both', 'mod rr-hit-all emp'],
+    'splinter racks': ['pain-emp shoot', 'mod rr-hit-all emp ranged has-anti'],
+    'winged strike': ['pain-emp shoot', 'mod rr-hit-all emp ranged'],
+    'lithe agility': ['pain-move'],
+    'lethal obsession': ['hit-mark obsess'],
+    'psychic spoor': ['mod rr-hit-all vs-prey', 'mod rr-wound-all vs-prey'],
+    'on my signal, fire!': ['hit-mark signal'],
+    'incensor cherub': ['cherub'],
+    'purgatus quarry': ['mod rr-wound-1s vs-prey'],
+    "atrapos' duty": ['bond atrapos'], "errant's duty": ['bond errant'], "gallant's duty": ['bond gallant'],
+    'geomantic hunters': ['geo-ws', 'mod rr-wound-all geo wn:breacher'],
+    'prophet of destruction': ['prophet'],
+    'phaeron of the blades': ['aura 6 faction-nomonster reroll-charge', 'aura 6 faction-nomonster s+1 melee'],
+    'plummeting descent': ['rrc-arrived'],
+    'flashiest gitz': ['mod rr-hit-all ranged'],
+    'priority objective identified': ['mark-rr wound 1s adeptus-astartes pobj'],
+    'master of shadows': ['shadows'],
+    'divinator-class auspexes': ['mark-rr hit 1s adeptus-astartes scan18 ranged'],
+    'forward assault warsuit': ['mod rr-wound-1s vs-prey'],
+    'judgement of the omnissiah': ['mod rr-wound-all vs-engaged-sw-veh'],
+    "calgar's champion": ['mod rr-hit-1s vs-character', 'mod rr-wound-1s vs-character'],
+    'trophy taker': ['mod rr-hit-1s vs-character', 'mod rr-wound-1s vs-character'],
+    'martial exemplar': ['aura 6 dark-angels rr-hit-1s melee', 'aura 6 dark-angels rr-wound-1s melee', 'mod rr-hit-1s melee', 'mod rr-wound-1s melee'],
+    'primarch of the xiii': ['aura 6 adeptus-astartes rr-hit-1s', 'aura 6 adeptus-astartes rr-wound-1s', 'mod rr-hit-1s', 'mod rr-wound-1s'],
+    'aura of fervour': ['shock-rr 12 adeptus-astartes'],
+    'fireknife': ['mod rr-hit-1s ranged', 'mod rr-hit-all ranged vs-not-below-start'],
+    'precise targeting': ['mod rr-hit-all vs-spotted'],
+    'advanced scouting': ['hit-mark kroot'],
+    'forward observers': ['fwd-obs'],
+    'coordinated strike': ['mod rr-hit-1s vs-spotted guided'],
+    "the blood god's favour": ['bok-rr6'],
+    'forwards, for blood!': ['reroll-advance'],
+    'stand vigil': { re: /attacks can: - re-roll wound rolls of 1\. - or: if this unit is within range of an objective/i, fx: ['mod rr-wound-1s', 'mod rr-wound-all self-on-obj'] },
+    'captain-general': ['aura 6 adeptus-custodes rr-hit-1s', 'aura 6 adeptus-custodes rr-wound-1s', 'mod rr-hit-1s', 'mod rr-wound-1s'],
+    'watch master': ['mod rr-hit-1s vs-character', 'mod rr-wound-1s vs-character'],
+    'total obliteration': ['mod rr-dmg ranged'],
+    'overlord': { re: /leading a unit, each time a model in that unit makes an attack, re-roll a wound roll of 1/i, fx: ['mod rr-wound-1s led', 'mod rr-wound-all led if-below-start'] },
+    'cherub': ['cherub'],
+    'exhortation of rage': { re: /at or below half-strength, this unit.s melee attacks can re-roll wound rolls/i, fx: ['mod rr-wound-all melee if-below-half'] },
+    'forgefather': ['mark-rr wound all adeptus-astartes vis24 ranged torrent-melta'],
+    'terminatus assault': { re: /this unit can re-roll charge rolls/i, fx: ['reroll-charge'] },
+    'mentor': ['bond mentor']
+  });
+}
+/* a unit's chosen enemy ("prey", "hunted", "mark", "Focused Hunters"...): the biggest enemy unit, chosen again when it dies. Quiet while the UI previews. */
+function preyOf(u) {
+  const q = u.preyId != null ? G.units.find(v => v.id === u.preyId && v.alive) : null; if (q) return q;
+  const foes = aliveSide(other(u.side)).filter(v => v.placed || v.reserve); if (!foes.length) return null;
+  foes.sort((a, b) => ((b.W || 1) * totalModels(b)) - ((a.W || 1) * totalModels(a)) || a.id - b.id);
+  if (!rrPreviewing) { u.preyId = foes[0].id; const ab = fxAll(u).find(x => /vs-prey|mark-rr/.test(x.t.join(' '))); log(`${ab ? ab.a.name + ': ' : ''}${u.name} picks ${foes[0].name} as its chosen enemy.`, u.side); }
+  return foes[0];
+}
+let rrPreviewing = false;
+/* Fated Hero: the keyword (Infantry, Monster, Mounted, Vehicle) most of the enemy army has */
+function fatedKw(u) {
+  if (u.fatedKw) return u.fatedKw;
+  const c = k => aliveSide(other(u.side)).filter(e => has(e, k)).length, k = ['infantry', 'vehicle', 'monster', 'mounted'].sort((a, b) => c(b) - c(a))[0];
+  if (!rrPreviewing) u.fatedKw = k; return k;
+}
+/* Priority Objective Identified: the objective marker nearest the centre of the battlefield */
+function prioObjOf(side) { G.prioObj = G.prioObj || {}; if (G.prioObj[side] == null) { const o = OBJ.slice().sort((a, b) => Math.hypot(a.x - BW / 2, a.y - BH / 2) - Math.hypot(b.x - BW / 2, b.y - BH / 2))[0]; if (!o) return null; if (rrPreviewing) return o; G.prioObj[side] = OBJ.indexOf(o); } return OBJ[G.prioObj[side]]; }
+/* Bondsman abilities: the nearest friendly Armiger within 12" (or the Knight itself) */
+function bondTarget(v) { const a = aliveSide(v.side).filter(x => x !== v && x.placed && !x.reserve && has(x, 'armiger') && edge(x, v) <= 12).sort((a, b) => edge(a, v) - edge(b, v))[0]; return a || v; }
+const bondFor = (u, kind) => aliveSide(u.side).find(v => v.placed && !v.reserve && fxGet(v, 'bond').some(x => x.t[1] === kind) && bondTarget(v) === u);
+/* re-rolls from rules that mark an enemy for the army (Machine Vengeance, Herald of Ynnead, Symphony of Pain, Spirit Thief, Divinator-class Auspexes,
+   Priority Objective Identified, Forward Observers) and from units that hit a target this phase or turn (On My Signal, Fire!; Advanced Scouting) */
+function rr2Marks(u, w, t, shooting, add) {
+  if (!G || !G.units || !t || t.side === u.side) return;
+  const ctx = { u, w, t, shooting, wkey: normName(w.name).replace(/ /g, '-') };
+  for (const v of aliveSide(u.side)) for (const x of fxGet(v, 'mark-rr')) {
+    const [, kinds, val, kw, mode, ...conds] = x.t;
+    if (!v.placed || v.reserve || !auraKwOk(u, kw)) continue;
+    const ok = mode === 'prey' ? preyOf(v) === t : mode === 'engaged' ? edge(v, t) <= ENG + 1e-6 : mode === 'shocked12' ? (!!t.shocked && edge(v, t) <= 12) : mode === 'veh' ? has(t, 'vehicle')
+      : mode === 'scan18' ? (edge(v, t) <= 18 && visible(v, t)) : mode === 'vis24' ? (edge(v, t) <= 24 && visible(v, t)) : mode === 'pobj' ? (() => { const o = prioObjOf(u.side); return !!o && objIn(t, o); })() : false;
+    if (!ok || !conds.every(c => modCond(c, ctx, x))) continue;
+    for (const k of kinds.split('+')) add(k, val, x.a.name);
+  }
+  if (shooting && t.spotPh === G.phaseNo && t.spotSide === u.side && u.id !== t.spotBy) { const o = G.units.find(v => v.id === t.spotBy); if (o && hasFx(o, 'fwd-obs')) { const n = fxGet(o, 'fwd-obs')[0].a.name; add('hit', '1s', n); add('wound', '1s', n); } }
+  for (const m of (t.hitMarks || [])) if (m.side === u.side && m.by !== u.id && (m.ph ? m.ph === G.phaseNo : m.turn === G.turnNo) && (m.kind === 'kroot' ? hasK(u, 'kroot') : hasK(u, 'agents of the imperium') || (has(u, 'imperium') && has(u, 'infantry') && has(u, 'battleline')))) add('hit', 'all', m.name);
+}
+/* after an attack: marks left by a unit that hit or destroyed its target */
+function rr2AfterAttack(u, w, t, shooting, st) {
+  if (!G || !u || !t) return;
+  if (shooting && st.hits > 0) for (const x of fxGet(u, 'hit-mark')) {
+    if (x.t[1] === 'obsess') { u.obsess = { turn: G.turnNo, id: t.id }; continue; }
+    t.hitMarks = (t.hitMarks || []).filter(m => !(m.by === u.id)); t.hitMarks.push({ side: u.side, by: u.id, kind: x.t[1], name: x.a.name, ph: x.t[1] === 'signal' ? G.phaseNo : 0, turn: G.turnNo });
+    log(`${x.a.name}: ${x.t[1] === 'kroot' ? 'other Kroot' : 'Agents of the Imperium and Imperium Infantry Battleline'} attacks against ${t.name} can re-roll Hit rolls ${x.t[1] === 'kroot' ? 'this turn' : 'this phase'}.`, u.side);
+  }
+  if (!t.alive || (t.models <= 0 && !leaderUp(t))) for (const x of fxGet(u, 'prophet')) {
+    const v = aliveSide(u.side).filter(v => v !== u && v.placed && !v.reserve && has(v, 'destroyer cult') && edge(u, v) <= 9).sort((a, b) => edge(a, u) - edge(b, u))[0];
+    if (v) { v.prophetPh = G.phaseNo; log(`${x.a.name}: ${u.name} destroyed ${t.name}; ${v.name} re-rolls Wound rolls of 1 this phase.`, u.side); }
+  }
+}
+/* before an attack: once-per-phase choices that spend something (Pain tokens, Geomantic Hunters tokens) */
+function rr2BeforeAttack(u, w, t, shooting) {
+  if (!G || !u) return;
+  const pe = fxGet(u, 'pain-emp')[0];
+  if (pe && u.empPh !== G.phaseNo && (pe.t[1] === 'both' || shooting) && G.ca && G.ca[u.side] && G.ca[u.side].pain >= 1 && typeof caPainSpend === 'function') { if (caPainSpend(u, `${pe.a.name}: re-roll Hit rolls`)) u.empPh = G.phaseNo; }
+  if (shooting && hasFx(u, 'geo-ws') && /breacher/i.test(w.name || '') && u.geoPh !== G.phaseNo && (u.geoUses || 0) < 2) { u.geoUses = (u.geoUses || 0) + 1; u.geoPh = G.phaseNo; log(`Geomantic Hunters (${u.geoUses} of 2): ${u.name} re-rolls Wound rolls with its breacher ordnance this phase.`, u.side); }
+}
+/* charge re-rolls from these rules: returns the rule's name, or '' */
+function rr2ChargeName(u) {
+  if (!G || !u) return '';
+  const fx = k => fxGet(u, k)[0];
+  if (fx('rrc-arrived') && u.arrived) return fx('rrc-arrived').a.name;
+  if (fx('rrc-raiders') && aliveSide(other(u.side)).some(e => e.placed && !e.reserve && edge(u, e) <= 12 && OBJ.some(o => objIn(e, o)))) return fx('rrc-raiders').a.name;
+  if (u.obsess && u.obsess.turn === G.turnNo) { const x = fxGet(u, 'hit-mark').find(x => x.t[1] === 'obsess'); if (x) return x.a.name; }
+  const sh = aliveSide(u.side).find(v => hasFx(v, 'shadows')); if (sh && hasK(u, 'adeptus astartes') && has(u, 'infantry')) { const b = (G.shadowsBind || {})[u.side]; if (!b || b.turn !== G.turnNo || b.id === u.id) return fxGet(sh, 'shadows')[0].a.name; }
+  if (fx('pain-move') && G.ca && G.ca[u.side] && G.ca[u.side].pain >= 1) return fx('pain-move').a.name;
+  const bg = bondFor(u, 'gallant'); if (bg) return "Gallant's Duty";
+  return '';
+}
+/* a charge re-roll from these rules was used: bind Master of Shadows to this unit, spend the Pain token */
+function rr2ChargeUsed(u, name) {
+  if (!name) return;
+  if (aliveSide(u.side).some(v => fxGet(v, 'shadows').some(x => x.a.name === name))) { G.shadowsBind = G.shadowsBind || {}; G.shadowsBind[u.side] = { turn: G.turnNo, id: u.id }; }
+  if (fxGet(u, 'pain-move').some(x => x.a.name === name) && typeof caPainSpend === 'function') caPainSpend(u, `${name}: re-roll Advance and Charge rolls`);
+}
 function autoMods(name, text) {
   const t = normText(text); if (!t) return [];
   const out = [];
+  { const k = String(name || '').toLowerCase().replace(/[’]/g, "'").replace(/\s*\(.*\)\s*$/, '').trim(); let f = /re-?roll/i.test(text || '') && rr2Fx()[k]; if (f && !Array.isArray(f)) f = f.re.test(String(text).replace(/[’]/g, "'").replace(/\s+/g, ' ')) ? f.fx : null; if (f) for (const x of f) if (!out.includes(x)) out.push(x); }
   for (const [re, fn] of AM) { const m = t.match(re); if (m) for (const f of fn(m)) if (!out.includes(f)) out.push(f); }
   return out;
 }
@@ -5248,6 +5481,7 @@ function profile(u, w, t, shooting, cover) {
   let nModels = w.leader ? (wLeadUp(u, w) ? (w.count || 1) * (w.per || 1) : 0) : (w.count ? (u.models > 1 ? Math.min(w.count, u.models * (w.per || 1)) : w.count * (w.per || 1)) : u.models * (w.per || 1));
   const wkey = normName(w.name).replace(/ /g, '-');
   let rrHit = 'none', rrWound = 'none', lethal = !!w.lethal, dev = !!w.dev, grantSus = 0;
+  const rrS = rrMk();   /* where each re-roll comes from (display only) */
   const inG = typeof G !== 'undefined' && G && G.units;
   let attackers = null;
   if (MODELS.on && inG && !w.fd && u.placed && t && t.placed && t !== u && isUnitObj(u) && isUnitObj(t) && unitHasMods(u) && unitHasMods(t)) { attackers = attackersFor(u, w, t, shooting); if (attackers) { nModels = attackers.n; if (shooting && w.range) half = attackers.nHalf > 0; } }
@@ -5265,12 +5499,13 @@ function profile(u, w, t, shooting, cover) {
   const condOk = c => c === 'melee' ? !shooting : c === 'ranged' ? shooting : c === 'if-charged' ? !!u.charged
     : c === 'vs-objective' ? OBJ.some(o => objIn(t, o)) : c === 'vs-vehicle' ? (has(t, 'vehicle') || has(t, 'monster'))
     : c.startsWith('weapon=') ? c.slice(7) === wkey : true;
-  let lanceNow = false, cleaveAdd = 0, rapAdd = 0, modPrec = false, sAdd = 0, apAdd = 0, dAdd = 0, aAdd = 0, aHalf = false, mwWflag = false, susMod = 0, rrDmg = false, noCover = false, ignoreMods = false, ignoreHit = false, skillAdj = 0, critAt = 6;
+  let rrDmg1 = false, lanceNow = false, cleaveAdd = 0, rapAdd = 0, modPrec = false, sAdd = 0, apAdd = 0, dAdd = 0, aAdd = 0, aHalf = false, mwWflag = false, susMod = 0, rrDmg = false, noCover = false, ignoreMods = false, ignoreHit = false, skillAdj = 0, critAt = 6;
   { if (hasOrd(u, 'aim') && shooting) { skillAdj -= 1; notes.push('Take Aim!'); } if (hasOrd(u, 'bayonets') && !shooting) { skillAdj -= 1; notes.push('Fix Bayonets!'); } if (hasOrd(u, 'rank') && shooting && w.rapid) { rapAdd += 1; notes.push('First Rank, Fire!'); } }
   for (const x of fxAll(u)) {
     const k = x.t[0];
     if ((k === 'reroll-hits' || k === 'reroll-wounds') && x.t.slice(2).every(condOk)) {
       if (k === 'reroll-hits') rrHit = better(rrHit, x.t[1]); else rrWound = better(rrWound, x.t[1]);
+      rrAdd(rrS, k === 'reroll-hits' ? 'hit' : 'wound', x.a.name, x.t[1]);
     }
     if (k === 'lethal-melee' && !shooting && !lethal) { lethal = true; notes.push(x.a.name); }
     if (k === 'led-hit-plus' && leaderUp(u)) { hitMod += 1; notes.push(x.a.name); }
@@ -5281,8 +5516,8 @@ function profile(u, w, t, shooting, cover) {
     if (k === 'damaged-half' && startModels(u) === 1 && u.cur <= +x.t[1]) { aHalf = true; notes.push('damaged: A halved'); }
     if (k === 'damaged-a' && !shooting && startModels(u) === 1 && u.cur <= +x.t[1]) { aAdd += +x.t[2]; notes.push('damaged +' + x.t[2] + ' A'); }
   }
-  if (typeof G !== 'undefined' && G && G.oath && t.id !== undefined && G.oath[u.side] === t.id && armyRule(u.side, 'oath of moment')) { rrHit = 'all'; woundMod += 1; notes.push('Oath of Moment'); }
-  if (u.tyrant && shooting && w.range && edge(u, t) <= w.range / 2) { rrHit = better(rrHit, leaderUp(u) ? 'all' : '1s'); notes.push('Conquering Tyrant'); }
+  if (typeof G !== 'undefined' && G && G.oath && t.id !== undefined && G.oath[u.side] === t.id && armyRule(u.side, 'oath of moment')) { rrHit = 'all'; woundMod += 1; notes.push('Oath of Moment'); rrAdd(rrS, 'hit', 'Oath of Moment', 'all'); }
+  if (u.tyrant && shooting && w.range && edge(u, t) <= w.range / 2) { rrHit = better(rrHit, leaderUp(u) ? 'all' : '1s'); notes.push('Conquering Tyrant'); rrAdd(rrS, 'hit', 'Conquering Tyrant', leaderUp(u) ? 'all' : '1s'); }
   if (G && u.ritualTurn === G.turnNo) { hitMod += 1; woundMod += 1; notes.push('Dark Ritual'); }
   if (!shooting && u.dg && u.dg.rapt && (!leaderUp(u) || w.leader)) { mwWflag = true; notes.push('Rapturous Blows'); }
   if (u.spoor && isDC(u)) { if (belowStart(t)) { hitMod += 1; notes.push('Spoor of Frailty'); } if (belowHalf(t)) woundMod += 1; }
@@ -5306,10 +5541,10 @@ function profile(u, w, t, shooting, cover) {
     if (!shooting && u.wsWorse === G.phaseNo) { skillAdj += 1; note('Data-spike'); }
     if (u.blessHit) { hitMod += 1; note('Blessing of the Omnissiah'); }
     if (!shooting && t.shocked && hasFx(u, 'tormentors')) { hitMod += 1; note('Tormentors'); }
-    if (shooting && t.reconPh === G.phaseNo && t.reconSide === u.side && u.faction === 'Astra Militarum') { rrHit = better(rrHit, '1s'); note('Daring Recon'); }
+    if (shooting && t.reconPh === G.phaseNo && t.reconSide === u.side && u.faction === 'Astra Militarum') { rrHit = better(rrHit, '1s'); note('Daring Recon'); rrAdd(rrS, 'hit', 'Daring Recon', '1s'); }
     if (t.hex) { apAdd += 1; note('Death Hex'); }
-    if (!shooting && hasFx(u, 'quarry') && quarryOf(u) === t) { rrHit = 'all'; rrWound = 'all'; note('Monarch of the Hunt'); }
-    if (hasFx(u, 'quarry-w') && quarryOf(u) === t) { rrWound = 'all'; note('Designated foe'); }
+    if (!shooting && hasFx(u, 'quarry') && quarryOf(u) === t) { rrHit = 'all'; rrWound = 'all'; note('Monarch of the Hunt'); rrAdd(rrS, 'hit', 'Monarch of the Hunt'); rrAdd(rrS, 'wound', 'Monarch of the Hunt'); }
+    if (hasFx(u, 'quarry-w') && quarryOf(u) === t) { rrWound = 'all'; note('Designated foe'); rrAdd(rrS, 'wound', 'Designated foe'); }
     if (hasFx(u, 'quarry-dev') && quarryOf(u) === t) { dev = true; note('Headhunters'); }
     if (shooting && u.dg && u.dg.reprise && u.dg.reprise.includes(t.id)) { dev = true; note('Devastating Reprise'); }
     if (hasFx(u, 'quarry-lethal') && quarryOf(u) === t) { lethal = true; note('Designated foe'); }
@@ -5338,7 +5573,7 @@ function profile(u, w, t, shooting, cover) {
     if (dm.rrWound !== 'none') rrWound = better(rrWound, dm.rrWound);
     if (dm.dev) dev = true; critAt = Math.min(critAt, dm.crit);
     if (dm.noCover) noCover = true; if (dm.cover) cover = true; if (dm.sus) susMod = Math.max(susMod, dm.sus);
-    dm.notes.forEach(note);
+    dm.notes.forEach(note); rrMerge(rrS, dm.rrSrc);
   }
   if (inG && typeof t.alive === 'boolean') {
     const tm = tsMods(u, w, t, shooting);
@@ -5346,16 +5581,17 @@ function profile(u, w, t, shooting, cover) {
     if (tm.rrHit !== 'none') rrHit = better(rrHit, tm.rrHit); if (tm.rrWound !== 'none') rrWound = better(rrWound, tm.rrWound);
     if (tm.rrA) dgRrA = true; if (tm.antiN) tmAnti = tm.antiN; if (tm.rr1hit) dgBudget = btMergeBudget(dgBudget, { hit: 1 });
     if (tm.noCover) noCover = true; if (tm.lethal) lethal = true; if (tm.sus) susMod = Math.max(susMod, tm.sus); if (tm.rrDmg) rrDmg = true; if (tm.forged) dgForged = true; if (tm.prec) dgPrec = true; if (tm.dev) dev = true; skillAdj += tm.skill || 0; dAdd += tm.d || 0;
-    tm.notes.forEach(note);
+    tm.notes.forEach(note); rrMerge(rrS, tm.rrSrc);
   }
   /* text-driven ability effects */
   let hitCritAll = false, antiMV4 = false;
-  const apply = (eff, name) => {
+  const apply = (eff, name, src) => {
     let m;
+    { const rk = /^rr-(hit|wound)-(1s|all)$/.exec(eff); if (rk) rrAdd(rrS, rk[1], src || name, rk[2]); else if (eff === 'rr-dmg' || eff === 'rr-dmg-1s') rrAdd(rrS, 'dmg', src || name, eff === 'rr-dmg' ? 'all' : '1s'); else if (eff === 'rr-a') rrAdd(rrS, 'a', src || name); }
     if (eff === 'hit+1') hitMod += 1; else if (eff === 'hit-1') hitMod -= 1; else if (eff === 'wound+1') woundMod += 1; else if (eff === 'wound-1') woundMod -= 1;
     else if (eff === 'rr-hit-1s') rrHit = better(rrHit, '1s'); else if (eff === 'rr-hit-all') rrHit = better(rrHit, 'all');
     else if (eff === 'rr-wound-1s') rrWound = better(rrWound, '1s'); else if (eff === 'rr-wound-all') rrWound = better(rrWound, 'all');
-    else if (eff === 'rr-dmg') rrDmg = true; else if (eff === 'ignore-cover') noCover = true; else if (eff === 'ignore-mods') ignoreMods = true; else if (eff === 'ignore-hit-mods') ignoreHit = true;
+    else if (eff === 'rr-dmg') rrDmg = true; else if (eff === 'rr-dmg-1s') rrDmg1 = true; else if (eff === 'rr-a') dgRrA = true; else if (eff === 'ignore-cover') noCover = true; else if (eff === 'ignore-mods') ignoreMods = true; else if (eff === 'ignore-hit-mods') ignoreHit = true;
     else if (eff === 'lethal') lethal = true; else if (eff === 'dev') dev = true; else if (eff === 'skill-1') skillAdj -= 1;
     else if (eff === 'rapid+1') rapAdd += 1; else if (eff === 'cleave+1') cleaveAdd += 1; else if (eff === 'lance') lanceNow = true;
     else if (eff === 'crit5') critAt = Math.min(critAt, 5); else if (eff === 'crit4') critAt = Math.min(critAt, 4); else if (eff === 'critall') hitCritAll = true; else if (eff === 'prec') modPrec = true;
@@ -5368,13 +5604,21 @@ function profile(u, w, t, shooting, cover) {
   if (inG) {
     const ctx = { u, w, t, shooting, wkey };
     for (const x of fxAll(u)) if (x.t[0] === 'mod' && x.t.slice(2).every(c => modCond(c, ctx, x))) apply(x.t[1], x.a.name);
-    for (const v of aliveSide(u.side)) { if (v === u) continue; for (const x of fxGet(v, 'aura')) if (auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1] && x.t.slice(4).every(c => modCond(c, ctx, x))) apply(x.t[3], x.a.name); }
+    for (const v of aliveSide(u.side)) { if (v === u) continue; for (const x of fxGet(v, 'aura')) if (auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1] && x.t.slice(4).every(c => modCond(c, ctx, x))) apply(x.t[3], x.a.name, `${x.a.name} (${v.name} aura)`); }
     for (const x of fxAll(t)) if (x.t[0] === 'dmod' && (x.t[1] === 'wound-1' || x.t[1] === 'hit-1') && (!x.t.includes('if-led') || leaderUp(t)) && (!x.t.includes('melee') || !shooting) && (!x.t.includes('ranged') || shooting)) { if (x.t[1] === 'wound-1') woundMod -= 1; else hitMod -= 1; note(x.a.name); }
+  }
+  if (inG && typeof t.alive === 'boolean') {   /* re-roll rules added by the 2026-12-07 audit (rr2Fx) */
+    const add = (k, v, n) => { if (k === 'hit') rrHit = better(rrHit, v); else rrWound = better(rrWound, v); rrAdd(rrS, k, n, v); note(n); };
+    rr2Marks(u, w, t, shooting, add);
+    if (u.prophetPh && u.prophetPh === G.phaseNo) add('wound', '1s', 'Prophet of Destruction');
+    if (isMV(t) && (has(t, 'titanic') || has(t, 'towering')) && bondFor(u, 'atrapos')) { add('hit', 'all', "Atrapos' Duty"); add('wound', 'all', "Atrapos' Duty"); }
+    if (!shooting && bondFor(u, 'gallant')) add('hit', 'all', "Gallant's Duty");
+    { const m = bondFor(u, 'mentor'); if (m && preyOf(m) === t) add('wound', 'all', 'Mentor'); }
   }
   /* Indirect Fire at an unseen target, and shooting out of combat with a Monster or Vehicle */
   let hitAtLeast = 0, indirectCover = false, noRRHit = false;
   if (shooting && inG && wIsIndirect(w) && !visible(u, t)) {
-    indirectCover = true; rrHit = 'none'; noRRHit = true;
+    indirectCover = true; rrHit = 'none'; noRRHit = true; rrS.hit = [];
     hitAtLeast = (u.stayed && aliveSide(u.side).some(v => v !== u && visible(v, t))) ? 4 : 6;
     note('indirect fire');
   }
@@ -5397,7 +5641,7 @@ function profile(u, w, t, shooting, cover) {
     woundMod += bm.wound; hitMod += bm.hit; sAdd += bm.s; apAdd += bm.ap; dAdd += bm.d; aAdd += bm.a;
     if (bm.rrHit !== 'none') rrHit = better(rrHit, bm.rrHit); if (bm.rrWound !== 'none') rrWound = better(rrWound, bm.rrWound);
     skillAdj += bm.skill || 0; if (bm.cover) cover = true; if (bm.noCover) noCover = true; if (bm.ignoreMods) ignoreMods = true; if (bm.dev) dev = true; if (bm.lethal) lethal = true; if (bm.sus) susMod = Math.max(susMod, bm.sus);
-    btPrec = bm.prec; btBudget = bm.budget; bm.notes.forEach(note);
+    btPrec = bm.prec; btBudget = bm.budget; bm.notes.forEach(note); rrMerge(rrS, bm.rrSrc);
   }
   if (t.rivenPh && t.rivenPh === G.phaseNo && t.rivenSide === u.side && has(u, 'aeldari')) { sAdd += 1; note('Fury of the Void'); }
   if (t.crystalPh && t.crystalPh === G.phaseNo && t.crystalSide === u.side && has(u, 'aeldari')) { apAdd += 1; note('Crystalline Targeting'); }
@@ -5407,7 +5651,7 @@ function profile(u, w, t, shooting, cover) {
     melta: half && w.melta ? w.melta : 0, meltaP: attackers && nModels ? attackers.nHalf / nModels : undefined, halfN: attackers ? attackers.nHalf : undefined, bonusA: half && ((w.rapid || 0) + rapAdd) ? (w.rapid || 0) + rapAdd : 0,
     allWoundCrit: !shooting && hasFx(u, 'swallow-whole') && /gaping maw/i.test(w.name) && (has(t, 'infantry') || has(t, 'mounted') || has(t, 'beast')), afU: (inG && u && u.placed && asIs(u)) ? u : null, cleave: (() => { const m = wKw(w).map(k => /^cleave\s*(\d+)/.exec(k)).find(Boolean); const base = m ? +m[1] : 0; return (!shooting || true) && (base || cleaveAdd) ? base + cleaveAdd : 0; })(), torrent: !!w.torrent, lethal, useLethal: true, dev, twin: !!w.twin, blast: !!w.blast, sustained: Math.max(w.sustained || 0, grantSus, susMod), susD3: (w.xkw || []).some(k => /sustained hits d3/i.test(k)) && Math.max(grantSus, susMod) <= 2,
     rrHit, rrWound, hitMod, woundMod, cover: shooting && (cover || indirectCover) && !w.ignoresCover && !noCover && !ignoreMods, notes,
-    rrDmg, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), oneRR(u, t, shooting)), forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
+    rrDmg, rrDmg1, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), (() => { const o = oneRR(u, t, shooting); if (o) { const x = fxGet(u, 'rr1')[0]; for (const k of ['hit', 'wound', 'dmg', 'hw']) if (o[k]) rrAdd(rrS, 'one', x ? x.a.name : 'one re-roll', k); } return o; })()), rrSrc: rrS, forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
     T: tT, Sv: t.Sv + (dgOn ? dgSvWorse(t) : 0), inv: (G && t.rampartPh && t.rampartPh === G.phaseNo && (!t.inv || t.inv > 2)) ? 2 : (G && ((t.barrierPh && t.barrierPh === G.phaseNo) || t.omniInv || (t.divPh && t.divPh === G.phaseNo)) && (!t.inv || t.inv > 4)) ? 4 : t.inv, W: t.W, fnp: t.fnp };
 }
 
@@ -5909,9 +6153,10 @@ async function attack(u, w, t, shooting, cover, snap) {
     if (!shooting && t.cpEnh.includes('Martial Perfection') && !t.mpUsed) { t.mpUsed = true; t.mpPh = G.phaseNo; log(`Martial Perfection: attacks against ${t.name} have -1 to Hit until the end of the phase.`, t.side); }
     if (shooting && t.cpEnh.includes('Noisome Veil') && !t.veilUsed) { t.veilUsed = true; t.veilPh = G.phaseNo; log(`Noisome Veil: ${t.name} gains Stealth until the end of the phase.`, t.side); }
   }
+  try { rr2BeforeAttack(u, w, t, shooting); } catch (e) { }
   const p = profile(u, w, t, shooting, cover);
   if (!p.models) { if (MODELS.on && u.placed && t.placed) log(`${u.name}: no model with ${w.name} ${shooting ? 'is in range of and can see' : 'is engaged with'} ${t.name}, so it makes no attacks.`, u.side); return; }
-  if (snap) { p.snap = true; p.rrHit = 'none'; p.snapAt = hasFx(u, 'snap-at') ? +fxGet(u, 'snap-at')[0].t[1] : 6; }
+  if (snap) { p.snap = true; p.rrHit = 'none'; if (p.rrSrc) p.rrSrc.hit = []; p.snapAt = hasFx(u, 'snap-at') ? +fxGet(u, 'snap-at')[0].t[1] : 6; }
   if (p.lethal && p.dev && !p.torrent) p.useLethal = await lethalOrDev(u, w, t, { S: p.S, T: p.T, woundMod: p.woundMod, antiN: p.antiN, Sv: p.Sv, AP: p.AP, inv: p.inv });
   const before = totalModels(t);
   { G.selSnap = G.selSnap || {}; const sk = `${u.id}|${G.phaseNo}|${t.id}`; if (!(sk in G.selSnap)) G.selSnap[sk] = before; p.selModels = G.selSnap[sk]; }   /* Blast and Cleave count the models in the target unit at the Select Targets step, not after earlier weapons have killed some */
@@ -5920,8 +6165,14 @@ async function attack(u, w, t, shooting, cover, snap) {
   const rec = { hit: [], wound: [], save: [], dmg: [] };
   const cmdFor = (side, kinds) => { const k = crStanceOf(side); if (!kinds.includes(k) || !canStrat(side, 'reroll', 1, null)) return null; return { kind: k, side, used: false }; };
   p.cmd = cmdFor(u.side, ['hit', 'wound', 'dmg']); def.cmd = cmdFor(t.side, ['save']);
+  /* Incensor Cherub: once per battle a Command Re-roll for 0 CP, even if one was used this phase */
+  const cher = (x, kinds) => { if (!hasFx(x, 'cherub') || x.cherubUsed) return null; const k = crStanceOf(x.side); return kinds.includes(k) ? { kind: k, side: x.side, used: false, cherub: x } : null; };
+  if (!p.cmd) p.cmd = cher(u, ['hit', 'wound', 'dmg']); if (!def.cmd) def.cmd = cher(t, ['save']);
+  if (def.cmd && hasFx(t, 'no-inv-rr') && t.inv && t.inv < (t.Sv + p.AP)) def.cmd = null;   /* Shadow Field: its invulnerable saves cannot be re-rolled */
+  { const bs = vsBladeguardSave(t, u); if (bs) def.rr1Save = bs; }
   const st = resolve(p, def, rec);
-  for (const c of [p.cmd, def.cmd]) if (c && c.used && useStrat(c.side, 'reroll', 1, null)) log(`${c.side === 'player' ? 'You' : 'The opponent'} spend 1 CP on a Command Re-roll of a failed ${c.kind === 'dmg' ? 'damage' : c.kind} roll (${u.name} vs ${t.name}).`, c.side);
+  for (const c of [p.cmd, def.cmd]) if (c && c.used && c.cherub) { c.cherub.cherubUsed = true; log(`Incensor Cherub: ${c.cherub.name} uses its free Command Re-roll (0 CP).`, c.side); }
+  for (const c of [p.cmd, def.cmd]) if (c && c.used && !c.cherub && useStrat(c.side, 'reroll', 1, null)) log(`${c.side === 'player' ? 'You' : 'The opponent'} spend 1 CP on a Command Re-roll of a failed ${c.kind === 'dmg' ? 'damage' : c.kind} roll (${u.name} vs ${t.name}).`, c.side);
   if (st.af) for (const x of st.af) log(x.t, x.side);
   if (def.wall && def.wall.alive) { if (st.wallKilled) log(`${def.wall.name} soaks up ${plural(st.wallKilled, 'wound')}: ${plural(st.wallKilled, 'Poxwalker')} fall.`, def.wall.side); if (def.wall.models <= 0) destroyed(def.wall); }
   if (shooting && (st.hits || 0) > 0) dgAfterShoot(u, t);
@@ -5937,9 +6188,9 @@ async function attack(u, w, t, shooting, cover, snap) {
   const h = hitNeedOf(p), svBody = t.Sv + p.AP;
   const svTxt = t.models > 0 || !t.leader ? (t.inv && t.inv < svBody ? `${t.inv}+ invuln` : svBody > 6 ? 'no save' : `${svBody}+`) : 'leader saves';
   const hitTxt = p.torrent ? 'auto' : snap ? '6 (snap shots)' : (h.need >= 7 ? '6' : h.need + '+');
-  const rr = x => x === 'all' ? 're-rolling misses' : x === '1s' ? 're-rolling 1s' : '';
+  const rr = (x, k) => x === 'all' || x === '1s' ? `re-rolling ${x === 'all' ? 'misses' : '1s'}: ${rrBy(p, k || 'hit', x)}` : '';
   const hitBits = [p.cover && !snap && 'cover', !snap && p.notes.includes('Plunging Fire') && 'BS improved by plunging fire', p.hitMod > 0 && !snap && (p.notes.some(n => /protocol/i.test(n)) ? '+1 ' + p.notes.find(n => /protocol/i.test(n)) : '+1 heavy'), rr(p.rrHit)].filter(Boolean);
-  const woundBits = [p.woundMod > 0 && (p.notes.includes('Oath of Moment') ? '+1 Oath' : '+1 lance'), rr(p.twin ? 'all' : p.rrWound)].filter(Boolean);
+  const woundBits = [p.woundMod > 0 && (p.notes.includes('Oath of Moment') ? '+1 Oath' : '+1 lance'), rr(p.rrWound !== 'none' ? p.rrWound : p.twin ? 'all' : 'none', 'wound')].filter(Boolean);
   const parts = [plural(st.A, 'attack'),
     `${st.hits + st.extra} ${st.hits + st.extra === 1 ? 'hit' : 'hits'} on ${hitTxt}${hitBits.length ? ' (' + hitBits.join(', ') + ')' : ''}${st.extra ? `, ${st.extra} from sustained` : ''}`,
     `${plural(st.wounds, 'wound')} on ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${woundBits.length ? ' (' + woundBits.join(', ') + ')' : ''}${st.auto ? `, ${st.auto} lethal` : ''}${st.dev ? `, ${st.dev} devastating` : ''}`,
@@ -5952,7 +6203,9 @@ async function attack(u, w, t, shooting, cover, snap) {
   else res = st.dmg ? `${st.dmg} ${st.dmg === 1 ? 'wound' : 'wounds'} dealt, no models slain`.replace(/^./, c => c.toUpperCase()) : 'No damage';
   const extras = p.notes.filter(n => n !== 'Oath of Moment' && n !== 'damaged');
   log(`<b>${u.name}</b> ${shooting ? (snap ? 'fires Overwatch at' : 'shoots') : 'fights'} <b>${t.name}</b> with ${w.name}${extras.length ? ` [${extras.join(', ')}]` : ''}${p.notes.includes('damaged') ? ' (damaged: -1 to hit)' : ''}: ${parts.join('; ')}. ${res}.`, u.side);
+  { const rrL = rrSummary(rec, { html: true, def: t.name }); if (rrL.length) log(`↻ Re-rolls (${escH(u.name)}, ${escH(w.name)}): ${rrL.join('; ')}.`, u.side); }
   for (const rf of diedL) { t.leader = rf; log(`${rf.name} is slain.`, t.side); queueRevenant(t, 'leader'); dgLeaderSlain(t); }
+  try { rr2AfterAttack(u, w, t, shooting, st); } catch (e) { }
   dgAfterAttack(u, w, t, shooting, st, killed, before);
   dgAfterAttack2(u, w, t, shooting, st, killed, before, leaderDied);
   smAfterAttack(u, w, t, shooting, st);
@@ -6836,7 +7089,7 @@ function hotView() {
   hotTheme();
   let top = false;
   try { if (G && G.roles) { const z = zoneOf('player'), ys = (z.pts || []).map(p => p[1]); top = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length < BH / 2 : (z.cy0 !== undefined ? z.cy0 : z.y + (z.h || 0) / 2) < BH / 2; } } catch (e) { }
-  if (typeof BF3D !== 'undefined' && BF3D) { BF3D.trayFlip = !!top; if (BF3D.cam) { BF3D.cam.yaw = top ? Math.PI : 0; BF3D.dirty = true; if (typeof kick === 'function') kick(); } BF3D.hotSeen = true; }
+  if (typeof BF3D !== 'undefined' && BF3D) { const flipCh = BF3D.trayFlip !== !!top; BF3D.trayFlip = !!top; if (flipCh && BF3D.buildTrays) try { BF3D.buildTrays(); } catch (e) { } if (BF3D.cam) { BF3D.cam.yaw = top ? Math.PI : 0; BF3D.dirty = true; if (typeof kick === 'function') kick(); } BF3D.hotSeen = true; }
 }
 function hotOverlay(title, sub, label) {
   return new Promise(res => {
@@ -7755,6 +8008,38 @@ async function fireAt(u, t) {
   if (u.shot && u.alive && G.stage === 'battle') { await afterShootMove(u); render(); }
 }
 const wStats = (w, ranged) => `${ranged ? w.range + '" ' : ''}A${w.A} ${w.torrent ? 'N/A' : (ranged ? 'BS' : 'WS') + w.skill + '+'} S${w.S} AP${w.AP ? '-' + w.AP : 0} D${w.D}${kwList(w).length ? ' [' + kwList(w).join(', ') + ']' : ''}`;
+/* Re-rolls in play before the dice are rolled: which rules will re-roll this unit's attacks, per target. Display only. */
+function rrTip(u, n, label) {
+  const base = n.replace(/ \(.*aura\)$/, '');
+  const pool = [u, ...leadersOf(u)].flatMap(x => (x && x.abilities) || []);
+  const a = pool.find(a => a && a.name && (a.name.toLowerCase() === base.toLowerCase() || a.name.toLowerCase().startsWith(base.toLowerCase())));
+  const what = label.startsWith('One ') ? label.toLowerCase() + ' per attack sequence' : label === 'Damage' ? 're-roll low Damage rolls' : label === 'Attacks roll' ? 're-roll low random Attacks rolls' : `re-roll ${label.endsWith('of 1') ? label.toLowerCase().replace(/s of 1$/, ' rolls of 1') : 'failed ' + label.toLowerCase().replace(/s$/, ' rolls')}`;
+  const txt = a && a.text ? String(a.text).replace(/\s+/g, ' ').trim() : '';
+  return `${n}: ${what}.` + (txt ? `\n\n${txt.length > 420 ? txt.slice(0, 420) + '…' : txt}` : n === 'Command Re-roll' ? '' : n === 'Oath of Moment' ? '\n\nArmy rule: re-roll Hit rolls (and +1 to Wound) against your Oath of Moment target.' : '');
+}
+const rrPlain = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+function rrSnap(objs) { return objs.map(o => { const s = {}; for (const k of Object.keys(o)) s[k] = rrPlain(o[k]) ? [o[k], Object.assign({}, o[k])] : [o[k]]; return [o, s]; }); }
+function rrRestore(sn) { for (const [o, s] of sn) { for (const k of Object.keys(o)) if (!(k in s)) delete o[k]; for (const k in s) { o[k] = s[k][0]; if (s[k].length > 1) { const v = s[k][0], c = s[k][1]; for (const kk of Object.keys(v)) if (!(kk in c)) delete v[kk]; Object.assign(v, c); } } } }
+function rrPreviewHtml(u, ws, targets, shooting) {
+  if (!u || !ws || !ws.length || !targets || !targets.length) return '';
+  const per = [], ca = G.curAtt; G.curAtt = null;
+  const snap = rrSnap([G, ...G.units]); rrPreviewing = true;   /* some rules remember a choice the first time they are checked (Bladeguard, Mechanical Guidance...): a preview must not make that choice */
+  try {
+    for (const t of targets) {
+      const m = new Map();
+      for (const w of ws) { if (shooting && edge(u, t) > w.range) continue; let p; try { p = profile(u, w, t, shooting, false); } catch (e) { continue; } if (!p || !p.models) continue; for (const e of rrActive(p)) { const key = e.label + '|' + e.n; if (!m.has(key)) m.set(key, e); } }
+      per.push({ t, list: [...m.values()] });
+    }
+  } finally { rrPreviewing = false; rrRestore(snap); G.curAtt = ca; }
+  const keyOf = e => e.label + '|' + e.n;
+  const shared = per.length ? per[0].list.filter(e => per.every(x => x.list.some(f => keyOf(f) === keyOf(e)))) : [];
+  const chip = e => `<span class="rrchip" title="${escH(rrTip(u, e.n, e.label))}">↻ ${escH(e.label)}: ${escH(e.n)}</span>`;
+  const lines = [];
+  if (shared.length) lines.push(`${per.length > 1 ? '<span class="muted">Every target:</span> ' : ''}${shared.map(chip).join('')}`);
+  for (const x of per) { const own = x.list.filter(e => !shared.some(f => keyOf(f) === keyOf(e))); if (own.length) lines.push(`<span class="muted">vs ${escH(x.t.name)}:</span> ${own.map(chip).join('')}`); }
+  const cr = canStrat(u.side, 'reroll', 1, u) ? `<div class="muted" style="margin-top:3px">Command Re-roll (1 CP) is also available for one failed roll.</div>` : '';
+  return `<div class="rrbox"><span class="rrh">Re-rolls in play</span>${lines.length ? lines.map(l => `<div>${l}</div>`).join('') : '<span class="muted">none from abilities for these weapons</span>'}${cr}</div>`;
+}
 function renderWeapons() {
   const box = $('#b-weapons'); if (!box) return;
   let html = '';
@@ -7771,7 +8056,8 @@ function renderWeapons() {
       return `<label class="wl-row${fired || sib || !usable ? ' fired' : ''}"><input type="checkbox" data-wi="${i}" ${S.chosen.includes(i) && !fired && !sib && usable ? 'checked' : ''} ${fired || sib || !usable ? 'disabled' : ''}><span><b>${escH(w.name)}</b> ×${n}${w.leader ? ` <span class="ds-who">(${escH(u.leader.name)})</span>` : ''} <span class="muted">${note}</span><span class="st">${escH(wStats(w, true))}</span></span></label>`;
     }).join('');
     const seedBtn = (seedUsers(u) && !u.shot && u.seedTurn !== G.turnNo && !isEngaged(u)) ? `<div class="wl-row"><button class="btn primary" id="b-seed">Seed Spore Mines instead of shooting</button><span class="muted" style="font-size:.8rem">Adds ${plural(Math.max(1, u.models), 'Spore Mine')} anywhere within 48" and more than 8" from enemies.</span></div>` : '';
-    html = (fdPending(u) && !S.fired.length ? fdPanel(u) : '') + `<div class="wlist"><div class="wl-h">Weapons firing at your next target</div>${rows}${seedBtn}</div>`;
+    let rrH = ''; try { rrH = rrPreviewHtml(u, unfiredChosen(u), pickTargets(u), true); } catch (e) { }
+    html = (fdPending(u) && !S.fired.length ? fdPanel(u) : '') + `<div class="wlist"><div class="wl-h">Weapons firing at your next target</div>${rows}${seedBtn}${rrH}</div>`;
   } else if (G.stage === 'battle' && G.mode && G.mode.type === 'fightSetup' && u) {
     const g = meleeGroups(u);
     const radios = (list, key, title) => list.length ? `<div class="wl-h">${escH(title)}</div>` + list.map((w, i) => `<label class="wl-row"><input type="radio" name="fw-${key}" data-fk="${key}" data-fi="${u.melee.indexOf(w)}" ${G.mode[key] === w ? 'checked' : ''}><span><b>${escH(w.name)}</b><span class="st">${escH(wStats(w, false))}</span></span></label>`).join('') : '';
@@ -7780,7 +8066,7 @@ function renderWeapons() {
       return `<div class="wl-h">${escH(L ? L.name : 'Leader')} fights with</div>` + gl.map(w => `<label class="wl-row"><input type="radio" name="fw-${key}" data-fl="${li}" data-fi="${u.melee.indexOf(w)}" ${sel === w ? 'checked' : ''}><span><b>${escH(w.name)}</b><span class="st">${escH(wStats(w, false))}</span></span></label>`).join('');
     }).join('');
     const extraRows = g.extra.length ? `<div class="wl-h">Also attacks with (Extra Attacks)</div>` + g.extra.map(w => `<div class="wl-row"><span><b>${escH(w.name)}</b><span class="st">${escH(wStats(w, false))}</span></span></div>`).join('') : '';
-    html = `<div class="wlist">${extraRows}${g.split ? `<div class="wl-h">Each model group uses its own weapon</div>` + g.body.map(w => `<div class="wl-row"><span><b>${escH(w.name)}</b> ×${w.count}<span class="st">${escH(wStats(w, false))}</span></span></div>`).join('') : radios(g.body, 'body', g.body.length > 1 ? 'Models fight with (pick one)' : 'Models fight with')}${leadRadios(u, g)}</div>`;
+    html = `<div class="wlist">${extraRows}${g.split ? `<div class="wl-h">Each model group uses its own weapon</div>` + g.body.map(w => `<div class="wl-row"><span><b>${escH(w.name)}</b> ×${w.count}<span class="st">${escH(wStats(w, false))}</span></span></div>`).join('') : radios(g.body, 'body', g.body.length > 1 ? 'Models fight with (pick one)' : 'Models fight with')}${leadRadios(u, g)}${(() => { try { const ft = G.mode.target != null ? G.units.filter(x => x.id === G.mode.target) : engagedWith(u); const fw = [...new Set([G.mode.body, ...Object.values(G.mode.lw || {}), ...g.extra, ...(g.split ? g.body : [])].filter(Boolean))]; return rrPreviewHtml(u, fw.length ? fw : u.melee, ft, false); } catch (e) { return ''; } })()}</div>`;
   }
   box.innerHTML = html;
   box.querySelectorAll('[data-wi]').forEach(el => el.addEventListener('change', () => {
@@ -7790,8 +8076,8 @@ function renderWeapons() {
     S.chosen = el.checked ? [...new Set([...S.chosen.filter(x => !(w0.alt && G.sel.ranged[x].alt === w0.alt) && !(excl && !!G.sel.ranged[x].leader === !!w0.leader && wIsCQ(G.sel.ranged[x]) !== wIsCQ(w0))), i])] : S.chosen.filter(x => x !== i);
     render();
   }));
-  box.querySelectorAll('[data-fk]').forEach(el => el.addEventListener('change', () => { G.mode[el.dataset.fk] = u.melee[+el.dataset.fi]; }));
-  box.querySelectorAll('[data-fl]').forEach(el => el.addEventListener('change', () => { G.mode.lw = G.mode.lw || {}; G.mode.lw[+el.dataset.fl] = u.melee[+el.dataset.fi]; }));
+  box.querySelectorAll('[data-fk]').forEach(el => el.addEventListener('change', () => { G.mode[el.dataset.fk] = u.melee[+el.dataset.fi]; renderWeapons(); }));
+  box.querySelectorAll('[data-fl]').forEach(el => el.addEventListener('change', () => { G.mode.lw = G.mode.lw || {}; G.mode.lw[+el.dataset.fl] = u.melee[+el.dataset.fi]; renderWeapons(); }));
   const fdg = $('#fd-go'); if (fdg) fdg.addEventListener('click', () => {
     const picks = [...box.querySelectorAll('[data-fd]')].map(el => { const [eid, wi] = el.dataset.fd.split('|'); return { eid: +eid, wi: +wi, n: +el.value || 0 }; }).filter(x => x.n > 0), X = fdX(G.sel), tot = picks.reduce((a, x) => a + x.n, 0);
     if (tot > X) { flash(`Firing Deck ${X} allows only ${X} models. You chose ${tot}.`); return; }
@@ -7829,7 +8115,7 @@ async function beginMove(kind, skies) {
 async function rerollAdvance(free) {
   const u = G.sel, m = G.mode;
   if (!u || !m || m.kind !== 'advance' || m.rerolled) return;
-  if (free === true) { if (!freeAdvReroll(u)) return; log(`${u.name} re-rolls the advance (free re-roll).`, 'player'); }
+  if (free === true) { if (!freeAdvReroll(u)) return; log(`↻ ${u.name} re-rolls the advance (${freeAdvName(u)}).`, 'player'); }
   else if (!useStrat('player', 'reroll', 1, u)) return;
   m.rerolled = true;
   const r = (await specialRoll({ title: `${u.name}: advance re-roll`, expr: 'D6', unit: u, note: 'inches added to its move' })).total;
@@ -7975,7 +8261,7 @@ async function rollCharge() {
 async function rerollCharge(free) {
   const u = G.sel, m = G.mode;
   if (!u || !m || m.rerolled) return;
-  if (free) { if (!freeChargeReroll(u)) return; log(`${u.name} re-rolls the charge (${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))}).`, 'player'); }
+  if (free) { if (!freeChargeReroll(u)) return; const nm = chargeRrName(u); log(`↻ ${u.name} re-rolls the charge (${nm}).`, 'player'); rr2ChargeUsed(u, nm); }
   else if (!useStrat('player', 'reroll', 1, u)) return;
   const a = d6(), b = d6(), roll = Math.min(12, a + b + chargeBonus(u));
   const tg = aliveSide('ai').filter(e => chargeSpot(u, e, roll));
@@ -8796,7 +9082,7 @@ async function aiCharge(u) {
   let tg = foes.filter(cOk);
   if (!tg.length && freeChargeReroll(u)) {
     a = d6(); b = d6(); roll = Math.min(12, a + b + chargeBonus(u));
-    log(`Re-rolled with ${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))}: ${a}+${b}=${roll}".`, 'ai');
+    { const nm = chargeRrName(u); log(`↻ Re-rolled with ${nm}: ${a}+${b}=${roll}".`, 'ai'); rr2ChargeUsed(u, nm); }
     tg = foes.filter(cOk);
   }
   if (!tg.length && nearest <= 12 && canStrat('ai', 'reroll', 1, u) && G.cp.ai >= 2) {
@@ -9510,7 +9796,7 @@ function renderSide() {
       } else {
         prompt = `Click inside the dashed circle to move ${u.name} up to ${G.mode.allow}".`;
         if (G.mode.kind === 'advance' && !G.mode.rerolled && canStrat('player', 'reroll', 1, u)) acts.push(btn(`Command Re-roll the advance (1 CP, rolled ${G.mode.roll})`, () => rerollAdvance(false)));
-        if (G.mode.kind === 'advance' && !G.mode.rerolled && freeAdvReroll(u)) acts.push(btn(`Re-roll the advance free (rolled ${G.mode.roll})`, () => rerollAdvance(true)));
+        if (G.mode.kind === 'advance' && !G.mode.rerolled && freeAdvReroll(u)) acts.push(btn(`Re-roll the advance free: ${freeAdvName(u)} (rolled ${G.mode.roll})`, () => rerollAdvance(true)));
         if (G.mode.kind === 'normal') acts.push(btn('Cancel', () => { G.mode = null; render(); }));
       }
       if (!G.mode) acts.push(btn('End Movement', endPlayerPhase, !u));
@@ -9535,7 +9821,7 @@ function renderSide() {
       } else if (!G.mode) { prompt = `Roll 2D6 for ${u.name}. You'll pick a target within the result.`; acts.push(btn('Roll 2D6', rollCharge, true)); acts.push(btn('Cancel', () => { G.sel = null; render(); })); }
       else if (G.mode.type !== 'chargePlace') {
         prompt = G.mode.targets.length ? `Rolled ${G.mode.roll}". Click an enemy with a dashed ring to charge it.` : `Rolled ${G.mode.roll}": nothing in reach.${G.chargeWhy ? ' ' + G.chargeWhy : ''}`;
-        if (!G.mode.rerolled && freeChargeReroll(u)) acts.push(btn(`Re-roll free (${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))})`, () => rerollCharge(true), !G.mode.targets.length));
+        if (!G.mode.rerolled && freeChargeReroll(u)) acts.push(btn(`Re-roll free (${chargeRrName(u)})`, () => rerollCharge(true), !G.mode.targets.length));
         if (!G.mode.rerolled && canStrat('player', 'reroll', 1, u)) acts.push(btn('Command Re-roll (1 CP)', () => rerollCharge(false)));
         acts.push(btn(G.mode.targets.length ? 'Don\'t charge' : 'Accept the failed charge', () => { log(`${u.name} doesn't charge.`, 'player'); G.sel = null; G.mode = null; render(); }));
       }
@@ -9913,8 +10199,8 @@ function shockRoll(u, mod) {
   const afV = asShockSub(u, mm, ldOf(u)); if (afV !== null) dice[0] = asUse(u, afV, 'a Battle-shock test');
   let r = dice.reduce((a, b) => a + b, 0) + mm;
   if (u.faction === 'Adepta Sororitas' && asRelic(u, 'censer') && r < ldOf(u)) { const d2 = dice.map(() => d6()); const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`Censer of the Sacred Rose: ${u.name} re-rolls its Battle-shock test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
-  if (G && r < ldOf(u) && aliveSide(u.side).some(v => v.placed && !v.reserve && fxGet(v, 'shock-rr').some(x => edge(u, v) <= (+x.t[1] || 6) && auraKwOk(u, x.t[2] || 'any')))) { const d2 = dice.map(() => d6()); const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`Inspiring aura: ${u.name} re-rolls its Battle-shock test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
-  if (rrLd && r < ldOf(u) && !syn) { const d2 = [d6(), d6()]; const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`Fiery Faith: ${u.name} re-rolls its Leadership test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
+  if (G && r < ldOf(u) && aliveSide(u.side).some(v => v.placed && !v.reserve && fxGet(v, 'shock-rr').some(x => edge(u, v) <= (+x.t[1] || 6) && auraKwOk(u, x.t[2] || 'any')))) { const d2 = dice.map(() => d6()); const r2 = d2.reduce((a, b) => a + b, 0) + mm; const srcN = (() => { for (const v of aliveSide(u.side)) for (const x of fxGet(v, 'shock-rr')) if (v.placed && !v.reserve && edge(u, v) <= (+x.t[1] || 6) && auraKwOk(u, x.t[2] || 'any')) return x.a.name; return 'Inspiring aura'; })(); log(`↻ ${srcN}: ${u.name} re-rolls its Battle-shock test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
+  if (rrLd && r < ldOf(u) && !syn) { const d2 = [d6(), d6()]; const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`↻ ${(leaderUp(u) && (u.leader.abilities || []).find(a => (a.fx || []).includes('rr-ld-led')) || {}).name || 'Fiery Faith'}: ${u.name} re-rolls its Leadership test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
   if (r < ldOf(u)) { try { tsLeech(u); } catch (e) { } }
   return { dice, r, syn, txt: `${dice.join('+')}${mm ? (mm > 0 ? '+' : '') + mm : ''}=${r}${syn ? ', Synapse 3D6' : ''}` };
 }
@@ -10300,8 +10586,8 @@ function dgShockMod(u) {
 /* ---- attack modifiers ---- */
 function dgAttackMods(u, w, t, shooting) {
   const r = { hit: 0, wound: 0, s: 0, a: 0, ap: 0, d: 0, skill: 0, rrA: false, ignoreMods: false, precision: false, rrDmg: false, forged: false, budget: { wrath: 0, hit: 0, wound: 0, dmg: 0 }, lethal: false, rrHit: 'none', rrWound: 'none', dev: false, crit: 6, noCover: false, cover: false, sus: 0, notes: [] };
-  const N = n => { if (!r.notes.includes(n)) r.notes.push(n); };
-  const rr = (k, v, n) => { r[k] = (r[k] === 'all' || v === 'all') ? 'all' : (r[k] === '1s' || v === '1s') ? '1s' : 'none'; N(n); };
+  const N = rrNoter(r);
+  const rr = (k, v, n) => { r[k] = (r[k] === 'all' || v === 'all') ? 'all' : (r[k] === '1s' || v === '1s') ? '1s' : 'none'; N(n); rrAdd(r.rrSrc, k === 'rrHit' ? 'hit' : 'wound', n, v); };
   if (dgFaction(other(u.side)) && afflicted(u) && hasPlague(u, 'skullsquirm')) { if (shooting) r.cover = true; else r.hit -= 1; N('Skullsquirm Blight'); }
   dgUnitMods(u, w, t, shooting, r, N, rr);
   smUnitMods(u, w, t, shooting, r, N, rr);
@@ -10855,6 +11141,7 @@ function dgAfterAttack2(u, w, t, shooting, st, killed, before, leaderDied) {
   if (shooting && isPox(u) && enhHolder(u, /sorrowsyphon/i) === 'leader' && /plague wind/i.test(w.name)) { const n = Math.ceil(d6() / 2); log(`Sorrowsyphon: ${plural(n, 'Poxwalker')} in ${u.name} are consumed by the blast.`, u.side); smKillModels(u, n); }
   if (!shooting && dgEngine(u) && enhHolder(u, /parasitic woe-reaper/i) && u.healPhase !== G.phaseNo) { u.healPhase = G.phaseNo; const n = Math.ceil(d6() / 2), h = healUnit(u, n); if (h.wounds || h.leader) log(`Parasitic Woe-Reaper: ${u.name} heals ${plural(h.wounds + (h.leader || 0), 'wound')}.`, u.side); }
 }
+const freeAdvName = u => (u.cfTurn && G && u.cfTurn === G.turnNo) ? 'Carry Forth the Faithful' : (u.sudden && leaderUp(u)) ? (dgFaction(u.side) ? 'Contagion Engines' : 'Protocol of the Sudden Storm') : (enhHolder(u, /vile vigour/i) ? 'Vile Vigour' : (abIn(u, /^sickening vitality/i) && leaderUp(u)) ? 'Sickening Vitality' : enhHolder(u, /portents of wisdom/i) ? 'Portents of Wisdom' : enhHolder(u, /fire discipline/i) ? 'Fire Discipline' : 'free re-roll');
 const freeAdvReroll = u => !!((u.cfTurn && G && u.cfTurn === G.turnNo) || (u.sudden && leaderUp(u)) || (dgFaction(u.side) && (enhHolder(u, /vile vigour/i) || (abIn(u, /^sickening vitality/i) && leaderUp(u)))) || (isSM(u) && ((enhHolder(u, /portents of wisdom/i) === 'leader' && leaderUp(u)) || (enhHolder(u, /fire discipline/i) === 'leader' && leaderUp(u) && docU(u, 'devastator')))));
 
 /* the AI spends Command Points on a few of these */
@@ -11434,15 +11721,15 @@ const btChampion = u => !!u && (/emperor.s champion/i.test(u.name || '') || (lea
 const btSwordBrethren = u => !!u && /sword brethren/i.test(u.ds || u.name || '');
 const btUsedNow = u => (u.btUsed && G && u.btUsed.ph === G.phaseNo) ? u.btUsed : { hit: 0, wound: 0 };
 function oneRR(u, t, shooting) {
-  if (!shooting) return null; const o = { hit: 0, wound: 0, dmg: 0 }; let any = false;
-  for (const x of fxGet(u, 'rr1')) { if (x.t[1] === 'mv' && !isMV(t)) continue; for (const k of x.t.slice(2)) if (k in o) { o[k] = 1; any = true; } }
+  const o = { hit: 0, wound: 0, dmg: 0, hw: 0 }; let any = false;
+  for (const x of fxGet(u, 'rr1')) { if (!shooting && !x.t.includes('melee-too')) continue; if (x.t[1] === 'mv' && !isMV(t)) continue; for (const k of x.t.slice(2)) if (k in o) { o[k] = 1; any = true; } }
   return any ? o : null;
 }
 function btMergeBudget(a, b) { if (!b) return a; const o = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0 }, a || {}); for (const k in b) o[k] = Math.max(o[k] || 0, b[k] || 0); return o; }
 const btFromLandRaider = u => /land raider/i.test(typeof u.disembarkedFrom === 'string' ? u.disembarkedFrom : (u.disembarkedFrom && u.disembarkedFrom.name) || '');
 function btProfile(u, w, t, shooting, S, T) {
   const r = { skill: 0, cover: false, lethal: false, sus: 0, wound: 0, hit: 0, s: 0, ap: 0, d: 0, a: 0, prec: false, dev: false, noCover: false, ignoreMods: false, rrHit: 'none', rrWound: 'none', budget: null, notes: [] };
-  const df = u.dg || {}, det = btDetName(u.side), tdet = btDetName(t.side), N = n => { if (!r.notes.includes(n)) r.notes.push(n); };
+  const df = u.dg || {}, det = btDetName(u.side), tdet = btDetName(t.side), N = rrNoter(r);
   // Templar Vows
   if (!shooting && btVow(u, 'accept') && S <= T) { r.wound += 1; N('Accept Any Challenge'); }
   if (!shooting && btVow(u, 'abhor') && has(t, 'psyker')) { r.prec = true; N('Abhor the Witch'); }
@@ -11555,7 +11842,8 @@ Object.assign(DET_UNIT, (() => {
 DET_SIM.push('devout-push', 'for-the-emperors-honour', 'pious-enmity', 'litanies-of-purgation', 'spoor-of-the-unholy', 'condemnatory-info-screed', 'slayers-of-abominations', 'castigate-the-demagogues', 'rite-of-perfervid-wrath', 'blade-of-detestation', 'recitation-of-the-revered', 'blessed-hull', 'reclaim-our-honour', 'dread-crusaders', 'fuelled-by-faith', 'refusal-to-yield', 'heresy-begets-retribution', 'perfervid-intervention', 'a-ceaseless-cause');
 function advRoll(u) {
   let r = d6();
-  if ((hasFx(u, 'reroll-advance') || orkWaaagh(u)) && r <= 3) { const r2 = d6(); log(`${u.name} re-rolls its Advance roll (${r}, then ${r2}).`, u.side); r = r2; }
+  if ((hasFx(u, 'reroll-advance') || orkWaaagh(u) || bondFor(u, 'errant')) && r <= 3) { const r2 = d6(); const fx = fxGet(u, 'reroll-advance')[0]; log(`↻ ${u.name} re-rolls its Advance roll with ${fx ? fx.a.name : bondFor(u, 'errant') ? "Errant's Duty" : 'Waaagh!'} (${r}, then ${r2}).`, u.side); r = r2; }
+  else if (hasFx(u, 'pain-move') && r <= 2 && G && G.ca && G.ca[u.side] && G.ca[u.side].pain >= 1 && caPainSpend(u, `${fxGet(u, 'pain-move')[0].a.name}: re-roll Advance and Charge rolls`)) { const r2 = d6(); log(`↻ ${u.name} re-rolls its Advance roll with ${fxGet(u, 'pain-move')[0].a.name} (${r}, then ${r2}).`, u.side); r = r2; }
   if (hasFx(u, 'advance6') || (G && u.rgAdv6 === G.turnNo)) r = 6;
   { const af = fxGet(u, 'adv-fixed')[0]; if (af) r = +af.t[1] || r; }
   if (hasFx(u, 'flank-speed')) r = 8;
@@ -15117,7 +15405,7 @@ const RG_ABFX = {
   'cp-maggot-lords': { 'Malicious Calculations': ['mod ignore-hit-mods'], 'Obstinate Resistance': ['oc-eng 1'], 'Enemy Spotted': ['rg-spot 18 6'] },
   'cp-vengeful-brethren': { 'Gravis Protection': ['damage-minus 1'], 'Bladeguard': ['p3-bladeguard'], 'Punishing Volley': ['wrath-shock'] },
   'cp-askars-wolfpack': { 'Heroic Last Stand': ['fight-on 2'] },
-  'cp-vow-sworn-of-vedrenn': { 'Bladeguard': ['mod rr-hit-1s melee'], 'Exploit Their Cowardice': ['exploit-cowardice'] },
+  'cp-vow-sworn-of-vedrenn': { 'Bladeguard': ['p3-bladeguard-vs'], 'Exploit Their Cowardice': ['exploit-cowardice'] },
   'cp-sanctuary-guardians': { 'Cherub': ['cherub 1'], 'Simulacrum Imperialis': ['simulacrum'], 'Divine Guidance': ['rg-once turn-army both rr-hit-all'], 'Extremis Trigger Word': ['extremis'], 'Sworn Protectors': ['dmod wound-1 if-led'] },
   'cp-tristraens-gilded-blades': { 'From Golden Light': ['reserve-end 1'] },
   'cp-ardmob': { 'Indiscriminate Detonations': ['rg-suppress'] },
@@ -15126,7 +15414,7 @@ const RG_ABFX = {
   'cp-prism-of-zadophon': { 'Prophesied Doom': ['rg-doom'], 'Bestial Prophet': ['mod hit+1 led'], 'Sacrificial Blessing': ['ts-sacrifice'], 'Spirit Snare': ['ts-snare'], 'Glamour of Tzeentch': ['ts-glamour'] },
   'cp-sudden-dawn-cadre': { 'Grav-inhibitor Drone': ['charge-penalty 2'], 'Rapid Disembark': ['rg-rapid6'] },
   'cp-drayden-s-lance': { 'Melta Mine': ['mine 3 2 veh'], 'Over There': ['rg-spot 24 3'] },
-  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['p3-mg'], 'Doctrina Imperatives': ['rg-doctrina'] },
+  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective', 'mod rr-wound-all wn:phosphor_torch vs-objective near-mech-bl6'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['p3-mg'], 'Doctrina Imperatives': ['rg-doctrina'] },
   'cp-amonhotekhs-guard': { 'Iron Will': ['fight-on 2'], 'Plasmacyte': ['plasmacyte'] },
   'cp-the-vardenghast-swarm': { 'Pouncing Leap': ['pouncing-leap'], 'Bio-stimulus': ['rg-fnp-aura 6 6'], 'Disruption Bombardment': ['rg-pin'], 'Bio-Reserves': ['rg-bioreserve'] },
   'cp-coven-of-agonies': { "Torturer's Craft": ['rg-shockhit'], 'Fear Incarnate': ['rg-ld-aura 6'] },
@@ -15894,6 +16182,14 @@ function p3Mods(u, w, t, shooting, r, N) {
   const bg = x => abIn(x, /^bladeguard/i) && rgPid(x) === 'cp-vengeful-brethren';
   if (!shooting && bg(u)) { if (!u.p3BG || u.p3BG.turn !== G.turnNo) u.p3BG = { turn: G.turnNo, opt: 'atk' }; if (u.p3BG.opt === 'atk') { r.hit += 1; N('Bladeguard'); } }
   if (bg(t) && t.side !== u.side) { if (!t.p3BG || t.p3BG.turn !== G.turnNo) t.p3BG = { turn: G.turnNo, opt: 'def' }; if (t.p3BG.opt === 'def') { r.hit -= 1; N('Bladeguard (-1 to Hit)'); } }
+  /* Bladeguard (Vow-Sworn of Vedrenn): the same once-per-turn choice, but re-roll melee Hit rolls of 1, or re-roll saving throws of 1 (see vsBladeguardSave) */
+  if (!shooting && hasFx(u, 'p3-bladeguard-vs')) { if (!u.p3BG || u.p3BG.turn !== G.turnNo) u.p3BG = { turn: G.turnNo, opt: 'atk' }; if (u.p3BG.opt === 'atk') { r.rrHit = r.rrHit === 'all' ? 'all' : '1s'; N('Bladeguard'); } }
+}
+/* Vow-Sworn Bladeguard, defensive half: decided when the unit is actually attacked (not while the AI is only weighing attacks) */
+function vsBladeguardSave(t, u) {
+  if (!G || !t || !u || t.side === u.side || !hasFx(t, 'p3-bladeguard-vs')) return '';
+  if (!t.p3BG || t.p3BG.turn !== G.turnNo) t.p3BG = { turn: G.turnNo, opt: 'def' };
+  return t.p3BG.opt === 'def' ? 'Bladeguard' : '';
 }
 { const m0 = rgMods; rgMods = function (u, w, t, shooting, r, N) { m0.apply(this, arguments); try { p3Mods(u, w, t, shooting, r, N); } catch (e) { } }; }
 /* ---- Dark Pacts: optional, and the ability is chosen for the target (Lethal Hits when wounding on 5+, otherwise Sustained Hits 1) ---- */
@@ -15977,6 +16273,7 @@ const caBless = (u, k) => !!(u && G && G.ca && hasFx(u, 'ca-khorne') && (() => {
 function caKhorneRound(side) {
   const S = caSide(side), extra = S.bloodshed; S.bloodshed = 0;
   const dice = Array.from({ length: 8 + extra }, () => d6()).sort((a, b) => b - a);
+  { const ang = aliveSide(side).find(v => v.placed && hasFx(v, 'bok-rr6')); if (ang) { const lo = dice.map((v, i) => [v, i]).filter(([v]) => v <= 3).sort((a, b) => a[0] - b[0]).slice(0, 6); if (lo.length) { const before = lo.map(x => x[0]); lo.forEach(([, i]) => { dice[i] = d6(); }); dice.sort((a, b) => b - a); log(`↻ ${fxGet(ang, 'bok-rr6')[0].a.name}: re-rolls ${lo.length} Blessings of Khorne ${lo.length === 1 ? 'die' : 'dice'} (${before.join(' ')}).`, side); } } }
   const order = G.round <= 1 ? ['bloodlust', 'blades', 'decap', 'martial', 'carnage', 'rage'] : ['blades', 'decap', 'martial', 'bloodlust', 'carnage', 'rage'];
   const pool = dice.slice(), got = [];
   for (const k of order) {
@@ -20333,7 +20630,9 @@ function pieceDetail(solid, decal, rects, rng, H, key, tint) {
 function buildMap(spec) {
   const th = THEMES[spec.theme] || THEMES.desert, seed = spec.seed || 1, rng = mulberry(seed * 7919 + th.seed), rects = (spec.terrain || []).map(r => (r.poly || r.walls) ? r : Object.assign({}, r, { walls: ['top', 'left'] })), OB = spec.objs || [], OR = spec.objR || 3, sd = th.seed * 10.37;
   const mask = (x, z) => { let d = 99; for (const r of rects) d = Math.min(d, tdist(x, z, r)); for (const o of OB) d = Math.min(d, Math.hypot(x - o.x, z - o.y) - (OR + .6)); return sstep(.6, 4.2, d); };
-  const outD = (x, z) => Math.hypot(Math.max(-x, 0, x - BW), Math.max(-z, 0, z - BH)), H = (x, z) => th.amp * (spec.ampK == null ? 1 : spec.ampK) * (fbm(x * th.freq + sd, z * th.freq * 1.3 + sd) - .5) * 2.4 * mask(x, z) * (1 - sstep(.5, 4, outD(x, z)));
+  /* the ground stays flat under the tray strips beside the long edges, so it never pokes up through a tray floor */
+  const trayFlat = (x, z) => (x > -1.6 && x < BW + 1.6 && ((z > BH + .9 && z < BH + 10) || (z < -.9 && z > -10))) ? 0 : 1;
+  const outD = (x, z) => Math.hypot(Math.max(-x, 0, x - BW), Math.max(-z, 0, z - BH)), H = (x, z) => th.amp * (spec.ampK == null ? 1 : spec.ampK) * (fbm(x * th.freq + sd, z * th.freq * 1.3 + sd) - .5) * 2.4 * mask(x, z) * (1 - sstep(.5, 4, outD(x, z))) * trayFlat(x, z);
   const ok = (x, z, m) => { for (const r of rects) if (tdist(x, z, r) < m + .3) return false; for (const o of OB) if (Math.hypot(x - o.x, z - o.y) < OR + .6) return false; return true; };
   const solid = new MB(), decal = new MB(), zdec = new MB(), odec = new MB(); DECAL = decal;
   /* a fine grid across the board and a coarse one beyond it, so the ground can carry real texture where it is looked at */
@@ -20698,8 +20997,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
     for (const side of ['player', 'ai']) {
       if (!offVisible(side)) continue;
       const { slots, od, m } = offSlots(side), y0 = .12, face = (BF3D.trayFlip ? (side === 'player' ? 1 : -1) : (side === 'player' ? -1 : 1)) * 1.5708;
-      BF3D.offLabels.push({ x: m.res.x, z: m.res.z, w: m.res.w, d: m.res.d, text: 'Reserves' + (od.res.length ? ' (' + od.res.length + ')' : ''), side });
-      BF3D.offLabels.push({ x: m.trn.x, z: m.trn.z, w: m.trn.w, d: m.trn.d, text: 'Transports' + (od.trn.length ? ' (' + od.trn.length + ')' : ''), side });
+      /* the mats carry their names printed on the floor (see trayTex), so no floating name plaques here */
       for (const sl of slots) {
         const u = sl.u, mm = u.mods && u.mods.length ? (u.mods.find(q => !q.leader) || u.mods[0]) : null, pal = miniPalOf(u), cols = palColours(pal), sc0 = SIDEC[side] || [1, 1, 1], r = mm ? Math.min(1.2, mm.r || .6) : .6;
         let sh = null; try { sh = mm ? shAt(mm, { x: sl.x, y: sl.z }, 0) : null; } catch (e) { }
@@ -21092,7 +21390,6 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   /* ---- dice trays and rolling: the game decides every result, the table only shows it ---- */
   const TW = 18, TD = 6.4, TOFF = 5.6;
   const TRAY = { get player() { return { x: BW / 2, z: BF3D.trayFlip ? -TOFF : BH + TOFF, w: TW, d: TD }; }, get ai() { return { x: BW / 2, z: BF3D.trayFlip ? BH + TOFF : -TOFF, w: TW, d: TD }; } };
-  const FELT = [.03, .1, .05], WOOD = [.14, .08, .04];
   /* the two felt mats beside each dice tray: units that are off the battlefield sit here (reserves one side, transports and their passengers the other) */
   function matsOf(k) {
     const t = TRAY[k], w = Math.max(6, (BW - TW) / 2 - 1.5), cxL = t.x - TW / 2 - .9 - w / 2, cxR = t.x + TW / 2 + .9 + w / 2;
@@ -21117,76 +21414,113 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
     return { slots: out, od, m };
   }
   BF3D.offTable = offTable; BF3D.offSlots = offSlots;
-  /* the trays are dressed to match the weathered table: worn felt, scratched wood, a faded stencil and drifted sand, all painted into vertex colours */
-  const SANDC = [.5, .41, .29], sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  function texFloor(mb, cx, cz, w, d, y, base, o) {
-    o = o || {}; const cs = .2, nx = Math.max(1, Math.round(w / cs)), nz = Math.max(1, Math.round(d / cs)), dx = w / nx, dz = d / nz, sd = o.seed || 0;
-    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
-      const x = cx - w / 2 + (a + .5) * dx, z = cz - d / 2 + (b + .5) * dz, ex = Math.abs(x - cx) / (w / 2), ez = Math.abs(z - cz) / (d / 2), e = Math.min(1.2, Math.sqrt(ex * ex + ez * ez) / 1.2);
-      const wall = Math.min(w / 2 - Math.abs(x - cx), d / 2 - Math.abs(z - cz));                     /* distance to the nearest inside wall */
-      const fine = BFX.vnoise(x * 9 + sd, z * 9), blot = BFX.vnoise(x * 1.1 + sd * 3, z * 1.1), weave = ((Math.floor(x / .1) + Math.floor(z / .1)) & 1) * .035;
-      let k = (.92 + (fine - .5) * .22 + (blot - .5) * .3 + weave) * (1.1 - .3 * Math.pow(e, 1.6));      /* worn lighter in the middle, darker at the edges */
-      k *= .55 + .45 * sm(0, .9, wall);                                                              /* deep shadow where the floor meets the wall */
-      let c = [base[0] * k, base[1] * k, base[2] * k];
-      const dust = sm(.55, 1.05, e) * (.25 + .75 * BFX.vnoise(x * 2.4 + sd, z * 2.4 + 9)) * .5 + (blot > .62 ? (blot - .62) * .7 : 0);
-      c = BFX.mixc(c, [SANDC[0] * .9, SANDC[1] * .9, SANDC[2] * .9], Math.min(.55, dust));
-      if (o.mark) { const m = o.mark(x - cx, z - cz); if (m > 0) c = BFX.mixc(c, o.markCol || [.62, .55, .4], m * (o.markA || .17) * (.55 + .8 * BFX.vnoise(x * 11, z * 11))); }
-      mb.quad([x - dx / 2, y, z - dz / 2], [x + dx / 2, y, z - dz / 2], [x + dx / 2, y, z + dz / 2], [x - dx / 2, y, z + dz / 2], c, [1, 0], [x, y - 1, z]);
+  /* the trays are one gunmetal bulkhead strip that sits flush against the table's black edge: three recessed wells (reserves, dice, transports)
+     with bevelled walls (tall round the dice so they stay in, low round the mats so models are easy to pick up), and floors printed from crisp
+     2048px canvas textures (reticle, rulers, hazard bands and stencilled labels) with the ambient shading baked in, matte so dice read clearly */
+  const GUN = [.032, .034, .037], GUNT = [.05, .052, .056], GUNE = [.07, .073, .077], GUNM = [2.08, 0], TRAY_TX = new Map();
+  const TRAY_FONT = '"Barlow Condensed","Arial Narrow",Impact,sans-serif';
+  let trayFontWait = false;
+  /* one floor print: kind 'dice' | 'res' | 'trn', w x d inches; canvas top is always the edge away from the viewer */
+  function trayTex(kind, w, d, blue) {
+    const key = kind + '|' + w.toFixed(2) + '|' + d.toFixed(2) + '|' + (kind === 'dice' ? '' : blue ? 'b' : 'r'); if (TRAY_TX.has(key)) return TRAY_TX.get(key);
+    const W = 2048, Hh = Math.round(W * d / w), s = W / w, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+    const g = cv.getContext('2d'), base = kind === 'dice' ? [64, 70, 76] : kind === 'res' ? [36, 49, 74] : [54, 59, 65], rng = BFX.mulberry(kind.length * 977 + Math.round(w * 13));
+    /* matte grain: fine brushed streaks along the length plus soft blotches, and darker towards the walls (baked ambient occlusion) */
+    const img = g.createImageData(W, Hh), px = img.data, rowJ = new Float32Array(Hh); for (let y = 0; y < Hh; y++) rowJ[y] = (rng() - .5) * (kind === 'res' ? 4 : 7);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      const ix = x / s, iy = y / s, wall = Math.min(ix, w - ix, iy, d - iy), ao = .7 + .3 * Math.min(1, Math.pow(wall / .9, .7)), bl = (BFX.vnoise(ix * .7, iy * .7) - .5) * 10 + (BFX.vnoise(ix * 3.1 + 7, iy * 3.1) - .5) * 5;
+      const k = ao, n = rowJ[y] + bl + (rng() - .5) * 6, i = (y * W + x) * 4;
+      px[i] = Math.max(0, base[0] * k + n); px[i + 1] = Math.max(0, base[1] * k + n); px[i + 2] = Math.max(0, base[2] * k + n * 1.05); px[i + 3] = 255;
     }
-  }
-  /* a wooden rail: dark sides, a grained top, a worn lighter edge and dust in the corners */
-  function woodBar(mb, cx, cz, sx, sz, h, y0, seed) {
-    const base = [WOOD[0] * 1.15, WOOD[1] * 1.1, WOOD[2] * 1.05];
-    { const ref = [cx, y0 + h / 2, cz], hx = sx / 2, hz = sz / 2, faces = [[[cx - hx, cz - hz], [cx + hx, cz - hz]], [[cx + hx, cz - hz], [cx + hx, cz + hz]], [[cx + hx, cz + hz], [cx - hx, cz + hz]], [[cx - hx, cz + hz], [cx - hx, cz - hz]]];
-      faces.forEach(([A, B], fi) => { const len = Math.hypot(B[0] - A[0], B[1] - A[1]), nu = Math.max(1, Math.round(len / .35)), nv = 4;
-        for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) { const t0 = a / nu, t1 = (a + 1) / nu, v0 = y0 + h * b / nv, v1 = y0 + h * (b + 1) / nv, u = (t0 + t1) / 2 * len, v = (b + .5) / nv;
-          const k = (.55 + BFX.vnoise(u * 1.3 + seed + fi * 9, v * 5) * .35 + BFX.vnoise(u * 7 + seed, v * 1.5 + fi) * .12) * (.8 + .4 * v) * (BFX.vnoise(u * 2 + seed, v * 25 + fi) > .84 ? 1.3 : 1);
-          const c = BFX.mixc([base[0] * k, base[1] * k, base[2] * k], SANDC, v < .3 ? .22 * BFX.vnoise(u * 3 + seed, 4) : 0);
-          mb.quad([A[0] + (B[0] - A[0]) * t0, v0, A[1] + (B[1] - A[1]) * t0], [A[0] + (B[0] - A[0]) * t1, v0, A[1] + (B[1] - A[1]) * t1], [A[0] + (B[0] - A[0]) * t1, v1, A[1] + (B[1] - A[1]) * t1], [A[0] + (B[0] - A[0]) * t0, v1, A[1] + (B[1] - A[1]) * t0], c, [1, 0], ref); } }); }
-    const along = sx >= sz, L = along ? sx : sz, W = along ? sz : sx, nl = Math.max(1, Math.round(L / .45)), nw = Math.max(2, Math.round(W / .14)), dl = L / nl, dw = W / nw, yt = y0 + h + .002;
-    for (let a = 0; a < nl; a++) for (let b = 0; b < nw; b++) {
-      const u = -L / 2 + (a + .5) * dl, v = -W / 2 + (b + .5) * dw, x = cx + (along ? u : v), z = cz + (along ? v : u);
-      const grain = BFX.vnoise(v * 14 + seed, u * .55 + seed * 2), ring = Math.sin(v * 22 + BFX.vnoise(u * .4, v * 3 + seed) * 5) * .5 + .5;
-      let k = .8 + grain * .35 + ring * .16; const edge = Math.min(b, nw - 1 - b) === 0 ? 1.22 : 1;                  /* worn, lighter edge */
-      const scratch = BFX.vnoise(u * 3 + seed, v * 40) > .83 ? 1.28 : 1; k *= edge * scratch;
-      let c = [base[0] * k, base[1] * k, base[2] * k]; const endd = Math.min(a, nl - 1 - a) === 0 ? .5 : 0;
-      c = BFX.mixc(c, SANDC, Math.min(.6, endd * .6 + (BFX.vnoise(u * 2 + seed, v * 5) > .68 ? .3 : 0)));                   /* dust gathers in the corners */
-      const q = [[x - (along ? dl : dw) / 2, yt, z - (along ? dw : dl) / 2], [x + (along ? dl : dw) / 2, yt, z - (along ? dw : dl) / 2], [x + (along ? dl : dw) / 2, yt, z + (along ? dw : dl) / 2], [x - (along ? dl : dw) / 2, yt, z + (along ? dw : dl) / 2]];
-      mb.quad(q[0], q[1], q[2], q[3], c, [1, 0], [x, yt - 1, z]);
-    }
-  }
-  /* the faded stamp in the middle of a rolling area: a ring, four ticks and two bars */
-  const trayMark = d => (x, z) => { const r = Math.hypot(x, z), a = Math.atan2(z, x); let m = 0; if (Math.abs(r - d * .3) < .09) m = 1; if (Math.abs(r - d * .4) < .05) m = Math.max(m, .8); if (r > d * .3 && r < d * .46 && Math.abs(((a / (Math.PI / 2)) % 1 + 1) % 1 - .5) > .46) m = 1; if (Math.abs(z) < .07 && Math.abs(x) > d * .48 && Math.abs(x) < d * 1.5) m = 1; if (r < .5 && Math.abs(Math.abs(x) - Math.abs(z)) < .09) m = .9; return m; };
-  function buildTrays() {
-    freeMesh(BF3D.trays); BF3D.trays = null; freeMesh(BF3D.traySand); BF3D.traySand = null; if (!BF3D.R || !BF3D.map) return; const mb = new BFX.MB(), dec = new BFX.MB(), rng = BFX.mulberry(7731);
-    const frame = (cx, cz, w, d, felt, o) => {
-      const y0 = .02, x0 = cx - w / 2, z0 = cz - d / 2, sd = Math.abs(cx * 3 + cz * 7) % 50;
-      BFX.box(mb, cx, y0 - .06, cz, w, .1, d, 0, BFX.shade(felt, .6), [1, 0]);
-      texFloor(mb, cx, cz, w, d, y0 + .045, felt, { seed: sd, mark: o && o.mark, markCol: o && o.markCol, markA: o && o.markA });
-      for (const [ax, az, sx, sz] of [[cx, z0 - .3, w + 1.2, .6], [cx, z0 + d + .3, w + 1.2, .6], [x0 - .3, cz, .6, d], [x0 + w + .3, cz, .6, d]]) woodBar(mb, ax, az, sx, sz, .9, y0, sd + ax);
-      /* corner brackets with bolts, and a bolt every couple of inches along the long rails */
-      const IRON = [.2, .18, .16], BOLT = [.42, .36, .27], top = y0 + .92;
-      for (const [sx2, sz2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const px = cx + sx2 * (w / 2 + .3), pz = cz + sz2 * (d / 2 + .3);
-        BFX.box(mb, px - sx2 * .28, top, pz, .9, .05, .3, 0, IRON, [.6, .7]); BFX.box(mb, px, top, pz - sz2 * .28, .3, .05, .9, 0, IRON, [.6, .7]);
-        for (const [bx, bz] of [[px - sx2 * .6, pz], [px, pz - sz2 * .6], [px, pz]]) BFX.tube(mb, [bx, top + .05, bz], [bx, top + .13, bz], .09, .07, 6, BOLT, [.5, .8], true);
-      }
-      for (const sgn of [-1, 1]) for (let bx = x0 + 2.4; bx < x0 + w - 1.2; bx += 2.4) BFX.tube(mb, [bx, top, cz + sgn * (d / 2 + .3)], [bx, top + .07, cz + sgn * (d / 2 + .3)], .07, .06, 6, BOLT, [.5, .8], true);
-      /* sand drifted against the outside of the frame, feathered out in soft layers so it melts into the floor */
-      for (let i = 0, n = Math.round((w + d) * .8); i < n; i++) {
-        const side = Math.floor(rng() * 4), t = rng(); let px, pz;
-        if (side === 0) { px = x0 - .6 + t * (w + 1.2); pz = z0 - .8 - rng() * .5; } else if (side === 1) { px = x0 - .6 + t * (w + 1.2); pz = z0 + d + .8 + rng() * .5; } else if (side === 2) { px = x0 - .8 - rng() * .5; pz = z0 + t * d; } else { px = x0 + w + .8 + rng() * .5; pz = z0 + t * d; }
-        const rx = .5 + rng() * .9, rz = .35 + rng() * .55, c = BFX.vary(SANDC, rng, .1);
-        for (let L = 0; L < 5; L++) { const f = 1 - L * .17; BFX.ground(dec, px, pz, rx * f * 1.5, rz * f * 1.5, 12, c, [.1, 0], .03 + L * .002, null, rng, .35); }
-      }
+    g.putImageData(img, 0, 0); g.save(); g.scale(s, s); g.lineCap = 'butt';
+    const acc = blue ? 'rgba(92,140,214,' : 'rgba(214,96,82,', ink = 'rgba(196,204,212,', line = (a, lw) => { g.strokeStyle = ink + a + ')'; g.lineWidth = lw; };
+    const brackets = (ins, L, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; for (const [cx, cy, sx, sy] of [[ins, ins, 1, 1], [w - ins, ins, -1, 1], [w - ins, d - ins, -1, -1], [ins, d - ins, 1, -1]]) { g.beginPath(); g.moveTo(cx, cy + sy * L); g.lineTo(cx, cy); g.lineTo(cx + sx * L, cy); g.stroke(); } };
+    const stencil = (text, x, y, hgt, col, align) => {
+      /* stencilled lettering, worn: drawn on its own layer, specks knocked out, then laid onto the floor */
+      const lc = document.createElement('canvas'), fs = Math.round(hgt * s); g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      const lg = lc.getContext('2d'); lg.font = `700 ${fs}px ${TRAY_FONT}`; const sp = fs * .16, tw = [...text].reduce((a, ch) => a + lg.measureText(ch).width + sp, -sp);
+      lc.width = Math.ceil(tw + 8); lc.height = Math.ceil(fs * 1.3); lg.font = `700 ${fs}px ${TRAY_FONT}`; lg.fillStyle = col; lg.textBaseline = 'middle';
+      let cx = 4; for (const ch of text) { lg.fillText(ch, cx, lc.height / 2); cx += lg.measureText(ch).width + sp; }
+      lg.globalCompositeOperation = 'destination-out'; lg.fillStyle = '#000';
+      for (let q = 0, n = Math.round(lc.width * lc.height / 160); q < n; q++) { const r = rng() * fs * .03 + .5; lg.globalAlpha = .35 + rng() * .65; lg.beginPath(); lg.arc(rng() * lc.width, rng() * lc.height, r, 0, 6.2832); lg.fill(); }
+      for (let q = 0; q < text.length * .6; q++) { lg.globalAlpha = .5; lg.fillRect(rng() * lc.width, rng() * lc.height, fs * (.2 + rng() * .5), Math.max(1, fs * .03)); }
+      const X = x * s - (align === 'center' ? lc.width / 2 : align === 'right' ? lc.width : 0), Y = y * s - lc.height / 2; g.drawImage(lc, Math.round(X), Math.round(Y)); g.restore();
     };
-    for (const k of ['player', 'ai']) {
-      const t = TRAY[k], m = matsOf(k), blue = (typeof hotBlue === 'function') ? hotBlue(k) : k === 'player', tint = blue ? [.05, .09, .2] : [.2, .06, .05];
-      frame(t.x, t.z, t.w, t.d, FELT, { mark: trayMark(t.d), markCol: [.6, .55, .38] }); const matMark = w => (x, z) => { let m = 0; for (const sx of [-1, 1]) { const dx = x - sx * (w / 2 - 1.7), r = Math.hypot(dx, z); if (Math.abs(r - 1.05) < .1 || (r < 1.05 && (Math.abs(dx) < .09 || Math.abs(z) < .09) && r > .35)) m = 1; } return m; };
-      frame(m.res.x, m.res.z, m.res.w, m.res.d, tint, { markA: .55, markCol: [.8, .74, .55], mark: matMark(m.res.w) }); frame(m.trn.x, m.trn.z, m.trn.w, m.trn.d, tint, { markA: .55, markCol: [.8, .74, .55], mark: matMark(m.trn.w) });
+    if (kind === 'dice') {
+      line(.22, .035); g.strokeRect(.28, .28, w - .56, d - .56);
+      /* inch rulers along both long edges */
+      for (let i = 1; i < w; i++) { const L = i % 6 === 0 ? .42 : i % 3 === 0 ? .3 : .18; line(i % 6 === 0 ? .4 : .26, .03); g.beginPath(); g.moveTo(i, .28); g.lineTo(i, .28 + L); g.moveTo(i, d - .28); g.lineTo(i, d - .28 - L); g.stroke(); }
+      const cx = w / 2, cy = d / 2 + .25, R1 = d * .27, R2 = d * .36;
+      line(.3, .04); g.beginPath(); g.arc(cx, cy, R1, 0, 6.2832); g.stroke();
+      line(.2, .025); g.beginPath(); g.arc(cx, cy, R2, 0, 6.2832); g.stroke(); g.beginPath(); g.arc(cx, cy, R1 * .35, 0, 6.2832); g.stroke();
+      line(.3, .05); for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(cx + Math.cos(a) * (R1 - .12), cy + Math.sin(a) * (R1 - .12)); g.lineTo(cx + Math.cos(a) * (R2 + .1), cy + Math.sin(a) * (R2 + .1)); g.stroke(); }
+      line(.16, .025); g.beginPath(); g.moveTo(cx - R2 - 2.2, cy); g.lineTo(cx - R1 * .45, cy); g.moveTo(cx + R1 * .45, cy); g.lineTo(cx + R2 + 2.2, cy); g.moveTo(cx, cy - R2 - .2); g.lineTo(cx, cy - R1 * .45); g.moveTo(cx, cy + R1 * .45); g.lineTo(cx, cy + R2 + .2); g.stroke();
+      for (let q = 0; q < 72; q++) { const a = q / 72 * 6.2832, L = q % 6 === 0 ? .16 : .08; line(.2, .02); g.beginPath(); g.moveTo(cx + Math.cos(a) * R2, cy + Math.sin(a) * R2); g.lineTo(cx + Math.cos(a) * (R2 - L), cy + Math.sin(a) * (R2 - L)); g.stroke(); }
+      brackets(.55, .7, ink + '.34)', .05);
+      stencil('DICE TRAY', cx, 1.0, .64, 'rgba(214,220,226,.55)', 'center');
+    } else {
+      const stripe = kind === 'trn';
+      if (stripe) {
+        /* hazard band round the transport bay, muted ochre on near-black */
+        const bw = .34; g.save(); g.beginPath(); g.rect(0, 0, w, d); g.rect(bw, bw, w - bw * 2, d - bw * 2); g.clip('evenodd');
+        g.fillStyle = 'rgba(12,13,14,.85)'; g.fillRect(0, 0, w, d); g.fillStyle = 'rgba(150,122,52,.55)';
+        for (let x = -d; x < w + d; x += .7) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + .35, 0); g.lineTo(x + .35 + d, d); g.lineTo(x + d, d); g.closePath(); g.fill(); }
+        g.restore(); g.strokeStyle = acc + '.55)'; g.lineWidth = .05; g.strokeRect(.46, .46, w - .92, d - .92);
+      } else {
+        g.strokeStyle = acc + '.5)'; g.lineWidth = .07; g.strokeRect(.3, .3, w - .6, d - .6);
+        /* faint 2" registration crosses, handy for judging spacing */
+        line(.1, .025); for (let x = 2; x < w - 1; x += 2) for (let y = 2; y < d - 1; y += 2) { g.beginPath(); g.moveTo(x - .12, y); g.lineTo(x + .12, y); g.moveTo(x, y - .12); g.lineTo(x, y + .12); g.stroke(); }
+      }
+      brackets(stripe ? .7 : .55, .6, ink + '.3)', .045);
+      stencil(stripe ? 'TRANSPORTS' : 'RESERVES / DEEP STRIKE', stripe ? .95 : .85, stripe ? 1.08 : .98, .62, 'rgba(214,220,226,.52)', 'left');
+      g.fillStyle = acc + '.6)'; g.fillRect(w - (stripe ? 1.9 : 1.75), stripe ? .92 : .82, 1, .16);
     }
-    BF3D.trays = BF3D.R.upload(mb, 'solid'); BF3D.trays.hidden = !BF3D.opt.dice;
-    if (dec.I.length) { BF3D.traySand = BF3D.R.upload(dec, 'decal'); BF3D.traySand.on = !!BF3D.opt.dice; }
+    g.restore(); TRAY_TX.set(key, cv); return cv;
+  }
+  /* a closed bevelled rim round a well: the profile runs from the outside (s 0) over a chamfered top and down a sloped inner face (s 1);
+     t gives the wall thickness on each side, so neighbouring wells meet in a shared divider with mitred corners */
+  const RIM = [[0, 0], [0, .84], [.1, 1], [.44, 1], [.9, .16], [1, .1], [1, 0]];
+  function rimWell(mb, x0, z0, x1, z1, t, h, yb) {
+    const ring = s => [x0 - (1 - s) * t.l, z0 - (1 - s) * t.n, x1 + (1 - s) * t.r, z1 + (1 - s) * t.f], cols = [GUN, GUNE, GUNT, shade3(GUN, .85), GUN, GUN];
+    for (let i = 0; i < RIM.length - 1; i++) {
+      const [s0, f0] = RIM[i], [s1, f1] = RIM[i + 1], A = ring(s0), B = ring(s1), y0 = yb + h * f0, y1 = yb + h * f1, nx = -(f1 - f0) * h, ny = s1 - s0, col = cols[i];
+      const sides = [[[A[0], A[1]], [A[2], A[1]], [B[2], B[1]], [B[0], B[1]], [0, 1]], [[A[2], A[1]], [A[2], A[3]], [B[2], B[3]], [B[2], B[1]], [-1, 0]], [[A[2], A[3]], [A[0], A[3]], [B[0], B[3]], [B[2], B[3]], [0, -1]], [[A[0], A[3]], [A[0], A[1]], [B[0], B[1]], [B[0], B[3]], [1, 0]]];
+      for (const [p, q, r, u, inw] of sides) {
+        const P = [p[0], y0, p[1]], Q = [q[0], y0, q[1]], Rr = [r[0], y1, r[1]], U = [u[0], y1, u[1]], mx = (P[0] + Q[0] + Rr[0] + U[0]) / 4, my = (y0 + y1) / 2, mz = (P[2] + Q[2] + Rr[2] + U[2]) / 4, L = Math.hypot(nx, ny) || 1;
+        const ref = [mx - inw[0] * nx / L, my - ny / L, mz - inw[1] * nx / L];
+        mb.quad(P, Q, Rr, U, col, GUNM, ref);
+      }
+    }
+    /* panel seams across the top of the rim every few inches */
+    const T = ring(.27), yt = yb + h + .004, seam = [.025, .027, .03];
+    for (let x = x0 + 3; x < x1 - 1.5; x += 3) for (const [za, zb] of [[T[1] - t.n * .2, T[1] + t.n * .2], [T[3] - t.f * .2, T[3] + t.f * .2]]) mb.quad([x - .02, yt, za], [x + .02, yt, za], [x + .02, yt, zb], [x - .02, yt, zb], seam, [1, 0], [x, yt - 1, (za + zb) / 2]);
+  }
+  /* a floor print laid into a well; uv corners turn half a circle when the view is flipped, so labels always read the right way up */
+  function trayFloor(mb, x0, z0, x1, z1, y, cv) {
+    const TX = mb.tx || (mb.tx = new Map()); let b = TX.get(cv); if (!b) { b = { P: [], N: [], UV: [], M: [], I: [], n: 0 }; TX.set(cv, b); }
+    const f = !!BF3D.trayFlip, uv = f ? [[1, 1], [0, 1], [0, 0], [1, 0]] : [[0, 0], [1, 0], [1, 1], [0, 1]], P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], i0 = b.n;
+    P.forEach((p, k) => { b.P.push(p[0], y, p[1]); b.N.push(0, 1, 0); b.UV.push(uv[k][0], uv[k][1]); b.M.push(.02, 0); });
+    b.I.push(i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2); b.n += 4;
+  }
+  function trayShow(on) { for (const m of [BF3D.trays].concat(BF3D.trays && BF3D.trays.sub || [])) if (m) m.hidden = !on; }
+  function buildTrays() {
+    freeMesh(BF3D.trays); BF3D.trays = null; freeMesh(BF3D.traySand); BF3D.traySand = null; if (!BF3D.R || !BF3D.map) return; const mb = new BFX.MB();
+    if (!trayFontWait && document.fonts && document.fonts.load) { trayFontWait = true; try { if (!document.fonts.check(`700 40px ${TRAY_FONT}`)) document.fonts.load(`700 40px "Barlow Condensed"`).then(f => { if (f && f.length) { TRAY_TX.clear(); if (BF3D.on && BF3D.R) { buildTrays(); BF3D.dirty = true; kick(); } } }).catch(() => { }); } catch (e) { } }
+    const yb = -.05, yf = .07, HD = 1.15, HM = .55, gap = .02;
+    for (const k of ['player', 'ai']) {
+      const t = TRAY[k], m = matsOf(k), blue = (typeof hotBlue === 'function') ? hotBlue(k) : k === 'player', zA = t.z - t.d / 2, zB = t.z + t.d / 2, inner = t.z > BH / 2;
+      /* the wall on the table side reaches the black skirt round the board (which ends 1.2" out), so the strip sits flush */
+      const tBoard = Math.max(.5, (inner ? zA - (BH + 1.2) : -1.2 - zB) - gap), tOut = .8, tn = inner ? tBoard : tOut, tf = inner ? tOut : tBoard;
+      const wells = [['res', m.res, HM], ['dice', { x: t.x, w: t.w }, HD], ['trn', m.trn, HM]].map(([kind, r, h]) => ({ kind, x0: r.x - r.w / 2, x1: r.x + r.w / 2, h }));
+      const xL = Math.min(-1.2, wells[0].x0 - .6), xR = Math.max(BW + 1.2, wells[2].x1 + .6);
+      wells.forEach((wl, i) => {
+        const l = i === 0 ? wl.x0 - xL : (wl.x0 - wells[i - 1].x1) / 2, r = i === 2 ? xR - wl.x1 : (wells[i + 1].x0 - wl.x1) / 2;
+        rimWell(mb, wl.x0, zA, wl.x1, zB, { l, r, n: tn, f: tf }, wl.h, yb);
+        trayFloor(mb, wl.x0, zA, wl.x1, zB, yf, trayTex(wl.kind, wl.x1 - wl.x0, t.d, blue));
+      });
+      BFX.box(mb, (xL + xR) / 2, yb, t.z + (tf - tn) / 2, xR - xL, yf - yb - .005, t.d + tn + tf, 0, [.03, .032, .035], [1, 0]);
+    }
+    BF3D.trays = BF3D.R.upload(mb, 'solid'); trayShow(!!BF3D.opt.dice);
   }
   /* quaternions [x,y,z,w] */
   const qAx = (ax, a) => { const s = Math.sin(a / 2), l = Math.hypot(ax[0], ax[1], ax[2]) || 1; return [ax[0] / l * s, ax[1] / l * s, ax[2] / l * s, Math.cos(a / 2)]; };
@@ -21219,7 +21553,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
     const t = now - DICE.t0; let moving = false; const mb = new BFX.MB(), S = DICE.S;
     for (const d of DICE.list) {
       const u = Math.max(0, Math.min(1, (t - d.delay) / d.dur)); if (u < 1) moving = true;
-      const e = ease(u), x = d.sx + (d.ex - d.sx) * e, z = d.sz + (d.ez - d.sz) * e, y = S / 2 + .02 + (u < 1 ? 5.5 * Math.pow(1 - u, 2) * Math.abs(Math.cos(2.5 * Math.PI * u)) : 0);
+      const e = ease(u), x = d.sx + (d.ex - d.sx) * e, z = d.sz + (d.ez - d.sz) * e, y = S / 2 + .07 + (u < 1 ? 5.5 * Math.pow(1 - u, 2) * Math.abs(Math.cos(2.5 * Math.PI * u)) : 0);
       const q = qMul(qAx(d.ax, d.spin * (1 - e)), d.qf);
       dieMesh(mb, [x, y, z], q, S, d.body, d.pip);
     }
@@ -21262,7 +21596,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || 'null'); if (o) for (const k of Object.keys(BF3D.opt)) if (typeof o[k] === 'boolean') BF3D.opt[k] = o[k]; } catch (e) { }
   function applyOpts() {
     const o = BF3D.opt; if (BF3D.zm) BF3D.zm.on = o.zones; if (BF3D.om) BF3D.om.on = o.objs; if (BF3D.gm) BF3D.gm.on = GRID1.on;
-    if (BF3D.trays) BF3D.trays.hidden = !o.dice; if (BF3D.traySand) BF3D.traySand.on = !!o.dice; if (BF3D.diceMesh) BF3D.diceMesh.hidden = !o.dice;
+    if (BF3D.trays) trayShow(!!o.dice); if (BF3D.traySand) BF3D.traySand.on = !!o.dice; if (BF3D.diceMesh) BF3D.diceMesh.hidden = !o.dice;
     document.querySelectorAll('#b-3dbar [data-o]').forEach(b => b.setAttribute('aria-pressed', o[b.dataset.o]));
     BF3D.dirty = true; kick();
   }
@@ -29096,6 +29430,34 @@ JOINT_OPS.sniper2 = { id: 'sniper2', name: 'Deadly Sniper 2: Flank the Sniper', 
   how: 'The Sniper NPO sits in its nest in Stronghold B; up to 90 wounds of other NPOs are spread through the NPO half of the board. Your operatives escape by reaching the NPO (right) killzone edge. The battle ends when none of your operatives are left: you win if more than 50% escaped. Reinforcements: if half the NPOs (not the Sniper) are down, two (or one Heavy) return in the stronghold within 6" of the NPO edge. Not simulated: Reserve set-up, and the campaign link to mission 3.' };
 JOINT_OPS.sniper3 = { id: 'sniper3', name: 'Deadly Sniper 3: Sniper Surrounded', win: 'stronghold', short: 'Take Stronghold B: more APL wholly inside it than the NPOs when the battle ends.', limit: 90, reinf: 'edges', reinfFrom: 3, sniper: true, layout: 'stronghold', npoZone: 'stronghold', defend: true,
   how: 'The Sniper NPO and up to 90 wounds of other NPOs hold Stronghold B, and they stay to defend it. No Escape: when one of your operatives wholly inside the stronghold shoots an NPO also wholly inside it, its ranged weapons have Seek Light (so the Sniper can be targeted). At the end of any turning point after the third you may end the battle; it also ends if your team is wiped out. You win if the total APL of your operatives wholly inside the stronghold is greater than the NPOs\'. Reinforcements from turning point 3: if half the NPOs (not the Sniper) are down, two (or one Heavy) return within 4" of the centre of a random NPO killzone edge. Not simulated: Flanking Forces set-up and the barricade.' };
+/* mission briefings for the PVE picker: story, objectives, deployment and what the app leaves out */
+const JOINT_INFO = {
+  breach: { pack: 'Joint Ops (core rules)', desc: 'Your kill team breaks into a position held by a garrison of non-player operatives. There is nothing to grab or hold: clear the area.',
+    obj: ['Win: every NPO is incapacitated.', 'Lose: all your operatives are incapacitated.', 'No turning point limit: the battle lasts until one side is gone.', 'NPO force: up to 90 wounds. No reinforcements.'],
+    setup: ['The NPOs set up first, with a Conceal order, wholly within the NPO drop zone (the right-hand 3"), spread out and in cover from your drop zone where possible.', 'Then you set up your whole kill team wholly within your drop zone (the left-hand 3"), with Conceal orders.', 'Initiative is rolled at the start of every turning point, including the first; if the NPOs win, they always take it.'],
+    notSim: ['The printed Breach map: any of the app\'s killzones is used instead.'] },
+  sabotage: { pack: 'Joint Ops (core rules)', desc: 'The objective markers are enemy installations. Get operatives onto them and wreck them while the garrison keeps calling in more troops.',
+    obj: ['Win: every objective marker is sabotaged.', 'Sabotage (1 AP): an objective marker you control that is not sabotaged yet. Not in turning point 1, and not while within control range of an enemy.', 'Lose: all your operatives are incapacitated.', 'Reinforcements: at the start of each Strategy phase, if half the NPOs are incapacitated, two of them (not Heavies) or one Heavy return in cover within 3" of a Reinforcement (R) marker.', 'NPO force: up to 90 wounds. No turning point limit.'],
+    setup: ['The NPOs set up first, with a Conceal order, wholly within the NPO drop zone, spread out and in cover from your drop zone where possible.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['The printed Sabotage map: the app places the two R markers near the corners of the NPO drop zone.'] },
+  escape: { pack: 'Joint Ops (core rules)', desc: 'Your team is cut off behind enemy lines. Break through the enemy position and get out the far side.',
+    obj: ['Escape: an operative that reaches the NPO (right-hand) killzone edge escapes and leaves the board.', 'The battle ends when none of your operatives are left on the board. Win if more than half of them escaped; otherwise you lose.', 'Reinforcements: at the start of each Strategy phase, if half the NPOs are incapacitated, two of them (not Heavies) or one Heavy return in the NPO drop zone, in cover and more than 6" from your operatives.', 'NPO force: up to 77 wounds. No turning point limit.'],
+    setup: ['The NPOs set up first, with a Conceal order, wholly within the NPO drop zone, spread out and in cover from your drop zone where possible.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Moving wholly over the edge: the app counts an operative as escaped when its base reaches the edge, as the board has no space beyond it.'] },
+  sniper1: { pack: 'Deadly Sniper mission pack, mission 1', desc: 'An assault on an enemy stronghold has faltered, and a senior officer lies wounded and pinned down by sniper fire. Brave the sharpshooter, repel the enemy and get the officer back to safety.',
+    obj: ['Pick Up Marker (1 AP) on the wounded officer (marker 1). Its carrier\'s weapons hit 1 worse. If the carrier is incapacitated, the officer is dropped where it fell.', 'Your operatives can escape over your own (left-hand) killzone edge.', 'Win: the carrier escapes with the officer. The battle ends when none of your operatives are left on the board.', 'Lose: an NPO is within 2" of the officer at the start of a turning point and, at its end, an NPO is still within 2" and none of your operatives are within 6" of it. You also lose if the officer is never carried off.', 'The Sniper: it never moves or activates. Whenever an NPO would activate, a loaded Sniper shoots instead (targets cannot be obscured from its nest), then reloads after D6 of your activations. It also reloads at the start of every turning point.', 'Reinforcements: if half the NPOs (not the Sniper) are incapacitated, two (or one Heavy) return in the stronghold within 6" of the NPO edge.', 'NPO force: the Sniper plus up to 90 wounds.'],
+    setup: ['The Sniper sets up in its nest in the middle of Stronghold B.', 'The other NPOs set up with a Conceal order wholly within Stronghold B, each either out of sight of your drop zone or in cover from it.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Killzone: Volkus and its mission map: a stand-in board with a walled Stronghold B is used.', 'The Vantage height: the Sniper sees from points around its nest instead.', 'Equipment for your team.'] },
+  sniper2: { pack: 'Deadly Sniper mission pack, mission 2', desc: 'The enemy sniper continues to take a toll on your allies. Break through to flank its position, by stealth or by force.',
+    obj: ['Escape: an operative that reaches the NPO (right-hand) killzone edge escapes and leaves the board.', 'The battle ends when none of your operatives are left on the board. Win if more than half of them escaped; otherwise you lose.', 'The Sniper shoots instead of an NPO activation whenever it is loaded (see Sniper\'s Alley), then reloads after D6 of your activations.', 'Reinforcements: if half the NPOs (not the Sniper) are incapacitated, two (or one Heavy) return in the stronghold within 6" of the NPO edge.', 'NPO force: the Sniper plus up to 90 wounds.'],
+    setup: ['The Sniper sets up in its nest in Stronghold B.', 'The other NPOs set up with a Conceal order wholly within the NPO drop zone (the app uses the NPO side of the board from 19" across), spread out and either out of sight of your drop zone or in cover from it.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Reserve: setting operatives up off the board to arrive in the first Firefight phase, and operatives lost in mission 1 starting in reserve.', 'Only the left half of the NPO edge counts for escaping in the pack; the app accepts the whole edge.', 'Killzone: Volkus: a stand-in board is used.'] },
+  sniper3: { pack: 'Deadly Sniper mission pack, mission 3', desc: 'You have the sniper surrounded, but it is still deadly. The enemy are trapped in their last strongpoint: fight through the defenders and put an end to the target.',
+    obj: ['Win: when the battle ends, the total APL of your operatives wholly within Stronghold B is greater than that of the NPOs in it. Otherwise you lose.', 'At the end of any turning point after the third you may choose to end the battle. It also ends if all your operatives are incapacitated.', 'No Escape: when one of your operatives wholly inside the stronghold shoots an NPO also wholly inside it, its ranged weapons have Seek Light, so the Sniper can be targeted.', 'Defend the Stronghold: the NPOs stay inside the stronghold until your operatives come within 6" of it.', 'Reinforcements from turning point 3: if half the NPOs (not the Sniper) are incapacitated, two (or one Heavy) return within 4" of the centre of a random NPO killzone edge.', 'NPO force: the Sniper plus up to 90 wounds.'],
+    setup: ['The Sniper sets up in its nest in Stronghold B.', 'The other NPOs set up with a Conceal order wholly within Stronghold B, each either out of sight of your drop zone or in cover from it.', 'Then you set up your whole kill team wholly within your drop zone, with Conceal orders.', 'Initiative is rolled at the start of every turning point; if the NPOs win, they always take it.'],
+    notSim: ['Flanking Forces: operatives that escaped over the NPO edge in mission 2 set up on the other side of the map.', 'The barricade in the centre of the stronghold.', 'Killzone: Volkus: a stand-in board is used.'] },
+};
+KT.JOINT_INFO = JOINT_INFO;
 const SNIPER_CARD = { k: 'sniper', name: 'Sniper', beh: 'sniper', apl: 1, move: 0, save: 3, w: 12, base: 32, ab: ['sniperNest'],
   weapons: [wp('Sniper rifle', 'r', 4, 2, 3, 3, 'Devastating 3,Heavy,Silent'), wp('Gun butt', 'm', 3, 4, 2, 3, '')] };
 KT.JOINT_OPS = JOINT_OPS; KT.SH_BOX = SH_BOX;
@@ -29978,6 +30340,15 @@ KT.run = () => runBattle();
 
 async function deployment() {
   G.phase = 'deploy';
+  if (G.joint) {
+    /* Joint Ops: the NPOs are set up first, as the mission describes; then the player(s) set up the whole kill team. Initiative is rolled in each Strategy phase. */
+    const npos = G.ops.filter(o => o.side === 1 && !o.placed), mine = G.ops.filter(o => o.side === 0 && !o.placed);
+    log(1, 'The NPOs set up first, with Conceal orders, in cover from your drop zone where possible.', 'sys');
+    await ctl(1).deploy(G, 1, npos); touch(); await pause(250);
+    log(0, 'Set up your whole kill team in your drop zone.', 'sys');
+    await ctl(0).deploy(G, 0, mine); touch();
+    return;
+  }
   G.init = Math.floor(RNG() * 2); log(G.init, `${sidesName(G.init)} has initiative and deploys first.`, 'sys');
   const rem = [0, 1].map(s => G.ops.filter(o => o.side === s && !o.placed));
   const chunk = rem.map(r => Math.ceil(r.length / 3));
@@ -29993,8 +30364,10 @@ async function deployment() {
 
 async function strategyPhase() {
   G.phase = 'strategy';
-  if (G.tp > 1) {
-    const a = d6(), b = d6(); let w = a > b ? 0 : b > a ? 1 : other(G.init);
+  if (G.tp > 1 || G.joint) {
+    let a = d6(), b = d6();
+    if (G.tp === 1) while (a === b) { a = d6(); b = d6(); }   /* Joint Ops: first turning point roll-off, re-rolled on a tie */
+    let w = a > b ? 0 : b > a ? 1 : other(G.init);
     log(w, `Initiative roll: ${a} vs ${b}. ${sidesName(w)} takes initiative.`, 'sys'); G.init = w;
   }
   if (G.tp === 1) { G.cp[0] += 1; G.cp[1] += 1; }
@@ -31117,11 +31490,30 @@ function npoPriority(op) {
   });
   return [can ? 0 : 1, -threat, npoInCover(op) ? 1 : 0, near ? gap(op, near) : 99];
 }
+function npoDeploy(ops) {
+  const z = dropZone(1), zy0 = z.y0 || 0, zy1 = z.y1 == null ? H : z.y1, zd = dropZone(0);
+  const view = []; for (let y = 1; y < H; y += 2) for (const x of [zd.x0 + 0.6, zd.x1 - 0.6]) view.push({ x, y, r: 0.1, side: 0 });
+  for (const op of ops) {
+    let best = null, bs = -1e9;
+    for (let t = 0; t < 420; t++) {
+      const x = Math.round((z.x0 + op.r + RNG() * (z.x1 - z.x0 - 2 * op.r)) / CELL) * CELL, y = Math.round((zy0 + op.r + RNG() * (zy1 - zy0 - 2 * op.r)) / CELL) * CELL;
+      if (!deployOK(op, x, y)) continue;
+      const me = { x, y, r: op.r, side: 1 };
+      let hidden = true, covered = true;
+      for (const v of view) { const ti = terrainInfo(v, me); if (ti.vis) { hidden = false; if (!(ti.cover || ti.obscured)) { covered = false; break; } } }
+      let sc = (hidden ? 6 : covered ? 5 : 0) + RNG() * 0.8;
+      for (const m of G.ops) if (m !== op && alive(m) && m.side === 1) { const g = gap(me, m); if (g < 3) sc -= (3 - g) * 1.3; }
+      if (sc > bs) { bs = sc; best = [x, y]; }
+    }
+    if (best) placeOp(op, best[0], best[1]); else autoPlace(1, [op]);
+  }
+}
+KT.npoDeploy = npoDeploy;
 const NPO = {
   npo: true,
   async choose(g, side, prompt, options, aiPick) { return aiPick ? aiPick(options) : options[0].id; },
   async gambit() { return null; },
-  async deploy(g, side, ops) { autoPlace(side, ops); },
+  async deploy(g, side, ops) { npoDeploy(ops); },
   async activate(g, side, ready) {
     const op = ready.map(o => ({ o, k: npoPriority(o).concat([RNG()]) })).sort((a, b) => npoLex(a.k, b.k))[0].o;
     return { op, order: npoOrder(op) };
@@ -31705,18 +32097,33 @@ function uOptSelect(slot) {
   return `<div class="kt-form">${Object.keys(o).map(k => { const cur = (UI.cfg['opts' + slot] || {})[k] || o[k].def; return `<label>${uEsc(o[k].label)}<select data-act="opt" data-slot="${slot}" data-k="${k}">${o[k].values.map(v => `<option${v === cur ? ' selected' : ''}>${uEsc(v)}</option>`).join('')}</select></label>`; }).join('')}</div>`;
 }
 function uNpoList(id, limit) { const c = {}; npoOps(id, limit).forEach(o => { c[o.name] = (c[o.name] || 0) + 1; }); return Object.entries(c).map(([n, x]) => x + ' × ' + uEsc(n)).join(', '); }
+/* mission picker: Approved Ops as a button, every PvE mission in one "PVE" dropdown grouped by pack */
+function uMissionPicker(cur, act) {
+  const packs = {}; Object.values(JOINT_OPS).forEach(j => { const p = JOINT_INFO[j.id] ? JOINT_INFO[j.id].pack.replace(/, mission \d+$/, '') : 'Joint Ops'; (packs[p] = packs[p] || []).push(j); });
+  const joint = cur !== 'ao';
+  const opts = Object.entries(packs).map(([p, js]) => `<optgroup label="${uEsc(p)}">${js.map(j => `<option value="${j.id}"${j.id === cur ? ' selected' : ''}>${uEsc(j.name)}</option>`).join('')}</optgroup>`).join('');
+  return `<h3>Mission</h3><div class="kt-sub kt-mis"><button class="${joint ? '' : 'on'}" data-act="${act}" data-id="ao">Approved Ops: vs a kill team</button>
+  <label class="kt-tsel${joint ? ' on' : ''}">PVE <select data-act="${act}-sel"><option value=""${joint ? '' : ' selected'}>Choose a PvE mission…</option>${opts}</select></label></div>`;
+}
+function uMissionBrief(id) {
+  const J = JOINT_OPS[id], I = JOINT_INFO[id]; if (!J) return '';
+  if (!I) return `<p class="kt-note">${uEsc(J.how)}</p>`;
+  const li = a => `<ul class="kt-rules">${a.map(x => `<li>${uEsc(x)}</li>`).join('')}</ul>`;
+  return `<div class="kt-card kt-brief" style="border-left-color:${TEAMS.npo.color};margin:8px 0 12px"><h3>${uEsc(J.name)}</h3><small class="kt-note">${uEsc(I.pack)}</small>
+  <p>${uEsc(I.desc)}</p><h4>Objectives</h4>${li(I.obj)}<h4>Deployment</h4>${li(I.setup)}${I.notSim && I.notSim.length ? `<h4>Not simulated</h4>${li(I.notSim)}` : ''}
+  <p class="kt-note">NPOs are not the AI: each one follows its Brawler or Marksman behaviour from the Joint Ops rules.</p></div>`;
+}
 function uJointPick() {
   const c = UI.cfg, J = JOINT_OPS[c.mission];
   const sets = Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === c.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="npoSet" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, J.limit)} wounds)</b><span>${uEsc(n.blurb)}</span><span>${uNpoList(n.id, J.limit)}</span></button>`).join('');
   const tps = [[0, 'No limit (as written)'], [4, '4 turning points'], [6, '6 turning points']];
-  return `<p class="kt-note">${uEsc(J.how)} NPOs are not the AI: each one follows its Brawler or Marksman behaviour from the Joint Ops rules. Wounds limit: ${J.limit}.</p><div class="kt-grid" style="grid-template-columns:1fr">${sets}</div>
+  return `<p class="kt-note">Wounds limit: ${J.limit}${J.sniper ? ', plus the Sniper' : ''}.</p><div class="kt-grid" style="grid-template-columns:1fr">${sets}</div>
   <div class="kt-form"><label>Turning point limit<select data-act="jointTp">${tps.map(([v, l]) => `<option value="${v}"${+c.jointTp === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
 }
 function uPlay() {
   const c = UI.cfg, joint = c.mission !== 'ao';
   if (joint && c.mode === 'hot') c.mode = 'ai';
-  const missions = [['ao', 'Approved Ops: vs a kill team']].concat(Object.values(JOINT_OPS).map(j => [j.id, j.name + ' (PvE)']));
-  const misBar = `<h3>Mission</h3><div class="kt-sub">${missions.map(m => `<button class="${c.mission === m[0] ? 'on' : ''}" data-act="mission" data-id="${m[0]}">${uEsc(m[1])}</button>`).join('')}</div>`;
+  const misBar = uMissionPicker(c.mission, 'mission') + (joint ? uMissionBrief(c.mission) : '');
   if (joint) {
     const jm = [['ai', 'Play vs NPOs'], ['watch', 'Watch AI vs NPOs']];
     return `<div class="panel"><h2>Skirmish</h2>${misBar}
@@ -31760,9 +32167,8 @@ function uRulesTab() {
 }
 function uGuidedSetup() {
   const s = UI.gs, joint = s.mission !== 'ao' && JOINT_OPS[s.mission];
-  const missions = [['ao', 'Approved Ops: vs the AI']].concat(Object.values(JOINT_OPS).map(j => [j.id, j.name + ' (PvE)']));
-  const misBar = `<h3>Mission</h3><div class="kt-sub">${missions.map(m => `<button class="${s.mission === m[0] ? 'on' : ''}" data-act="gs-mis" data-id="${m[0]}">${uEsc(m[1])}</button>`).join('')}</div>`;
-  const npoPick = () => `<p class="kt-note">${uEsc(joint.how)}</p><div class="kt-grid" style="grid-template-columns:1fr">${Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === s.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="gs-npo" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, joint.limit)} wounds)</b><span>${uEsc(n.blurb)}</span></button>`).join('')}</div>`;
+  const misBar = uMissionPicker(s.mission || 'ao', 'gs-mis') + (joint ? uMissionBrief(s.mission) : '');
+  const npoPick = () => `<div class="kt-grid" style="grid-template-columns:1fr">${Object.values(NPO_SETS).map(n => `<button class="kt-pick${n.id === s.npoSet ? ' on' : ''}" style="border-left-color:${TEAMS.npo.color}" data-act="gs-npo" data-id="${n.id}"><b>${uEsc(n.name)} (${npoListWounds(n.id, joint.limit)} wounds)</b><span>${uEsc(n.blurb)}</span></button>`).join('')}</div>`;
   const side = i => { const t = TEAMS[s['team' + i]]; return `<div class="kt-pick on" style="border-left-color:${t.color}"><label class="kt-tsel">Team<select data-act="gs-team" data-slot="${i}">${uTeamOptions(s['team' + i])}</select></label><span>${uEsc(t.faction)} · ${t.ops.length} operatives</span><span>${uEsc(t.blurb)}</span></div>`; };
   return `<div class="panel"><h2>Guided game: set-up</h2>
   <p class="kt-note">Your coach will help you choose, or pick yourself. ${joint ? 'A Joint Ops mission: you against non-player operatives (NPOs) that follow fixed behaviours, until the mission is won or lost.' : 'The game is four turning points on a 30" × 22" board against the AI.'}</p>
@@ -32134,6 +32540,8 @@ function uChange(ev) {
   if (act === 'gs-team') { UI.gs['team' + el.getAttribute('data-slot')] = el.value; schedule(); return; }
   if (act === 'tsel') { const slot = el.getAttribute('data-slot'); UI.cfg['team' + slot] = el.value; UI.cfg['opts' + slot] = {}; uSave(CFG_KEY, UI.cfg); schedule(); return; }
   if (act === 'rsel') { UI.ruleTeam = el.value; schedule(); return; }
+  if (act === 'mission-sel' && el.value) { UI.cfg.mission = el.value; uSave(CFG_KEY, UI.cfg); schedule(); return; }
+  if (act === 'gs-mis-sel' && el.value) { UI.gs.mission = el.value; schedule(); return; }
   if (act === 'jointTp') { UI.cfg.jointTp = +el.value; uSave(CFG_KEY, UI.cfg); return; }
   if (el.getAttribute && el.getAttribute('data-act') === 'opt') {
     const slot = el.getAttribute('data-slot'); UI.cfg['opts' + slot] = Object.assign({}, UI.cfg['opts' + slot], { [el.getAttribute('data-k')]: el.value }); uSave(CFG_KEY, UI.cfg);

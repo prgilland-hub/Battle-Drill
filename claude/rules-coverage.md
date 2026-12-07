@@ -90,13 +90,12 @@ Pass 3 is in `app.html` after the pass 2 code (search for `rules coverage pass 3
 - Pact of Excess only stops you taking a Legions of Excess army, so it has no game effect.
 - Dark Pacts (Zarkan's Daemonkin): the rule says the unit *can* make a pact, takes the Leadership test first and then chooses. It is now skipped when a failed test (D3 mortal wounds) would probably wipe out a unit with 2 wounds or fewer left. The ability is chosen for the likely target: [LETHAL HITS] when the best weapon needs 5+ to wound, otherwise [SUSTAINED HITS 1]. Before, it always picked by the number of Attacks.
 
-**Still partly simulated (6):**
+**Still partly simulated (5):**
 
 | Patrol | Rule | What's missing |
 |---|---|---|
 | Sanguinary Spearhead | Show No Mercy | spent automatically for you when you have 2+ CP (the fall-back code can't stop for a question) |
 | Zarkan's Daemonkin | Daemonic Frenzy | same as Show No Mercy |
-| Vow-Sworn of Vedrenn | Bladeguard | always the attack option; the save re-roll option needs a new hook |
 | Kygharil's Protectors | Suppressing Storm | works for both sides; kept as partly because you are asked after every shooting attack |
 | Tristraen's Gilded Blades | From Golden Light | uses the engine's general reserve rule |
 | Callous Blades | Nimble Strikes | moves through enemy models; friendly models still block |
@@ -307,7 +306,7 @@ Regenerate: `node tools/rules-gaps/dump.js index.html /tmp/cp.json && python3 to
 | Enhancement | Divine Protection | yes |  |
 | Enhancement | Divine Endurance | yes | the unit near the Champion that needs it |
 | Ability | Deft Riposte | yes |  |
-| Ability | Bladeguard | partly | always takes the attack option (save re-rolls need a new hook) |
+| Ability | Bladeguard | yes | Hit rolls of 1 when it fights first in a turn, saving throws of 1 when it is attacked first (2026-12-07) |
 | Ability | Righteous Zeal | yes |  |
 | Ability | Exploit Their Cowardice | yes |  |
 
