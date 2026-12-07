@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* After-action report: play self-play games, then build the report for each saved record.
-   node tools/tests/aar.js [--app index.html] [--p cp-maggot-lords] [--a cp-frenzied-reavers] [--n 3] [--seed 1] [--shot dir] [--out records.json]
+   node tools/tests/aar.js [--app index.html] [--p cp-maggot-lords] [--a cp-frenzied-reavers] [--n 3] [--seed 1] [--shot dir] [--out records.json] [--lib lib.json --dets dets.json]
    Checks: every game saves a v2 record with turn snapshots and objective snapshots; the report and its text build without errors
    for the new record and for an old-style copy (new fields stripped); the game-over banner button opens the report.
    --shot saves screenshots of the report and of a game in Game records. Exit code 1 on a failed check. */
@@ -15,6 +15,7 @@ const drv = fs.readFileSync(path.join(__dirname, '..', 'sp', 'sp-page.js'), 'utf
   await p.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, 0, ...a); try { localStorage.clear(); } catch (e) { } });
   p.on('pageerror', e => errs.push(e.message.slice(0, 200)));
   await p.goto('http://t.local/'); await p.waitForFunction(() => typeof CP_BUILDS !== 'undefined' && typeof newGame === 'function');
+  if (A.lib && A.dets) { await p.evaluate(fs.readFileSync(path.join(__dirname, '..', 'incursion', 'gen-page.js'), 'utf8')); await p.evaluate(([l, d]) => { if (typeof IG !== 'undefined' && IG.load) IG.load(JSON.parse(l), JSON.parse(d)); }, [fs.readFileSync(A.lib, 'utf8'), fs.readFileSync(A.dets, 'utf8')]); }   /* library points: the report counts points instead of wounds */
   await p.evaluate(drv); await p.evaluate(() => { GREC.recAll = true; });
   for (let i = 0; i < N; i++) {
     const r = await p.evaluate(([pa, aa, role, seed]) => SP.play(pa, aa, role, { seed, maxMs: 240000, defReact: true }), [A.p || 'cp-maggot-lords', A.a || 'cp-frenzied-reavers', i % 2 ? 'defender' : 'attacker', seed0 + i]);
@@ -24,6 +25,7 @@ const drv = fs.readFileSync(path.join(__dirname, '..', 'sp', 'sp-page.js'), 'utf
       const out = { id: g.id, v: g.v, rounds: g.rounds, vp: g.sides.map(s => s.vp), kinds, objs: g.objs.length };
       try { for (const i of [0, 1]) { const M = AAR.model(g, i); AAR.html(g, i); const t = AAR.text(g, i); if (i === 0) { out.turning = M.turning.length; out.lost = M.lost.length; out.declined = M.declined.length; out.cpDeaths = M.cpDeaths.length; out.long = M.longCharges.length; out.tgt = M.targets.length; out.idle = M.idle.length; out.textLen = t.length; out.take = M.take.map(x => x.text); } } } catch (e) { out.err = 'new: ' + e.stack; }
       try { const old = JSON.parse(JSON.stringify(g)); delete old.v; delete old.objs; old.events = old.events.filter(e => !['tend', 'offer', 'chgTry', 'tgt'].includes(e.k)).map(e => { const x = Object.assign({}, e); delete x.os; delete x.near; delete x.ph; delete x.a; delete x.t; delete x.cp; return x; }); AAR.model(old, 0); AAR.html(old, 0); AAR.text(old, 0); } catch (e) { out.err = (out.err || '') + ' old: ' + e.stack; }
+      out.unit = AAR.model(g, 0).unit;
       return out;
     });
     console.log(`game ${i + 1}: ${r.winner} ${r.p}-${r.a} r${r.rounds}${r.err ? ' ERR ' + String(r.err).slice(0, 200) : ''}`);
