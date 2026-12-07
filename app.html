@@ -6574,7 +6574,7 @@ function hotView() {
   hotTheme();
   let top = false;
   try { if (G && G.roles) { const z = zoneOf('player'), ys = (z.pts || []).map(p => p[1]); top = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length < BH / 2 : (z.cy0 !== undefined ? z.cy0 : z.y + (z.h || 0) / 2) < BH / 2; } } catch (e) { }
-  if (typeof BF3D !== 'undefined' && BF3D) { BF3D.trayFlip = !!top; if (BF3D.cam) { BF3D.cam.yaw = top ? Math.PI : 0; BF3D.dirty = true; if (typeof kick === 'function') kick(); } BF3D.hotSeen = true; }
+  if (typeof BF3D !== 'undefined' && BF3D) { const flipCh = BF3D.trayFlip !== !!top; BF3D.trayFlip = !!top; if (flipCh && BF3D.buildTrays) try { BF3D.buildTrays(); } catch (e) { } if (BF3D.cam) { BF3D.cam.yaw = top ? Math.PI : 0; BF3D.dirty = true; if (typeof kick === 'function') kick(); } BF3D.hotSeen = true; }
 }
 function hotOverlay(title, sub, label) {
   return new Promise(res => {
@@ -20059,7 +20059,9 @@ function pieceDetail(solid, decal, rects, rng, H, key, tint) {
 function buildMap(spec) {
   const th = THEMES[spec.theme] || THEMES.desert, seed = spec.seed || 1, rng = mulberry(seed * 7919 + th.seed), rects = (spec.terrain || []).map(r => (r.poly || r.walls) ? r : Object.assign({}, r, { walls: ['top', 'left'] })), OB = spec.objs || [], OR = spec.objR || 3, sd = th.seed * 10.37;
   const mask = (x, z) => { let d = 99; for (const r of rects) d = Math.min(d, tdist(x, z, r)); for (const o of OB) d = Math.min(d, Math.hypot(x - o.x, z - o.y) - (OR + .6)); return sstep(.6, 4.2, d); };
-  const outD = (x, z) => Math.hypot(Math.max(-x, 0, x - BW), Math.max(-z, 0, z - BH)), H = (x, z) => th.amp * (spec.ampK == null ? 1 : spec.ampK) * (fbm(x * th.freq + sd, z * th.freq * 1.3 + sd) - .5) * 2.4 * mask(x, z) * (1 - sstep(.5, 4, outD(x, z)));
+  /* the ground stays flat under the tray strips beside the long edges, so it never pokes up through a tray floor */
+  const trayFlat = (x, z) => (x > -1.6 && x < BW + 1.6 && ((z > BH + .9 && z < BH + 10) || (z < -.9 && z > -10))) ? 0 : 1;
+  const outD = (x, z) => Math.hypot(Math.max(-x, 0, x - BW), Math.max(-z, 0, z - BH)), H = (x, z) => th.amp * (spec.ampK == null ? 1 : spec.ampK) * (fbm(x * th.freq + sd, z * th.freq * 1.3 + sd) - .5) * 2.4 * mask(x, z) * (1 - sstep(.5, 4, outD(x, z))) * trayFlat(x, z);
   const ok = (x, z, m) => { for (const r of rects) if (tdist(x, z, r) < m + .3) return false; for (const o of OB) if (Math.hypot(x - o.x, z - o.y) < OR + .6) return false; return true; };
   const solid = new MB(), decal = new MB(), zdec = new MB(), odec = new MB(); DECAL = decal;
   /* a fine grid across the board and a coarse one beyond it, so the ground can carry real texture where it is looked at */
@@ -20419,8 +20421,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
     for (const side of ['player', 'ai']) {
       if (!offVisible(side)) continue;
       const { slots, od, m } = offSlots(side), y0 = .12, face = (BF3D.trayFlip ? (side === 'player' ? 1 : -1) : (side === 'player' ? -1 : 1)) * 1.5708;
-      BF3D.offLabels.push({ x: m.res.x, z: m.res.z, w: m.res.w, d: m.res.d, text: 'Reserves' + (od.res.length ? ' (' + od.res.length + ')' : ''), side });
-      BF3D.offLabels.push({ x: m.trn.x, z: m.trn.z, w: m.trn.w, d: m.trn.d, text: 'Transports' + (od.trn.length ? ' (' + od.trn.length + ')' : ''), side });
+      /* the mats carry their names printed on the floor (see trayTex), so no floating name plaques here */
       for (const sl of slots) {
         const u = sl.u, mm = u.mods && u.mods.length ? (u.mods.find(q => !q.leader) || u.mods[0]) : null, pal = miniPalOf(u), cols = palColours(pal), sc0 = SIDEC[side] || [1, 1, 1], r = mm ? Math.min(1.2, mm.r || .6) : .6;
         let sh = null; try { sh = mm ? shAt(mm, { x: sl.x, y: sl.z }, 0) : null; } catch (e) { }
@@ -20813,7 +20814,6 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   /* ---- dice trays and rolling: the game decides every result, the table only shows it ---- */
   const TW = 18, TD = 6.4, TOFF = 5.6;
   const TRAY = { get player() { return { x: BW / 2, z: BF3D.trayFlip ? -TOFF : BH + TOFF, w: TW, d: TD }; }, get ai() { return { x: BW / 2, z: BF3D.trayFlip ? BH + TOFF : -TOFF, w: TW, d: TD }; } };
-  const FELT = [.03, .1, .05], WOOD = [.14, .08, .04];
   /* the two felt mats beside each dice tray: units that are off the battlefield sit here (reserves one side, transports and their passengers the other) */
   function matsOf(k) {
     const t = TRAY[k], w = Math.max(6, (BW - TW) / 2 - 1.5), cxL = t.x - TW / 2 - .9 - w / 2, cxR = t.x + TW / 2 + .9 + w / 2;
@@ -20838,76 +20838,113 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
     return { slots: out, od, m };
   }
   BF3D.offTable = offTable; BF3D.offSlots = offSlots;
-  /* the trays are dressed to match the weathered table: worn felt, scratched wood, a faded stencil and drifted sand, all painted into vertex colours */
-  const SANDC = [.5, .41, .29], sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  function texFloor(mb, cx, cz, w, d, y, base, o) {
-    o = o || {}; const cs = .2, nx = Math.max(1, Math.round(w / cs)), nz = Math.max(1, Math.round(d / cs)), dx = w / nx, dz = d / nz, sd = o.seed || 0;
-    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
-      const x = cx - w / 2 + (a + .5) * dx, z = cz - d / 2 + (b + .5) * dz, ex = Math.abs(x - cx) / (w / 2), ez = Math.abs(z - cz) / (d / 2), e = Math.min(1.2, Math.sqrt(ex * ex + ez * ez) / 1.2);
-      const wall = Math.min(w / 2 - Math.abs(x - cx), d / 2 - Math.abs(z - cz));                     /* distance to the nearest inside wall */
-      const fine = BFX.vnoise(x * 9 + sd, z * 9), blot = BFX.vnoise(x * 1.1 + sd * 3, z * 1.1), weave = ((Math.floor(x / .1) + Math.floor(z / .1)) & 1) * .035;
-      let k = (.92 + (fine - .5) * .22 + (blot - .5) * .3 + weave) * (1.1 - .3 * Math.pow(e, 1.6));      /* worn lighter in the middle, darker at the edges */
-      k *= .55 + .45 * sm(0, .9, wall);                                                              /* deep shadow where the floor meets the wall */
-      let c = [base[0] * k, base[1] * k, base[2] * k];
-      const dust = sm(.55, 1.05, e) * (.25 + .75 * BFX.vnoise(x * 2.4 + sd, z * 2.4 + 9)) * .5 + (blot > .62 ? (blot - .62) * .7 : 0);
-      c = BFX.mixc(c, [SANDC[0] * .9, SANDC[1] * .9, SANDC[2] * .9], Math.min(.55, dust));
-      if (o.mark) { const m = o.mark(x - cx, z - cz); if (m > 0) c = BFX.mixc(c, o.markCol || [.62, .55, .4], m * (o.markA || .17) * (.55 + .8 * BFX.vnoise(x * 11, z * 11))); }
-      mb.quad([x - dx / 2, y, z - dz / 2], [x + dx / 2, y, z - dz / 2], [x + dx / 2, y, z + dz / 2], [x - dx / 2, y, z + dz / 2], c, [1, 0], [x, y - 1, z]);
+  /* the trays are one gunmetal bulkhead strip that sits flush against the table's black edge: three recessed wells (reserves, dice, transports)
+     with bevelled walls (tall round the dice so they stay in, low round the mats so models are easy to pick up), and floors printed from crisp
+     2048px canvas textures (reticle, rulers, hazard bands and stencilled labels) with the ambient shading baked in, matte so dice read clearly */
+  const GUN = [.032, .034, .037], GUNT = [.05, .052, .056], GUNE = [.07, .073, .077], GUNM = [2.08, 0], TRAY_TX = new Map();
+  const TRAY_FONT = '"Barlow Condensed","Arial Narrow",Impact,sans-serif';
+  let trayFontWait = false;
+  /* one floor print: kind 'dice' | 'res' | 'trn', w x d inches; canvas top is always the edge away from the viewer */
+  function trayTex(kind, w, d, blue) {
+    const key = kind + '|' + w.toFixed(2) + '|' + d.toFixed(2) + '|' + (kind === 'dice' ? '' : blue ? 'b' : 'r'); if (TRAY_TX.has(key)) return TRAY_TX.get(key);
+    const W = 2048, Hh = Math.round(W * d / w), s = W / w, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+    const g = cv.getContext('2d'), base = kind === 'dice' ? [64, 70, 76] : kind === 'res' ? [36, 49, 74] : [54, 59, 65], rng = BFX.mulberry(kind.length * 977 + Math.round(w * 13));
+    /* matte grain: fine brushed streaks along the length plus soft blotches, and darker towards the walls (baked ambient occlusion) */
+    const img = g.createImageData(W, Hh), px = img.data, rowJ = new Float32Array(Hh); for (let y = 0; y < Hh; y++) rowJ[y] = (rng() - .5) * (kind === 'res' ? 4 : 7);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      const ix = x / s, iy = y / s, wall = Math.min(ix, w - ix, iy, d - iy), ao = .7 + .3 * Math.min(1, Math.pow(wall / .9, .7)), bl = (BFX.vnoise(ix * .7, iy * .7) - .5) * 10 + (BFX.vnoise(ix * 3.1 + 7, iy * 3.1) - .5) * 5;
+      const k = ao, n = rowJ[y] + bl + (rng() - .5) * 6, i = (y * W + x) * 4;
+      px[i] = Math.max(0, base[0] * k + n); px[i + 1] = Math.max(0, base[1] * k + n); px[i + 2] = Math.max(0, base[2] * k + n * 1.05); px[i + 3] = 255;
     }
-  }
-  /* a wooden rail: dark sides, a grained top, a worn lighter edge and dust in the corners */
-  function woodBar(mb, cx, cz, sx, sz, h, y0, seed) {
-    const base = [WOOD[0] * 1.15, WOOD[1] * 1.1, WOOD[2] * 1.05];
-    { const ref = [cx, y0 + h / 2, cz], hx = sx / 2, hz = sz / 2, faces = [[[cx - hx, cz - hz], [cx + hx, cz - hz]], [[cx + hx, cz - hz], [cx + hx, cz + hz]], [[cx + hx, cz + hz], [cx - hx, cz + hz]], [[cx - hx, cz + hz], [cx - hx, cz - hz]]];
-      faces.forEach(([A, B], fi) => { const len = Math.hypot(B[0] - A[0], B[1] - A[1]), nu = Math.max(1, Math.round(len / .35)), nv = 4;
-        for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) { const t0 = a / nu, t1 = (a + 1) / nu, v0 = y0 + h * b / nv, v1 = y0 + h * (b + 1) / nv, u = (t0 + t1) / 2 * len, v = (b + .5) / nv;
-          const k = (.55 + BFX.vnoise(u * 1.3 + seed + fi * 9, v * 5) * .35 + BFX.vnoise(u * 7 + seed, v * 1.5 + fi) * .12) * (.8 + .4 * v) * (BFX.vnoise(u * 2 + seed, v * 25 + fi) > .84 ? 1.3 : 1);
-          const c = BFX.mixc([base[0] * k, base[1] * k, base[2] * k], SANDC, v < .3 ? .22 * BFX.vnoise(u * 3 + seed, 4) : 0);
-          mb.quad([A[0] + (B[0] - A[0]) * t0, v0, A[1] + (B[1] - A[1]) * t0], [A[0] + (B[0] - A[0]) * t1, v0, A[1] + (B[1] - A[1]) * t1], [A[0] + (B[0] - A[0]) * t1, v1, A[1] + (B[1] - A[1]) * t1], [A[0] + (B[0] - A[0]) * t0, v1, A[1] + (B[1] - A[1]) * t0], c, [1, 0], ref); } }); }
-    const along = sx >= sz, L = along ? sx : sz, W = along ? sz : sx, nl = Math.max(1, Math.round(L / .45)), nw = Math.max(2, Math.round(W / .14)), dl = L / nl, dw = W / nw, yt = y0 + h + .002;
-    for (let a = 0; a < nl; a++) for (let b = 0; b < nw; b++) {
-      const u = -L / 2 + (a + .5) * dl, v = -W / 2 + (b + .5) * dw, x = cx + (along ? u : v), z = cz + (along ? v : u);
-      const grain = BFX.vnoise(v * 14 + seed, u * .55 + seed * 2), ring = Math.sin(v * 22 + BFX.vnoise(u * .4, v * 3 + seed) * 5) * .5 + .5;
-      let k = .8 + grain * .35 + ring * .16; const edge = Math.min(b, nw - 1 - b) === 0 ? 1.22 : 1;                  /* worn, lighter edge */
-      const scratch = BFX.vnoise(u * 3 + seed, v * 40) > .83 ? 1.28 : 1; k *= edge * scratch;
-      let c = [base[0] * k, base[1] * k, base[2] * k]; const endd = Math.min(a, nl - 1 - a) === 0 ? .5 : 0;
-      c = BFX.mixc(c, SANDC, Math.min(.6, endd * .6 + (BFX.vnoise(u * 2 + seed, v * 5) > .68 ? .3 : 0)));                   /* dust gathers in the corners */
-      const q = [[x - (along ? dl : dw) / 2, yt, z - (along ? dw : dl) / 2], [x + (along ? dl : dw) / 2, yt, z - (along ? dw : dl) / 2], [x + (along ? dl : dw) / 2, yt, z + (along ? dw : dl) / 2], [x - (along ? dl : dw) / 2, yt, z + (along ? dw : dl) / 2]];
-      mb.quad(q[0], q[1], q[2], q[3], c, [1, 0], [x, yt - 1, z]);
-    }
-  }
-  /* the faded stamp in the middle of a rolling area: a ring, four ticks and two bars */
-  const trayMark = d => (x, z) => { const r = Math.hypot(x, z), a = Math.atan2(z, x); let m = 0; if (Math.abs(r - d * .3) < .09) m = 1; if (Math.abs(r - d * .4) < .05) m = Math.max(m, .8); if (r > d * .3 && r < d * .46 && Math.abs(((a / (Math.PI / 2)) % 1 + 1) % 1 - .5) > .46) m = 1; if (Math.abs(z) < .07 && Math.abs(x) > d * .48 && Math.abs(x) < d * 1.5) m = 1; if (r < .5 && Math.abs(Math.abs(x) - Math.abs(z)) < .09) m = .9; return m; };
-  function buildTrays() {
-    freeMesh(BF3D.trays); BF3D.trays = null; freeMesh(BF3D.traySand); BF3D.traySand = null; if (!BF3D.R || !BF3D.map) return; const mb = new BFX.MB(), dec = new BFX.MB(), rng = BFX.mulberry(7731);
-    const frame = (cx, cz, w, d, felt, o) => {
-      const y0 = .02, x0 = cx - w / 2, z0 = cz - d / 2, sd = Math.abs(cx * 3 + cz * 7) % 50;
-      BFX.box(mb, cx, y0 - .06, cz, w, .1, d, 0, BFX.shade(felt, .6), [1, 0]);
-      texFloor(mb, cx, cz, w, d, y0 + .045, felt, { seed: sd, mark: o && o.mark, markCol: o && o.markCol, markA: o && o.markA });
-      for (const [ax, az, sx, sz] of [[cx, z0 - .3, w + 1.2, .6], [cx, z0 + d + .3, w + 1.2, .6], [x0 - .3, cz, .6, d], [x0 + w + .3, cz, .6, d]]) woodBar(mb, ax, az, sx, sz, .9, y0, sd + ax);
-      /* corner brackets with bolts, and a bolt every couple of inches along the long rails */
-      const IRON = [.2, .18, .16], BOLT = [.42, .36, .27], top = y0 + .92;
-      for (const [sx2, sz2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const px = cx + sx2 * (w / 2 + .3), pz = cz + sz2 * (d / 2 + .3);
-        BFX.box(mb, px - sx2 * .28, top, pz, .9, .05, .3, 0, IRON, [.6, .7]); BFX.box(mb, px, top, pz - sz2 * .28, .3, .05, .9, 0, IRON, [.6, .7]);
-        for (const [bx, bz] of [[px - sx2 * .6, pz], [px, pz - sz2 * .6], [px, pz]]) BFX.tube(mb, [bx, top + .05, bz], [bx, top + .13, bz], .09, .07, 6, BOLT, [.5, .8], true);
-      }
-      for (const sgn of [-1, 1]) for (let bx = x0 + 2.4; bx < x0 + w - 1.2; bx += 2.4) BFX.tube(mb, [bx, top, cz + sgn * (d / 2 + .3)], [bx, top + .07, cz + sgn * (d / 2 + .3)], .07, .06, 6, BOLT, [.5, .8], true);
-      /* sand drifted against the outside of the frame, feathered out in soft layers so it melts into the floor */
-      for (let i = 0, n = Math.round((w + d) * .8); i < n; i++) {
-        const side = Math.floor(rng() * 4), t = rng(); let px, pz;
-        if (side === 0) { px = x0 - .6 + t * (w + 1.2); pz = z0 - .8 - rng() * .5; } else if (side === 1) { px = x0 - .6 + t * (w + 1.2); pz = z0 + d + .8 + rng() * .5; } else if (side === 2) { px = x0 - .8 - rng() * .5; pz = z0 + t * d; } else { px = x0 + w + .8 + rng() * .5; pz = z0 + t * d; }
-        const rx = .5 + rng() * .9, rz = .35 + rng() * .55, c = BFX.vary(SANDC, rng, .1);
-        for (let L = 0; L < 5; L++) { const f = 1 - L * .17; BFX.ground(dec, px, pz, rx * f * 1.5, rz * f * 1.5, 12, c, [.1, 0], .03 + L * .002, null, rng, .35); }
-      }
+    g.putImageData(img, 0, 0); g.save(); g.scale(s, s); g.lineCap = 'butt';
+    const acc = blue ? 'rgba(92,140,214,' : 'rgba(214,96,82,', ink = 'rgba(196,204,212,', line = (a, lw) => { g.strokeStyle = ink + a + ')'; g.lineWidth = lw; };
+    const brackets = (ins, L, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; for (const [cx, cy, sx, sy] of [[ins, ins, 1, 1], [w - ins, ins, -1, 1], [w - ins, d - ins, -1, -1], [ins, d - ins, 1, -1]]) { g.beginPath(); g.moveTo(cx, cy + sy * L); g.lineTo(cx, cy); g.lineTo(cx + sx * L, cy); g.stroke(); } };
+    const stencil = (text, x, y, hgt, col, align) => {
+      /* stencilled lettering, worn: drawn on its own layer, specks knocked out, then laid onto the floor */
+      const lc = document.createElement('canvas'), fs = Math.round(hgt * s); g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      const lg = lc.getContext('2d'); lg.font = `700 ${fs}px ${TRAY_FONT}`; const sp = fs * .16, tw = [...text].reduce((a, ch) => a + lg.measureText(ch).width + sp, -sp);
+      lc.width = Math.ceil(tw + 8); lc.height = Math.ceil(fs * 1.3); lg.font = `700 ${fs}px ${TRAY_FONT}`; lg.fillStyle = col; lg.textBaseline = 'middle';
+      let cx = 4; for (const ch of text) { lg.fillText(ch, cx, lc.height / 2); cx += lg.measureText(ch).width + sp; }
+      lg.globalCompositeOperation = 'destination-out'; lg.fillStyle = '#000';
+      for (let q = 0, n = Math.round(lc.width * lc.height / 160); q < n; q++) { const r = rng() * fs * .03 + .5; lg.globalAlpha = .35 + rng() * .65; lg.beginPath(); lg.arc(rng() * lc.width, rng() * lc.height, r, 0, 6.2832); lg.fill(); }
+      for (let q = 0; q < text.length * .6; q++) { lg.globalAlpha = .5; lg.fillRect(rng() * lc.width, rng() * lc.height, fs * (.2 + rng() * .5), Math.max(1, fs * .03)); }
+      const X = x * s - (align === 'center' ? lc.width / 2 : align === 'right' ? lc.width : 0), Y = y * s - lc.height / 2; g.drawImage(lc, Math.round(X), Math.round(Y)); g.restore();
     };
-    for (const k of ['player', 'ai']) {
-      const t = TRAY[k], m = matsOf(k), blue = (typeof hotBlue === 'function') ? hotBlue(k) : k === 'player', tint = blue ? [.05, .09, .2] : [.2, .06, .05];
-      frame(t.x, t.z, t.w, t.d, FELT, { mark: trayMark(t.d), markCol: [.6, .55, .38] }); const matMark = w => (x, z) => { let m = 0; for (const sx of [-1, 1]) { const dx = x - sx * (w / 2 - 1.7), r = Math.hypot(dx, z); if (Math.abs(r - 1.05) < .1 || (r < 1.05 && (Math.abs(dx) < .09 || Math.abs(z) < .09) && r > .35)) m = 1; } return m; };
-      frame(m.res.x, m.res.z, m.res.w, m.res.d, tint, { markA: .55, markCol: [.8, .74, .55], mark: matMark(m.res.w) }); frame(m.trn.x, m.trn.z, m.trn.w, m.trn.d, tint, { markA: .55, markCol: [.8, .74, .55], mark: matMark(m.trn.w) });
+    if (kind === 'dice') {
+      line(.22, .035); g.strokeRect(.28, .28, w - .56, d - .56);
+      /* inch rulers along both long edges */
+      for (let i = 1; i < w; i++) { const L = i % 6 === 0 ? .42 : i % 3 === 0 ? .3 : .18; line(i % 6 === 0 ? .4 : .26, .03); g.beginPath(); g.moveTo(i, .28); g.lineTo(i, .28 + L); g.moveTo(i, d - .28); g.lineTo(i, d - .28 - L); g.stroke(); }
+      const cx = w / 2, cy = d / 2 + .25, R1 = d * .27, R2 = d * .36;
+      line(.3, .04); g.beginPath(); g.arc(cx, cy, R1, 0, 6.2832); g.stroke();
+      line(.2, .025); g.beginPath(); g.arc(cx, cy, R2, 0, 6.2832); g.stroke(); g.beginPath(); g.arc(cx, cy, R1 * .35, 0, 6.2832); g.stroke();
+      line(.3, .05); for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(cx + Math.cos(a) * (R1 - .12), cy + Math.sin(a) * (R1 - .12)); g.lineTo(cx + Math.cos(a) * (R2 + .1), cy + Math.sin(a) * (R2 + .1)); g.stroke(); }
+      line(.16, .025); g.beginPath(); g.moveTo(cx - R2 - 2.2, cy); g.lineTo(cx - R1 * .45, cy); g.moveTo(cx + R1 * .45, cy); g.lineTo(cx + R2 + 2.2, cy); g.moveTo(cx, cy - R2 - .2); g.lineTo(cx, cy - R1 * .45); g.moveTo(cx, cy + R1 * .45); g.lineTo(cx, cy + R2 + .2); g.stroke();
+      for (let q = 0; q < 72; q++) { const a = q / 72 * 6.2832, L = q % 6 === 0 ? .16 : .08; line(.2, .02); g.beginPath(); g.moveTo(cx + Math.cos(a) * R2, cy + Math.sin(a) * R2); g.lineTo(cx + Math.cos(a) * (R2 - L), cy + Math.sin(a) * (R2 - L)); g.stroke(); }
+      brackets(.55, .7, ink + '.34)', .05);
+      stencil('DICE TRAY', cx, 1.0, .64, 'rgba(214,220,226,.55)', 'center');
+    } else {
+      const stripe = kind === 'trn';
+      if (stripe) {
+        /* hazard band round the transport bay, muted ochre on near-black */
+        const bw = .34; g.save(); g.beginPath(); g.rect(0, 0, w, d); g.rect(bw, bw, w - bw * 2, d - bw * 2); g.clip('evenodd');
+        g.fillStyle = 'rgba(12,13,14,.85)'; g.fillRect(0, 0, w, d); g.fillStyle = 'rgba(150,122,52,.55)';
+        for (let x = -d; x < w + d; x += .7) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + .35, 0); g.lineTo(x + .35 + d, d); g.lineTo(x + d, d); g.closePath(); g.fill(); }
+        g.restore(); g.strokeStyle = acc + '.55)'; g.lineWidth = .05; g.strokeRect(.46, .46, w - .92, d - .92);
+      } else {
+        g.strokeStyle = acc + '.5)'; g.lineWidth = .07; g.strokeRect(.3, .3, w - .6, d - .6);
+        /* faint 2" registration crosses, handy for judging spacing */
+        line(.1, .025); for (let x = 2; x < w - 1; x += 2) for (let y = 2; y < d - 1; y += 2) { g.beginPath(); g.moveTo(x - .12, y); g.lineTo(x + .12, y); g.moveTo(x, y - .12); g.lineTo(x, y + .12); g.stroke(); }
+      }
+      brackets(stripe ? .7 : .55, .6, ink + '.3)', .045);
+      stencil(stripe ? 'TRANSPORTS' : 'RESERVES / DEEP STRIKE', stripe ? .95 : .85, stripe ? 1.08 : .98, .62, 'rgba(214,220,226,.52)', 'left');
+      g.fillStyle = acc + '.6)'; g.fillRect(w - (stripe ? 1.9 : 1.75), stripe ? .92 : .82, 1, .16);
     }
-    BF3D.trays = BF3D.R.upload(mb, 'solid'); BF3D.trays.hidden = !BF3D.opt.dice;
-    if (dec.I.length) { BF3D.traySand = BF3D.R.upload(dec, 'decal'); BF3D.traySand.on = !!BF3D.opt.dice; }
+    g.restore(); TRAY_TX.set(key, cv); return cv;
+  }
+  /* a closed bevelled rim round a well: the profile runs from the outside (s 0) over a chamfered top and down a sloped inner face (s 1);
+     t gives the wall thickness on each side, so neighbouring wells meet in a shared divider with mitred corners */
+  const RIM = [[0, 0], [0, .84], [.1, 1], [.44, 1], [.9, .16], [1, .1], [1, 0]];
+  function rimWell(mb, x0, z0, x1, z1, t, h, yb) {
+    const ring = s => [x0 - (1 - s) * t.l, z0 - (1 - s) * t.n, x1 + (1 - s) * t.r, z1 + (1 - s) * t.f], cols = [GUN, GUNE, GUNT, shade3(GUN, .85), GUN, GUN];
+    for (let i = 0; i < RIM.length - 1; i++) {
+      const [s0, f0] = RIM[i], [s1, f1] = RIM[i + 1], A = ring(s0), B = ring(s1), y0 = yb + h * f0, y1 = yb + h * f1, nx = -(f1 - f0) * h, ny = s1 - s0, col = cols[i];
+      const sides = [[[A[0], A[1]], [A[2], A[1]], [B[2], B[1]], [B[0], B[1]], [0, 1]], [[A[2], A[1]], [A[2], A[3]], [B[2], B[3]], [B[2], B[1]], [-1, 0]], [[A[2], A[3]], [A[0], A[3]], [B[0], B[3]], [B[2], B[3]], [0, -1]], [[A[0], A[3]], [A[0], A[1]], [B[0], B[1]], [B[0], B[3]], [1, 0]]];
+      for (const [p, q, r, u, inw] of sides) {
+        const P = [p[0], y0, p[1]], Q = [q[0], y0, q[1]], Rr = [r[0], y1, r[1]], U = [u[0], y1, u[1]], mx = (P[0] + Q[0] + Rr[0] + U[0]) / 4, my = (y0 + y1) / 2, mz = (P[2] + Q[2] + Rr[2] + U[2]) / 4, L = Math.hypot(nx, ny) || 1;
+        const ref = [mx - inw[0] * nx / L, my - ny / L, mz - inw[1] * nx / L];
+        mb.quad(P, Q, Rr, U, col, GUNM, ref);
+      }
+    }
+    /* panel seams across the top of the rim every few inches */
+    const T = ring(.27), yt = yb + h + .004, seam = [.025, .027, .03];
+    for (let x = x0 + 3; x < x1 - 1.5; x += 3) for (const [za, zb] of [[T[1] - t.n * .2, T[1] + t.n * .2], [T[3] - t.f * .2, T[3] + t.f * .2]]) mb.quad([x - .02, yt, za], [x + .02, yt, za], [x + .02, yt, zb], [x - .02, yt, zb], seam, [1, 0], [x, yt - 1, (za + zb) / 2]);
+  }
+  /* a floor print laid into a well; uv corners turn half a circle when the view is flipped, so labels always read the right way up */
+  function trayFloor(mb, x0, z0, x1, z1, y, cv) {
+    const TX = mb.tx || (mb.tx = new Map()); let b = TX.get(cv); if (!b) { b = { P: [], N: [], UV: [], M: [], I: [], n: 0 }; TX.set(cv, b); }
+    const f = !!BF3D.trayFlip, uv = f ? [[1, 1], [0, 1], [0, 0], [1, 0]] : [[0, 0], [1, 0], [1, 1], [0, 1]], P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], i0 = b.n;
+    P.forEach((p, k) => { b.P.push(p[0], y, p[1]); b.N.push(0, 1, 0); b.UV.push(uv[k][0], uv[k][1]); b.M.push(.02, 0); });
+    b.I.push(i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2); b.n += 4;
+  }
+  function trayShow(on) { for (const m of [BF3D.trays].concat(BF3D.trays && BF3D.trays.sub || [])) if (m) m.hidden = !on; }
+  function buildTrays() {
+    freeMesh(BF3D.trays); BF3D.trays = null; freeMesh(BF3D.traySand); BF3D.traySand = null; if (!BF3D.R || !BF3D.map) return; const mb = new BFX.MB();
+    if (!trayFontWait && document.fonts && document.fonts.load) { trayFontWait = true; try { if (!document.fonts.check(`700 40px ${TRAY_FONT}`)) document.fonts.load(`700 40px "Barlow Condensed"`).then(f => { if (f && f.length) { TRAY_TX.clear(); if (BF3D.on && BF3D.R) { buildTrays(); BF3D.dirty = true; kick(); } } }).catch(() => { }); } catch (e) { } }
+    const yb = -.05, yf = .07, HD = 1.15, HM = .55, gap = .02;
+    for (const k of ['player', 'ai']) {
+      const t = TRAY[k], m = matsOf(k), blue = (typeof hotBlue === 'function') ? hotBlue(k) : k === 'player', zA = t.z - t.d / 2, zB = t.z + t.d / 2, inner = t.z > BH / 2;
+      /* the wall on the table side reaches the black skirt round the board (which ends 1.2" out), so the strip sits flush */
+      const tBoard = Math.max(.5, (inner ? zA - (BH + 1.2) : -1.2 - zB) - gap), tOut = .8, tn = inner ? tBoard : tOut, tf = inner ? tOut : tBoard;
+      const wells = [['res', m.res, HM], ['dice', { x: t.x, w: t.w }, HD], ['trn', m.trn, HM]].map(([kind, r, h]) => ({ kind, x0: r.x - r.w / 2, x1: r.x + r.w / 2, h }));
+      const xL = Math.min(-1.2, wells[0].x0 - .6), xR = Math.max(BW + 1.2, wells[2].x1 + .6);
+      wells.forEach((wl, i) => {
+        const l = i === 0 ? wl.x0 - xL : (wl.x0 - wells[i - 1].x1) / 2, r = i === 2 ? xR - wl.x1 : (wells[i + 1].x0 - wl.x1) / 2;
+        rimWell(mb, wl.x0, zA, wl.x1, zB, { l, r, n: tn, f: tf }, wl.h, yb);
+        trayFloor(mb, wl.x0, zA, wl.x1, zB, yf, trayTex(wl.kind, wl.x1 - wl.x0, t.d, blue));
+      });
+      BFX.box(mb, (xL + xR) / 2, yb, t.z + (tf - tn) / 2, xR - xL, yf - yb - .005, t.d + tn + tf, 0, [.03, .032, .035], [1, 0]);
+    }
+    BF3D.trays = BF3D.R.upload(mb, 'solid'); trayShow(!!BF3D.opt.dice);
   }
   /* quaternions [x,y,z,w] */
   const qAx = (ax, a) => { const s = Math.sin(a / 2), l = Math.hypot(ax[0], ax[1], ax[2]) || 1; return [ax[0] / l * s, ax[1] / l * s, ax[2] / l * s, Math.cos(a / 2)]; };
@@ -20940,7 +20977,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
     const t = now - DICE.t0; let moving = false; const mb = new BFX.MB(), S = DICE.S;
     for (const d of DICE.list) {
       const u = Math.max(0, Math.min(1, (t - d.delay) / d.dur)); if (u < 1) moving = true;
-      const e = ease(u), x = d.sx + (d.ex - d.sx) * e, z = d.sz + (d.ez - d.sz) * e, y = S / 2 + .02 + (u < 1 ? 5.5 * Math.pow(1 - u, 2) * Math.abs(Math.cos(2.5 * Math.PI * u)) : 0);
+      const e = ease(u), x = d.sx + (d.ex - d.sx) * e, z = d.sz + (d.ez - d.sz) * e, y = S / 2 + .07 + (u < 1 ? 5.5 * Math.pow(1 - u, 2) * Math.abs(Math.cos(2.5 * Math.PI * u)) : 0);
       const q = qMul(qAx(d.ax, d.spin * (1 - e)), d.qf);
       dieMesh(mb, [x, y, z], q, S, d.body, d.pip);
     }
@@ -20983,7 +21020,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || 'null'); if (o) for (const k of Object.keys(BF3D.opt)) if (typeof o[k] === 'boolean') BF3D.opt[k] = o[k]; } catch (e) { }
   function applyOpts() {
     const o = BF3D.opt; if (BF3D.zm) BF3D.zm.on = o.zones; if (BF3D.om) BF3D.om.on = o.objs;
-    if (BF3D.trays) BF3D.trays.hidden = !o.dice; if (BF3D.traySand) BF3D.traySand.on = !!o.dice; if (BF3D.diceMesh) BF3D.diceMesh.hidden = !o.dice;
+    if (BF3D.trays) trayShow(!!o.dice); if (BF3D.traySand) BF3D.traySand.on = !!o.dice; if (BF3D.diceMesh) BF3D.diceMesh.hidden = !o.dice;
     document.querySelectorAll('#b-3dbar [data-o]').forEach(b => b.setAttribute('aria-pressed', o[b.dataset.o]));
     BF3D.dirty = true; kick();
   }
