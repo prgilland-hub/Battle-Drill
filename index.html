@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.07-0102';
+  const VERSION = '2026.12.07-0108';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -900,6 +900,7 @@ input[type=checkbox]{accent-color:var(--brass);width:17px;height:17px}
 #board{width:100%;height:auto;display:block;border-radius:4px;cursor:crosshair;touch-action:manipulation}
 .b-bg{fill:var(--field)}
 .grid{stroke:var(--ink);stroke-width:.04;opacity:.12}
+.grid1{fill:none;stroke:#9a9a9a;stroke-width:1px;vector-effect:non-scaling-stroke;opacity:.4;pointer-events:none}
 .dz-you{fill:var(--dz-you)}.dz-them{fill:var(--dz-them)}
 .terrain{fill:var(--ruin);stroke:var(--ruin-edge);stroke-width:.15}
 .terrain.light{opacity:.7;stroke-dasharray:.6 .3}
@@ -1723,7 +1724,9 @@ html[data-grim="on"] .b-bg{fill:var(--field)}
 .deck .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .deck .chip{border:1px solid var(--line);background:var(--raised);border-radius:999px;padding:3px 10px;font-size:.82rem;cursor:help}
 .deck .chip:hover,.deck .chip:focus{border-color:var(--brass);color:var(--brass);outline:none}
-#b-optbtn{right:100px;width:auto;padding:0 10px;font:700 .8rem system-ui;color:#f1ede0}
+#b-gridbtn{right:100px;width:auto;padding:0 10px;font:700 .8rem system-ui;color:#f1ede0}
+#b-gridbtn[aria-pressed="true"]{border-color:var(--brass);color:var(--brass)}
+#b-optbtn{right:154px;width:auto;padding:0 10px;font:700 .8rem system-ui;color:#f1ede0}
 #b-optbtn[hidden]{display:none}
 #b-optpop{position:absolute;right:16px;bottom:58px;z-index:8;width:min(380px,calc(100% - 32px));max-height:60%;overflow:auto;background:var(--raised,#f3efe2);color:var(--ink,#1c1a17);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 #b-optpop[hidden]{display:none}
@@ -1760,7 +1763,7 @@ html[data-grim="on"] .b-bg{fill:var(--field)}
 #b-3dov{position:absolute;z-index:4;pointer-events:none}
 #b-3dov[hidden]{display:none}
 #modal{z-index:95}
-#b-misbtn{right:176px;width:auto;padding:0 10px;font:700 .8rem system-ui;color:#f1ede0}
+#b-misbtn{right:230px;width:auto;padding:0 10px;font:700 .8rem system-ui;color:#f1ede0}
 #b-misbtn[hidden]{display:none}
 #b-mispop{position:absolute;right:16px;bottom:58px;z-index:8;width:min(440px,calc(100% - 32px));max-height:70%;overflow:auto;background:var(--raised,#f3efe2);color:var(--ink,#1c1a17);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:.9rem}
 #b-mispop[hidden]{display:none}
@@ -2137,7 +2140,7 @@ html[data-look="cog"] .muted{color:var(--muted)}
   html:not([data-device="tablet"]):not(.fs-on) #tab-battle.on .battle-grid:not(.formonly) .map-panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
   html:not([data-device="tablet"]):not(.fs-on) #tab-battle.on .battle-grid:not(.formonly) #board{flex:1 1 0;min-height:0;width:100%;height:auto;max-width:none;margin:0}
   html:not([data-device="tablet"]):not(.fs-on) #tab-battle.on .battle-grid:not(.formonly) .fs-btn.bd-dk{display:flex;width:auto;padding:0 10px;font:700 .8rem system-ui;color:#f1ede0}
-  #b-sidebtn{right:292px}#b-strbtn{right:196px}#b-lesbtn{right:388px}
+  #b-sidebtn{right:346px}#b-strbtn{right:250px}#b-lesbtn{right:442px}
   html:not([data-device="tablet"]):not(.fs-on) #tab-battle.on .battle-grid:not(.formonly) .fs-btn#b-lesbtn[hidden]{display:none}
   html:not([data-device="tablet"]):not(.fs-on):has(#tab-battle.on .battle-grid:not(.formonly)) #sch-hud{bottom:62px;right:16px;z-index:70;max-height:calc(100vh - 140px)}
   html.orders-open:not([data-device="tablet"]):not(.fs-on):has(#tab-battle.on .battle-grid.pinned:not(.formonly)) #sch-hud{right:calc(min(440px,94vw) + 28px)}
@@ -2367,6 +2370,7 @@ html[data-look="cog"] .muted{color:var(--muted)}
         </button>
         <button type="button" id="b-misbtn" class="fs-btn" aria-expanded="false" aria-controls="b-mispop" title="Primary and secondary missions" hidden>Missions</button>
         <div id="b-mispop" hidden role="dialog" aria-label="Missions"></div>
+        <button type="button" id="b-gridbtn" class="fs-btn" aria-pressed="false" title="Show or hide a 1-inch grid on the table">Grid</button>
         <button type="button" id="b-optbtn" class="fs-btn" aria-expanded="false" aria-controls="b-optpop" title="Game options" hidden>Options</button>
         <div id="b-optpop" hidden role="dialog" aria-label="Game options"><div id="b-opts-pop"></div><p class="muted" style="margin:6px 0 0;font-size:.82rem">Dice rolling and the walkthrough are in <button type="button" class="linkbtn" id="b-to-settings">Settings</button>.</p><div id="b-endrow" class="endrow"></div></div>
       </div>
@@ -3364,6 +3368,15 @@ function confirmRoll(title, vals, note, unit, target) {
 let BW = 60, BH = 44;
 const ENG = 2, OBJ_R = 3, DZ = 12;
 /* the board is 60x44 for a normal battle and 44x30 for Combat Patrol */
+/* 1" measuring grid over the table (2D board and 3D view); off by default, remembered between visits */
+const GRID1 = { on: false };
+try { GRID1.on = localStorage.getItem('bd.grid') === '1'; } catch (e) { }
+function setGrid1(on) {
+  GRID1.on = !!on; try { localStorage.setItem('bd.grid', GRID1.on ? '1' : '0'); } catch (e) { }
+  const b = document.getElementById('b-gridbtn'); if (b) b.setAttribute('aria-pressed', String(GRID1.on));
+  try { if (typeof G !== 'undefined' && G) renderBoard(); } catch (e) { }
+  try { if (typeof BF3D !== 'undefined' && BF3D.applyOpts) BF3D.applyOpts(); } catch (e) { }
+}
 function setBoardSize(w, h) { BW = w; BH = h; try { if (typeof BF !== 'undefined' && BF.setSize) BF.setSize(w, h); } catch (e) { } try { const r = document.documentElement.style; r.setProperty('--bw', w); r.setProperty('--bh', h); const b = document.getElementById('board'); if (b) b.setAttribute('aria-label', `Battlefield, ${w} by ${h} inches`); } catch (e) { } }
 const DEPLOYMENTS = {
   dawn: { name: 'Dawn of War', desc: 'long-edge strips, 12" deep',
@@ -9973,6 +9986,7 @@ function renderBoard() {
       s.push(`<line class="wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
     }
   }
+  if (GRID1.on) { let d = ''; for (let x = 1; x < BW; x++) d += `M${x} 0V${BH}`; for (let y = 1; y < BH; y++) d += `M0 ${y}H${BW}`; s.push(`<path class="grid1" d="${d}"/>`); }
   const objPh = c => c ? ` style="animation-delay:-${((performance.now() % 1600) / 1000).toFixed(2)}s"` : '';   // keep the pulse in step across re-renders
   for (const o of OBJ) {
     const c = G.stage === 'battle' || G.stage === 'over' ? controller(o) : null;
@@ -21144,7 +21158,12 @@ function buildMap(spec) {
     if (o.poly) { ring(o.poly); } else { const pts = []; for (let k = 0; k < 48; k++) pts.push([o.x + Math.cos(k / 48 * 6.283) * OR, o.y + Math.sin(k / 48 * 6.283) * OR]); ring(pts); ground(odec, o.x, o.y, OR, OR, 48, GOLD, [.08, 0], .085, H, rng, 0); }
     ground(odec, o.x, o.y, .5, .5, 20, GOLD, [.55, 0], .11, H, rng, 0);
   }
-  return { solid, decal, zdec, odec, th: Object.assign({}, th, { env: Object.assign({}, th.env, { lights }) }), H, ok, rects };
+  /* the 1" measuring grid, a separate mesh the Grid button shows or hides; heavier every 6" */
+  const gdec = new MB();
+  { const hw = .04, GC = [.5, .5, .5], s = (X, Z) => [X, H(X, Z) + .08, Z];
+    for (let x = 0; x <= BW + 1e-6; x++) { const a = x % 6 === 0 ? .42 : .26; for (let z = 0; z < BH; z++) { const z1 = Math.min(BH, z + 1); gdec.quad(s(x - hw, z), s(x - hw, z1), s(x + hw, z1), s(x + hw, z), GC, [a, 0]); } }
+    for (let z = 0; z <= BH + 1e-6; z++) { const a = z % 6 === 0 ? .42 : .26; for (let x = 0; x < BW; x++) { const x1 = Math.min(BW, x + 1); gdec.quad(s(x, z - hw), s(x, z + hw), s(x1, z + hw), s(x1, z - hw), GC, [a, 0]); } } }
+  return { solid, decal, zdec, odec, gdec, th: Object.assign({}, th, { env: Object.assign({}, th.env, { lights }) }), H, ok, rects };
 }
 
 return { setSize(w, h) { BW = w; BH = h; }, ENV_KEYS, Renderer, Cam, MB, buildMap, THEMES, layoutTerrain, OBJS, CLEAR, mulberry, vnoise, mixc, box, tube, blob, ground, profileRun, shade, vary, v3, m4, lerp, clamp, get BW() { return BW; }, get BH() { return BH; }, inPoly, crate, container, deadTree, rubble, pillar, JB, CRATE, STONE, MOSSY };
@@ -21535,7 +21554,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
       { const sz = BW + 'x' + BH; if (BF3D.cam && BF3D.lastSz && BF3D.lastSz !== sz) { const cm = BF3D.cam; cm.yaw = 0; cm.pitch = .95; cm.dist = BF3D.fit(); cm.target = [BW / 2, 0, BH / 2 + 3.5]; for (const ms of [300, 900]) setTimeout(() => { if (BF3D.cam === cm && BF3D.lastSz === sz) { cm.dist = BF3D.fit(); BF3D.dirty = true; kick(); } }, ms); } BF3D.lastSz = sz; }
       BF3D.tsig = sig; R.clear(); BF3D.dyn = null;
       try { BF3D.map = BFX.buildMap(specNow()); } catch (e) { console.error(e); BF3D.map = null; return; }
-      BF3D.mapMesh = R.upload(BF3D.map.solid, 'solid'); BF3D.mapMesh.fade = true; R.upload(BF3D.map.decal, 'decal'); BF3D.zm = R.upload(BF3D.map.zdec, 'decal'); BF3D.om = R.upload(BF3D.map.odec, 'decal'); applyOpts(); BF3D.trays = null; BF3D.diceMesh = null; buildTrays(); if (DICE.list.length) { clearDice(); }
+      BF3D.mapMesh = R.upload(BF3D.map.solid, 'solid'); BF3D.mapMesh.fade = true; R.upload(BF3D.map.decal, 'decal'); BF3D.zm = R.upload(BF3D.map.zdec, 'decal'); BF3D.om = R.upload(BF3D.map.odec, 'decal'); BF3D.gm = R.upload(BF3D.map.gdec, 'decal'); applyOpts(); BF3D.trays = null; BF3D.diceMesh = null; buildTrays(); if (DICE.list.length) { clearDice(); }
     }
     if (!BF3D.map) return;
     if (BF3D.pend) return; BF3D.pend = requestAnimationFrame(() => {
@@ -21990,7 +22009,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   const OPT_KEY = 'battleDrill.3dopts';
   try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || 'null'); if (o) for (const k of Object.keys(BF3D.opt)) if (typeof o[k] === 'boolean') BF3D.opt[k] = o[k]; } catch (e) { }
   function applyOpts() {
-    const o = BF3D.opt; if (BF3D.zm) BF3D.zm.on = o.zones; if (BF3D.om) BF3D.om.on = o.objs;
+    const o = BF3D.opt; if (BF3D.zm) BF3D.zm.on = o.zones; if (BF3D.om) BF3D.om.on = o.objs; if (BF3D.gm) BF3D.gm.on = GRID1.on;
     if (BF3D.trays) BF3D.trays.hidden = !o.dice; if (BF3D.traySand) BF3D.traySand.on = !!o.dice; if (BF3D.diceMesh) BF3D.diceMesh.hidden = !o.dice;
     document.querySelectorAll('#b-3dbar [data-o]').forEach(b => b.setAttribute('aria-pressed', o[b.dataset.o]));
     BF3D.dirty = true; kick();
@@ -22011,6 +22030,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
 })();
 
 
+(function () { const g = document.getElementById('b-gridbtn'); if (g) { g.setAttribute('aria-pressed', String(GRID1.on)); g.addEventListener('click', () => setGrid1(!GRID1.on)); } })();
 (function () { const b = document.getElementById('b-optbtn'), pp = document.getElementById('b-optpop'); if (!b || !pp) return;
   b.addEventListener('click', e => { e.stopPropagation(); pp.hidden = !pp.hidden; b.setAttribute('aria-expanded', String(!pp.hidden)); if (typeof G !== 'undefined' && G && G.confirmEnd) { G.confirmEnd = false; renderEndRow(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pp.hidden) { pp.hidden = true; b.setAttribute('aria-expanded', 'false'); } });
