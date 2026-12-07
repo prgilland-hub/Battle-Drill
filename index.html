@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.07-0515';
+  const VERSION = '2026.12.07-0522';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -2775,7 +2775,7 @@ function rrMerge(S, src) { if (S && src) for (const k in src) (src[k] || []).for
 /* wraps a modifier block's note function: the rule named right after a re-roll field changes is recorded as that re-roll's source */
 function rrNoter(r) {
   r.rrSrc = r.rrSrc || rrMk();
-  const B = () => { const b = r.budget || {}; return ['hit', 'wound', 'dmg', 'wrath'].filter(k => (b[k] || 0) > 0).map(k => k + b[k]).join(' ') + (r.rr1hit ? ' rr1hit' : ''); };
+  const B = () => { const b = r.budget || {}; return ['hit', 'wound', 'dmg', 'wrath', 'hw'].filter(k => (b[k] || 0) > 0).map(k => k + b[k]).join(' ') + (r.rr1hit ? ' rr1hit' : ''); };
   const last = { h: r.rrHit, w: r.rrWound, d: !!r.rrDmg, a: !!r.rrA, b: B() };
   return n => {
     if (!r.notes.includes(n)) r.notes.push(n);
@@ -2812,7 +2812,7 @@ function rrSummary(rec, opt) {
 /* active re-roll sources as short labels, e.g. ['Hits: Oath of Moment', 'Wounds of 1: Chaos Lord'] */
 function rrActive(p) {
   const S = p.rrSrc || rrMk(), out = [];
-  const lab = (k, e) => k === 'one' ? `One ${String(e.v).split(',').map(x => x === 'wrath' ? 'hit, wound or damage' : x === 'dmg' ? 'damage' : x).join('/')} re-roll` : k === 'a' ? 'Attacks roll' : k === 'dmg' ? 'Damage' : (k === 'hit' ? 'Hits' : 'Wounds') + (e.v === '1s' ? ' of 1' : '');
+  const lab = (k, e) => k === 'one' ? `One ${String(e.v).split(',').map(x => x === 'wrath' ? 'hit, wound or damage' : x === 'hw' ? 'hit or wound' : x === 'dmg' ? 'damage' : x).join('/')} re-roll` : k === 'a' ? 'Attacks roll' : k === 'dmg' ? 'Damage' : (k === 'hit' ? 'Hits' : 'Wounds') + (e.v === '1s' ? ' of 1' : '');
   for (const k of ['hit', 'wound', 'dmg', 'a', 'one']) for (const e of S[k]) out.push({ k, n: e.n, v: e.v, label: lab(k, e) });
   if (p.twin && !S.wound.some(e => e.v === 'all')) out.push({ k: 'wound', n: 'Twin-linked', v: 'all', label: 'Wounds' });
   return out;
@@ -2820,7 +2820,7 @@ function rrActive(p) {
 /* One full attack sequence. def = {models, cur, W} is mutated. */
 function resolve(p, def, rec) {
   const st = { A: 0, hits: 0, extra: 0, auto: 0, wounds: 0, dev: 0, unsaved: 0, dmg: 0, start: def.models, used: { hit: 0, wound: 0, dmg: 0, wrath: 0 } };
-  const bud = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0 }, p.budget || {});
+  const bud = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0, hw: 0 }, p.budget || {});
   for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr ? (() => { const a0 = rollExpr(p.Aexpr); if (a0 >= avgDice(p.Aexpr)) return rollExpr(p.Aexpr); const a1 = Math.max(rollExpr(p.Aexpr), rollExpr(p.Aexpr)); if (rec) (rec.a = rec.a || []).push({ r0: a0, v: a1, rrBy: rrBy(p, 'a') }); return a1; })() : rollExpr(p.Aexpr)) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
   const afA = p.afU ? asPlanAtk(p, def, st) : null;
   const { skill, mod } = hitNeedOf(p);
@@ -2832,8 +2832,8 @@ function resolve(p, def, rec) {
     let r, rr = false; if (afA && afA.kind === 'hit' && !afA.done && asCan(p.afU)) { afA.done = true; r = asUse(p.afU, afA.V, 'a hit roll', st); } else r = d6();
     let ok = hitOk(r); const r0 = r; let by = '';
     if (!ok && !p.snap && (p.rrHit === 'all' || (p.rrHit === '1s' && r === 1))) { r = d6(); ok = hitOk(r); rr = true; by = rrBy(p, 'hit', p.rrHit === '1s' && r0 === 1 && !((p.rrSrc || {}).hit || []).some(e => e.v === 'all') ? '1s' : 'all'); }
-    if (!ok && !p.snap && !p.noRRHit && !rr) { if (bud.hit > 0) { bud.hit--; st.used.hit++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'hit'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'wrath'); } }
-    if (!ok && !rr && !p.snap && !p.noRRHit && p.cmd && p.cmd.kind === 'hit' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = hitOk(r); rr = true; by = 'Command Re-roll'; }
+    if (!ok && !p.snap && !p.noRRHit && !rr) { if (bud.hit > 0) { bud.hit--; st.used.hit++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'hit'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'wrath'); } else if (bud.hw > 0) { bud.hw--; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'hw'); } }
+    if (!ok && !rr && !p.snap && !p.noRRHit && p.cmd && p.cmd.kind === 'hit' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = hitOk(r); rr = true; by = p.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'; }
     if (!ok && !p.snap && p.forged && !st.forgedUsed) { st.forgedUsed = true; r = 6; ok = hitOk(r); }
     if (!ok && !p.snap && p.shrineU && !p.shrineU.shrineUsed) { p.shrineU.shrineUsed = true; r = 6; ok = hitOk(r); if (typeof log === 'function' && typeof G !== 'undefined' && G) log(`Aspect Shrine Token: ${p.shrineU.name} turns a failed Hit roll into an unmodified 6.`, p.shrineU.side); }
     const crit = ok && (r >= critAt || !!p.hitCritAll);
@@ -2850,8 +2850,8 @@ function resolve(p, def, rec) {
     let r, rr = false; if (afA && afA.kind === 'wound' && !afA.done && asCan(p.afU)) { afA.done = true; r = asUse(p.afU, afA.V, 'a wound roll', st); } else r = d6();
     let ok = wOk(r); const r0 = r; let by = '';
     if (!ok && (p.twin || p.rrWound === 'all' || (p.rrWound === '1s' && r === 1))) { r = d6(); ok = wOk(r); rr = true; by = (p.rrWound === 'none' || !p.rrWound) && p.twin ? 'Twin-linked' : rrBy(p, 'wound', p.rrWound === '1s' && !p.twin ? '1s' : 'all'); }
-    if (!ok && !rr) { if (bud.wound > 0) { bud.wound--; st.used.wound++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wound'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wrath'); } }
-    if (!ok && !rr && p.cmd && p.cmd.kind === 'wound' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = wOk(r); rr = true; by = 'Command Re-roll'; }
+    if (!ok && !rr) { if (bud.wound > 0) { bud.wound--; st.used.wound++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wound'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wrath'); } else if (bud.hw > 0) { bud.hw--; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'hw'); } }
+    if (!ok && !rr && p.cmd && p.cmd.kind === 'wound' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = wOk(r); rr = true; by = p.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'; }
     const crit = ok && (r === 6 || (antiN && r >= antiN) || p.allWoundCrit);
     if (rec) rec.wound.push(rr ? { r, ok, crit, rr, r0, rrBy: by } : { r, ok, crit, rr });
     if (!ok) continue;
@@ -2885,16 +2885,16 @@ function resolve(p, def, rec) {
     let r = (afD && !afD.done && asCan(def.afU)) ? (afD.done = true, afD.used = true, asUse(def.afU, afD.V, 'a saving throw', st)) : saveDice[i], saved = need <= 6 && r !== 1 && r >= need;
     const sr0 = r; let sBy = '';
     if (!saved && def.rr1Save && r === 1 && need <= 6) { r = d6(); saved = r !== 1 && r >= need; sBy = def.rr1Save; }
-    if (!saved && !sBy && def.cmd && def.cmd.kind === 'save' && !def.cmd.used) { def.cmd.used = true; r = d6(); saved = need <= 6 && r !== 1 && r >= need; sBy = 'Command Re-roll'; }
+    if (!saved && !sBy && def.cmd && def.cmd.kind === 'save' && !def.cmd.used) { def.cmd.used = true; r = d6(); saved = need <= 6 && r !== 1 && r >= need; sBy = def.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'; }
     if (afD && afD.used && !afD.tripDone) { afD.tripDone = true; if (enhHolder(def.afU, /triptych of the macharian/i)) saved = true; }
     if (!saved && def.forgedU && def.forgedU.forgedTurn !== (G.turnNo || 0)) { def.forgedU.forgedTurn = G.turnNo || 0; r = 6; saved = need <= 6; }
     if (rec) rec.save.push(sBy ? { r, ok: saved, rr: true, r0: sr0, rrBy: sBy } : { r, ok: saved });
     if (saved) continue;
     fails++;
-    let dmg = rollDmg(p), dmg0 = p._dmgRR ? p._dmgRR.from + (dmg - p._dmgRR.to) : dmg, dBy = p._dmgRR ? rrBy(p, 'dmg', true) : '';
+    let dmg = rollDmg(p), dmg0 = p._dmgRR ? p._dmgRR.from + (dmg - p._dmgRR.to) : dmg, dBy = p._dmgRR ? rrBy(p, 'dmg', p.rrDmg ? true : '1s') : '';
     if (afA && afA.kind === 'dmg' && !afA.done && asCan(p.afU)) { afA.done = true; const V = asUse(p.afU, afA.V, 'a damage roll', st); dmg = (p.Dexpr.sides === 3 ? Math.ceil(V / 2) : V) + p.Dexpr.flat + (p.melta || 0); }
     if ((bud.dmg > 0 || bud.wrath > 0) && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; if (bud.dmg > 0) { bud.dmg--; st.used.dmg++; dBy = (dBy ? dBy + ' + ' : '') + rrOneBy(p, 'dmg'); } else { bud.wrath--; st.used.wrath++; dBy = (dBy ? dBy + ' + ' : '') + rrOneBy(p, 'wrath'); } dmg = rollDmg(p); }
-    if (p.cmd && p.cmd.kind === 'dmg' && !p.cmd.used && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; p.cmd.used = true; dBy = (dBy ? dBy + ' + ' : '') + 'Command Re-roll'; dmg = rollDmg(p); }
+    if (p.cmd && p.cmd.kind === 'dmg' && !p.cmd.used && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; p.cmd.used = true; dBy = (dBy ? dBy + ' + ' : '') + (p.cmd.cherub ? 'Incensor Cherub (Command Re-roll)' : 'Command Re-roll'); dmg = rollDmg(p); }
     const dRaw = dmg;
     if (P.mantle && (p.isMelta || p.torrent)) dmg = 1;
     if (P.half) dmg = Math.max(1, Math.ceil(dmg / 2));
@@ -4103,9 +4103,18 @@ const wIsIndirect = w => wKw(w).some(k => /^indirect fire/.test(k));
 const wIsOneShot = w => wKw(w).some(k => /^one shot/.test(k));
 const wAnti = w => wKw(w).map(k => k.match(/^anti-(.+?)\s+(\d)\+/)).filter(Boolean).map(m => ({ kw: m[1].trim(), n: +m[2] }));
 const isMV = u => has(u, 'monster') || has(u, 'vehicle');
-const auraKwOk = (u, spec) => spec === 'slaanesh-daemon' ? (has(u, 'slaanesh') && has(u, 'daemon')) : spec === 'khorne-daemon' ? (has(u, 'khorne') && has(u, 'daemon')) : spec === 'any' || spec === 'faction' || (spec === 'faction-nomonster' ? !has(u, 'monster') : (has(u, spec) || (/-/.test(spec) && (has(u, spec.replace(/-/g, ' ')) || has(u, spec.replace(/-/g, ' ').replace(/'/g, '\u2019'))))));
+/* full-rules games: library datasheets carry no Faction keywords (ADEPTUS ASTARTES, HERETIC ASTARTES, AELDARI...), so rules that name one read it from the unit's faction.
+   Combat Patrol units list their own keywords and are left alone. */
+const FAC_KW = { 'Space Marines': ['adeptus astartes'], 'Chaos Space Marines': ['heretic astartes'], 'Death Guard': ['heretic astartes', 'nurgle'], 'World Eaters': ['heretic astartes', 'khorne'], 'Thousand Sons': ['heretic astartes', 'tzeentch'], "Emperor's Children": ['heretic astartes', 'slaanesh'],
+  'Adeptus Custodes': ['adeptus custodes'], 'Adeptus Mechanicus': ['adeptus mechanicus'], 'Aeldari': ['aeldari'], 'Drukhari': ['aeldari', 'drukhari'], 'Necrons': ['necrons'], "T'au Empire": ["t'au empire"], 'Imperial Agents': ['agents of the imperium'], 'Astra Militarum': ['astra militarum'],
+  'Adepta Sororitas': ['adepta sororitas'], 'Tyranids': ['tyranids'], 'Genestealer Cults': ['genestealer cults'], 'Orks': ['orks'], 'Leagues of Votann': ['leagues of votann'], 'Imperial Knights': ['imperial knights'], 'Chaos Knights': ['chaos knights'], 'Chaos Daemons': ['legiones daemonica'], 'Grey Knights': ['grey knights'] };
+const facKws = u => { if (!u || (typeof G !== 'undefined' && G && G.cpMode)) return []; const f = u.faction || ''; const o = (FAC_KW[f] || []).slice(); if (typeof SM_FAM !== 'undefined' && SM_FAM.includes(f)) { o.push('adeptus astartes'); if (f !== 'Space Marines') o.push(f.toLowerCase()); } return o; };
+const hasK = (u, k) => has(u, k) || facKws(u).includes(k);
+const auraKwOk = (u, spec) => (spec && spec !== 'any' && spec !== 'faction' && /-/.test(spec) && facKws(u).includes(spec.replace(/-/g, ' '))) || auraKwOk0(u, spec);
+const auraKwOk0 = (u, spec) => spec === 'slaanesh-daemon' ? (has(u, 'slaanesh') && has(u, 'daemon')) : spec === 'khorne-daemon' ? (has(u, 'khorne') && has(u, 'daemon')) : spec === 'any' || spec === 'faction' || (spec === 'faction-nomonster' ? !has(u, 'monster') : (has(u, spec) || (/-/.test(spec) && (has(u, spec.replace(/-/g, ' ')) || has(u, spec.replace(/-/g, ' ').replace(/'/g, '\u2019'))))));
 const auraFor = u => aliveSide(u.side).filter(v => v !== u).flatMap(v => fxGet(v, 'aura').filter(x => auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1]));
-const freeChargeReroll = u => hasFx(u, 'reroll-charge') || (typeof btVow === 'function' && btVow(u, 'abhor') && aliveSide(other(u.side)).some(e => has(e, 'psyker') && edge(u, e) <= 12)) || auraFor(u).some(x => x.t[3] === 'reroll-charge') || !!(typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i) && (u.arrived || u.disembarked)) || !!(typeof dgFaction === 'function' && dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u));
+const freeChargeReroll = u => hasFx(u, 'reroll-charge') || (typeof btVow === 'function' && btVow(u, 'abhor') && aliveSide(other(u.side)).some(e => has(e, 'psyker') && edge(u, e) <= 12)) || auraFor(u).some(x => x.t[3] === 'reroll-charge') || !!(typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i) && (u.arrived || u.disembarked)) || !!(typeof dgFaction === 'function' && dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u)) || !!rr2ChargeName(u);
+const chargeRrName = u => { const f = fxGet(u, 'reroll-charge')[0]; if (f) return f.a.name; const au = auraFor(u).find(x => x.t[3] === 'reroll-charge'); if (au) return au.a.name; if (typeof btVow === 'function' && btVow(u, 'abhor')) return btRerollName(u); if (typeof isSM === 'function' && isSM(u) && enhHolder(u, /laurels of thunder/i)) return 'Laurels of Thunder'; if (abIn(u, /^sickening vitality/i)) return 'Sickening Vitality'; return rr2ChargeName(u) || btRerollName(u); };
 const ntAuraCharge = u => (!G || !u.side) ? 0 : (aliveSide(u.side).some(v => v !== u && fxGet(v, 'aura-charge').some(x => edge(u, v) <= +x.t[1] && ntIs(u, x.t.slice(2).join(' ')))) ? 1 : 0);
 const chargeBonus = u => -((typeof G !== 'undefined' && G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) - (tsSnared(u) ? 2 : 0) - (isShaken(u) ? 2 : 0) + fxGet(u, 'charge+1').length + ledFx(u, 'charge+1-led').length + ntSurging(u) + ntAuraCharge(u) + auraAC(u) + (asRelic(u, 'fiery-heart') ? 1 : 0) + (typeof caCharge === 'function' ? caCharge(u) : 0);
 const auraAC = u => (!G || !u.side) ? 0 : (aliveSide(u.side).some(v => v !== u && fxGet(v, 'aura-ac').some(x => edge(u, v) <= +x.t[1] && auraKwOk(u, x.t[2]))) ? 1 : 0);
@@ -4117,7 +4126,7 @@ const ledFx = (u, k) => fxGet(u, k).filter(x => x.src === 'leader');
 const permHas = (u, k) => fxGet(u, 'perm').some(x => x.t.includes(k)) || rgPermHas(u, k) || (k === 'charge-adv' && ((typeof isRiled === 'function' && isRiled(u)) || (G && u.advChargeTurn === G.turnNo)));
 const cqEligible = u => isMV(u) || !!(u.dg && u.dg.cq) || u.ranged.some(w => wIsCQ(w) && (!w.leader || wLeadUp(u, w)));
 const cqExcl = u => !isMV(u) && !isEngaged(u);
-function rollDmg(p) { let d = rollExpr(p.Dexpr); p._dmgRR = null; if (p.rrDmg && p.Dexpr && d < avgDice(p.Dexpr)) { const d0 = d; d = rollExpr(p.Dexpr); p._dmgRR = { from: d0, to: d }; } return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
+function rollDmg(p) { let d = rollExpr(p.Dexpr); p._dmgRR = null; if (p.Dexpr && ((p.rrDmg && d < avgDice(p.Dexpr)) || (!p.rrDmg && p.rrDmg1 && p.Dexpr.n > 0 && d === p.Dexpr.n + p.Dexpr.flat))) { const d0 = d; d = rollExpr(p.Dexpr); p._dmgRR = { from: d0, to: d }; } return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
 function isClosest(u, t, shooting) {
   if (!shooting) return true;
   const foes = aliveSide(other(u.side)).filter(e => visible(u, e) && !isEngaged(e));
@@ -4131,7 +4140,19 @@ function modCond(c, ctx, x) {
   if (c.startsWith('wn:')) return (w.name || '').toLowerCase().replace(/ /g, '_').includes(c.slice(3));
   if (/^beyond-\d+$/.test(c) && c !== 'beyond-12') return edge(u, t) > +c.slice(7);
   switch (c) {
-    case 'near-mech-bl6': return aliveSide(u.side).some(v => v !== u && v.placed && !v.reserve && has(v, 'battleline') && has(v, 'adeptus mechanicus') && edge(u, v) <= 6);   /* Searing Conflagration: within 6" of a friendly Adeptus Mechanicus Battleline unit */
+    case 'vs-prey': return preyOf(u) === t;
+    case 'torrent-melta': return !!w.torrent || wKw(w).some(k => /^melta/.test(k));
+    case 'if-arrived': return !!u.arrived;
+    case 'vs-fated': return has(t, fatedKw(u));
+    case 'vs-titanic': return has(t, 'titanic');
+    case 'vs-engaged-sw-veh': return aliveSide(u.side).some(v => v.placed && has(v, 'vehicle') && hasK(v, 'space wolves') && edge(v, t) <= ENG + 1e-6);
+    case 'emp': return !!G && u.empPh === G.phaseNo;
+    case 'geo': return !!G && u.geoPh === G.phaseNo;
+    case 'pact': return !!G && u.pactPh === G.phaseNo;
+    case 'has-anti': return wAnti(w).length > 0;
+    case 'vs-spotted': return !!G && t.spotPh === G.phaseNo && t.spotSide === u.side;
+    case 'guided': return !!G && t.spotBy !== undefined && t.spotBy !== u.id;
+    case 'near-mech-bl6': return aliveSide(u.side).some(v => v !== u && v.placed && !v.reserve && has(v, 'battleline') && hasK(v, 'adeptus mechanicus') && edge(u, v) <= 6);   /* Searing Conflagration: within 6" of a friendly Adeptus Mechanicus Battleline unit */
     case 'vs-lowt': return ((t.models > 0 || !t.leader) ? t.T : t.leader.T) < 7;
     case 'melee': return !shooting; case 'ranged': return !!shooting;
     case 'half-range': return !!w && +w.range > 0 && edge(u, t) <= w.range / 2;
@@ -5091,9 +5112,156 @@ function ncCommand2(side) {
   }
 }
 
+/* ---- re-roll abilities the text parser missed (library audit 2026-12-07, claude/reroll-audit.md): ability name -> engine effects.
+   Only used when the ability's text mentions a re-roll, so a same-named ability without one is left alone. */
+function rr2Fx() {
+  return rr2Fx.M || (rr2Fx.M = {
+    'reap a terrible tally': ['mod rr-hit-1s vs-infantry', 'mod rr-wound-1s vs-infantry'],
+    "seeker's instincts": ['reroll-advance', 'reroll-charge'],
+    'strike from the skies': ['mod rr-hit-all ranged if-arrived'],
+    'invocation of machine vengeance': ['mark-rr hit all adeptus-mechanicus prey'],
+    'focused hunters': ['mod rr-hit-all vs-prey'],
+    'structural collapse': ['mod rr-dmg-1s wn:d-cannon', 'mod rr-dmg wn:d-cannon vs-titanic'],
+    'crystal matrix': ['rr1 any hit wound'],
+    'point-blank devastation': ['mod rr-a half-range wn:heavy_wraithcannon', 'mod rr-a half-range wn:suncannon'],
+    'fated hero': ['mod rr-hit-1s vs-fated', 'mod rr-wound-1s vs-fated'],
+    'shadow field': ['no-inv-rr'], 'shadowfield': ['no-inv-rr'],
+    'herald of ynnead': ['mark-rr wound 1s aeldari engaged melee'],
+    'political overwatch': ['rr-ld-led'],
+    'shadow lord': ['aura 6 legiones-daemonica rr-hit-1s', 'aura 6 shadow-legion rr-hit-1s', 'mod rr-hit-1s'],
+    'prey of the blood god': ['mod rr-wound-all melee vs-prey'],
+    'shadow of khorne': ['shock-rr 6 khorne-daemon'],
+    'symphony of pain': ['mark-rr hit+wound all slaanesh-daemon shocked12'],
+    'consumed with hunger': ['aura 6 war-dog rr-hit-all vs-big'],
+    'seething hatred': ['rr1 any hw melee-too'],
+    'paragon of hatred': ['aura 6 heretic-astartes rr-hit-all', 'mod rr-hit-all'],
+    'lord of the traitor legions': ['shock-rr 6 heretic-astartes'],
+    'daemonforge': ['mod rr-wound-1s pact'],
+    'ascended daemon': ['rr1 any hit wound melee-too'],
+    'spirit thief': ['mark-rr wound 1s heretic-astartes veh ranged'],
+    "raider's due": ['rrc-raiders'],
+    'hatred eternal': ['pain-emp both', 'mod rr-hit-all emp'],
+    'splinter racks': ['pain-emp shoot', 'mod rr-hit-all emp ranged has-anti'],
+    'winged strike': ['pain-emp shoot', 'mod rr-hit-all emp ranged'],
+    'lithe agility': ['pain-move'],
+    'lethal obsession': ['hit-mark obsess'],
+    'psychic spoor': ['mod rr-hit-all vs-prey', 'mod rr-wound-all vs-prey'],
+    'on my signal, fire!': ['hit-mark signal'],
+    'incensor cherub': ['cherub'],
+    'purgatus quarry': ['mod rr-wound-1s vs-prey'],
+    "atrapos' duty": ['bond atrapos'], "errant's duty": ['bond errant'], "gallant's duty": ['bond gallant'],
+    'geomantic hunters': ['geo-ws', 'mod rr-wound-all geo wn:breacher'],
+    'prophet of destruction': ['prophet'],
+    'phaeron of the blades': ['aura 6 faction-nomonster reroll-charge', 'aura 6 faction-nomonster s+1 melee'],
+    'plummeting descent': ['rrc-arrived'],
+    'flashiest gitz': ['mod rr-hit-all ranged'],
+    'priority objective identified': ['mark-rr wound 1s adeptus-astartes pobj'],
+    'master of shadows': ['shadows'],
+    'divinator-class auspexes': ['mark-rr hit 1s adeptus-astartes scan18 ranged'],
+    'forward assault warsuit': ['mod rr-wound-1s vs-prey'],
+    'judgement of the omnissiah': ['mod rr-wound-all vs-engaged-sw-veh'],
+    "calgar's champion": ['mod rr-hit-1s vs-character', 'mod rr-wound-1s vs-character'],
+    'trophy taker': ['mod rr-hit-1s vs-character', 'mod rr-wound-1s vs-character'],
+    'martial exemplar': ['aura 6 dark-angels rr-hit-1s melee', 'aura 6 dark-angels rr-wound-1s melee', 'mod rr-hit-1s melee', 'mod rr-wound-1s melee'],
+    'primarch of the xiii': ['aura 6 adeptus-astartes rr-hit-1s', 'aura 6 adeptus-astartes rr-wound-1s', 'mod rr-hit-1s', 'mod rr-wound-1s'],
+    'aura of fervour': ['shock-rr 12 adeptus-astartes'],
+    'fireknife': ['mod rr-hit-1s ranged', 'mod rr-hit-all ranged vs-not-below-start'],
+    'precise targeting': ['mod rr-hit-all vs-spotted'],
+    'advanced scouting': ['hit-mark kroot'],
+    'forward observers': ['fwd-obs'],
+    'coordinated strike': ['mod rr-hit-1s vs-spotted guided'],
+    "the blood god's favour": ['bok-rr6'],
+    'forwards, for blood!': ['reroll-advance'],
+    'stand vigil': { re: /attacks can: - re-roll wound rolls of 1\. - or: if this unit is within range of an objective/i, fx: ['mod rr-wound-1s', 'mod rr-wound-all self-on-obj'] },
+    'captain-general': ['aura 6 adeptus-custodes rr-hit-1s', 'aura 6 adeptus-custodes rr-wound-1s', 'mod rr-hit-1s', 'mod rr-wound-1s'],
+    'watch master': ['mod rr-hit-1s vs-character', 'mod rr-wound-1s vs-character'],
+    'total obliteration': ['mod rr-dmg ranged'],
+    'overlord': { re: /leading a unit, each time a model in that unit makes an attack, re-roll a wound roll of 1/i, fx: ['mod rr-wound-1s led', 'mod rr-wound-all led if-below-start'] },
+    'cherub': ['cherub'],
+    'exhortation of rage': { re: /at or below half-strength, this unit.s melee attacks can re-roll wound rolls/i, fx: ['mod rr-wound-all melee if-below-half'] },
+    'forgefather': ['mark-rr wound all adeptus-astartes vis24 ranged torrent-melta'],
+    'terminatus assault': { re: /this unit can re-roll charge rolls/i, fx: ['reroll-charge'] },
+    'mentor': ['bond mentor']
+  });
+}
+/* a unit's chosen enemy ("prey", "hunted", "mark", "Focused Hunters"...): the biggest enemy unit, chosen again when it dies. Quiet while the UI previews. */
+function preyOf(u) {
+  const q = u.preyId != null ? G.units.find(v => v.id === u.preyId && v.alive) : null; if (q) return q;
+  const foes = aliveSide(other(u.side)).filter(v => v.placed || v.reserve); if (!foes.length) return null;
+  foes.sort((a, b) => ((b.W || 1) * totalModels(b)) - ((a.W || 1) * totalModels(a)) || a.id - b.id);
+  if (!rrPreviewing) { u.preyId = foes[0].id; const ab = fxAll(u).find(x => /vs-prey|mark-rr/.test(x.t.join(' '))); log(`${ab ? ab.a.name + ': ' : ''}${u.name} picks ${foes[0].name} as its chosen enemy.`, u.side); }
+  return foes[0];
+}
+let rrPreviewing = false;
+/* Fated Hero: the keyword (Infantry, Monster, Mounted, Vehicle) most of the enemy army has */
+function fatedKw(u) {
+  if (u.fatedKw) return u.fatedKw;
+  const c = k => aliveSide(other(u.side)).filter(e => has(e, k)).length, k = ['infantry', 'vehicle', 'monster', 'mounted'].sort((a, b) => c(b) - c(a))[0];
+  if (!rrPreviewing) u.fatedKw = k; return k;
+}
+/* Priority Objective Identified: the objective marker nearest the centre of the battlefield */
+function prioObjOf(side) { G.prioObj = G.prioObj || {}; if (G.prioObj[side] == null) { const o = OBJ.slice().sort((a, b) => Math.hypot(a.x - BW / 2, a.y - BH / 2) - Math.hypot(b.x - BW / 2, b.y - BH / 2))[0]; if (!o) return null; if (rrPreviewing) return o; G.prioObj[side] = OBJ.indexOf(o); } return OBJ[G.prioObj[side]]; }
+/* Bondsman abilities: the nearest friendly Armiger within 12" (or the Knight itself) */
+function bondTarget(v) { const a = aliveSide(v.side).filter(x => x !== v && x.placed && !x.reserve && has(x, 'armiger') && edge(x, v) <= 12).sort((a, b) => edge(a, v) - edge(b, v))[0]; return a || v; }
+const bondFor = (u, kind) => aliveSide(u.side).find(v => v.placed && !v.reserve && fxGet(v, 'bond').some(x => x.t[1] === kind) && bondTarget(v) === u);
+/* re-rolls from rules that mark an enemy for the army (Machine Vengeance, Herald of Ynnead, Symphony of Pain, Spirit Thief, Divinator-class Auspexes,
+   Priority Objective Identified, Forward Observers) and from units that hit a target this phase or turn (On My Signal, Fire!; Advanced Scouting) */
+function rr2Marks(u, w, t, shooting, add) {
+  if (!G || !G.units || !t || t.side === u.side) return;
+  const ctx = { u, w, t, shooting, wkey: normName(w.name).replace(/ /g, '-') };
+  for (const v of aliveSide(u.side)) for (const x of fxGet(v, 'mark-rr')) {
+    const [, kinds, val, kw, mode, ...conds] = x.t;
+    if (!v.placed || v.reserve || !auraKwOk(u, kw)) continue;
+    const ok = mode === 'prey' ? preyOf(v) === t : mode === 'engaged' ? edge(v, t) <= ENG + 1e-6 : mode === 'shocked12' ? (!!t.shocked && edge(v, t) <= 12) : mode === 'veh' ? has(t, 'vehicle')
+      : mode === 'scan18' ? (edge(v, t) <= 18 && visible(v, t)) : mode === 'vis24' ? (edge(v, t) <= 24 && visible(v, t)) : mode === 'pobj' ? (() => { const o = prioObjOf(u.side); return !!o && objIn(t, o); })() : false;
+    if (!ok || !conds.every(c => modCond(c, ctx, x))) continue;
+    for (const k of kinds.split('+')) add(k, val, x.a.name);
+  }
+  if (shooting && t.spotPh === G.phaseNo && t.spotSide === u.side && u.id !== t.spotBy) { const o = G.units.find(v => v.id === t.spotBy); if (o && hasFx(o, 'fwd-obs')) { const n = fxGet(o, 'fwd-obs')[0].a.name; add('hit', '1s', n); add('wound', '1s', n); } }
+  for (const m of (t.hitMarks || [])) if (m.side === u.side && m.by !== u.id && (m.ph ? m.ph === G.phaseNo : m.turn === G.turnNo) && (m.kind === 'kroot' ? hasK(u, 'kroot') : hasK(u, 'agents of the imperium') || (has(u, 'imperium') && has(u, 'infantry') && has(u, 'battleline')))) add('hit', 'all', m.name);
+}
+/* after an attack: marks left by a unit that hit or destroyed its target */
+function rr2AfterAttack(u, w, t, shooting, st) {
+  if (!G || !u || !t) return;
+  if (shooting && st.hits > 0) for (const x of fxGet(u, 'hit-mark')) {
+    if (x.t[1] === 'obsess') { u.obsess = { turn: G.turnNo, id: t.id }; continue; }
+    t.hitMarks = (t.hitMarks || []).filter(m => !(m.by === u.id)); t.hitMarks.push({ side: u.side, by: u.id, kind: x.t[1], name: x.a.name, ph: x.t[1] === 'signal' ? G.phaseNo : 0, turn: G.turnNo });
+    log(`${x.a.name}: ${x.t[1] === 'kroot' ? 'other Kroot' : 'Agents of the Imperium and Imperium Infantry Battleline'} attacks against ${t.name} can re-roll Hit rolls ${x.t[1] === 'kroot' ? 'this turn' : 'this phase'}.`, u.side);
+  }
+  if (!t.alive || (t.models <= 0 && !leaderUp(t))) for (const x of fxGet(u, 'prophet')) {
+    const v = aliveSide(u.side).filter(v => v !== u && v.placed && !v.reserve && has(v, 'destroyer cult') && edge(u, v) <= 9).sort((a, b) => edge(a, u) - edge(b, u))[0];
+    if (v) { v.prophetPh = G.phaseNo; log(`${x.a.name}: ${u.name} destroyed ${t.name}; ${v.name} re-rolls Wound rolls of 1 this phase.`, u.side); }
+  }
+}
+/* before an attack: once-per-phase choices that spend something (Pain tokens, Geomantic Hunters tokens) */
+function rr2BeforeAttack(u, w, t, shooting) {
+  if (!G || !u) return;
+  const pe = fxGet(u, 'pain-emp')[0];
+  if (pe && u.empPh !== G.phaseNo && (pe.t[1] === 'both' || shooting) && G.ca && G.ca[u.side] && G.ca[u.side].pain >= 1 && typeof caPainSpend === 'function') { if (caPainSpend(u, `${pe.a.name}: re-roll Hit rolls`)) u.empPh = G.phaseNo; }
+  if (shooting && hasFx(u, 'geo-ws') && /breacher/i.test(w.name || '') && u.geoPh !== G.phaseNo && (u.geoUses || 0) < 2) { u.geoUses = (u.geoUses || 0) + 1; u.geoPh = G.phaseNo; log(`Geomantic Hunters (${u.geoUses} of 2): ${u.name} re-rolls Wound rolls with its breacher ordnance this phase.`, u.side); }
+}
+/* charge re-rolls from these rules: returns the rule's name, or '' */
+function rr2ChargeName(u) {
+  if (!G || !u) return '';
+  const fx = k => fxGet(u, k)[0];
+  if (fx('rrc-arrived') && u.arrived) return fx('rrc-arrived').a.name;
+  if (fx('rrc-raiders') && aliveSide(other(u.side)).some(e => e.placed && !e.reserve && edge(u, e) <= 12 && OBJ.some(o => objIn(e, o)))) return fx('rrc-raiders').a.name;
+  if (u.obsess && u.obsess.turn === G.turnNo) { const x = fxGet(u, 'hit-mark').find(x => x.t[1] === 'obsess'); if (x) return x.a.name; }
+  const sh = aliveSide(u.side).find(v => hasFx(v, 'shadows')); if (sh && hasK(u, 'adeptus astartes') && has(u, 'infantry')) { const b = (G.shadowsBind || {})[u.side]; if (!b || b.turn !== G.turnNo || b.id === u.id) return fxGet(sh, 'shadows')[0].a.name; }
+  if (fx('pain-move') && G.ca && G.ca[u.side] && G.ca[u.side].pain >= 1) return fx('pain-move').a.name;
+  const bg = bondFor(u, 'gallant'); if (bg) return "Gallant's Duty";
+  return '';
+}
+/* a charge re-roll from these rules was used: bind Master of Shadows to this unit, spend the Pain token */
+function rr2ChargeUsed(u, name) {
+  if (!name) return;
+  if (aliveSide(u.side).some(v => fxGet(v, 'shadows').some(x => x.a.name === name))) { G.shadowsBind = G.shadowsBind || {}; G.shadowsBind[u.side] = { turn: G.turnNo, id: u.id }; }
+  if (fxGet(u, 'pain-move').some(x => x.a.name === name) && typeof caPainSpend === 'function') caPainSpend(u, `${name}: re-roll Advance and Charge rolls`);
+}
 function autoMods(name, text) {
   const t = normText(text); if (!t) return [];
   const out = [];
+  { const k = String(name || '').toLowerCase().replace(/[’]/g, "'").replace(/\s*\(.*\)\s*$/, '').trim(); let f = /re-?roll/i.test(text || '') && rr2Fx()[k]; if (f && !Array.isArray(f)) f = f.re.test(String(text).replace(/[’]/g, "'").replace(/\s+/g, ' ')) ? f.fx : null; if (f) for (const x of f) if (!out.includes(x)) out.push(x); }
   for (const [re, fn] of AM) { const m = t.match(re); if (m) for (const f of fn(m)) if (!out.includes(f)) out.push(f); }
   return out;
 }
@@ -6168,7 +6336,7 @@ function profile(u, w, t, shooting, cover) {
   const condOk = c => c === 'melee' ? !shooting : c === 'ranged' ? shooting : c === 'if-charged' ? !!u.charged
     : c === 'vs-objective' ? OBJ.some(o => objIn(t, o)) : c === 'vs-vehicle' ? (has(t, 'vehicle') || has(t, 'monster'))
     : c.startsWith('weapon=') ? c.slice(7) === wkey : true;
-  let lanceNow = false, cleaveAdd = 0, rapAdd = 0, modPrec = false, sAdd = 0, apAdd = 0, dAdd = 0, aAdd = 0, aHalf = false, mwWflag = false, susMod = 0, rrDmg = false, noCover = false, ignoreMods = false, ignoreHit = false, skillAdj = 0, critAt = 6;
+  let rrDmg1 = false, lanceNow = false, cleaveAdd = 0, rapAdd = 0, modPrec = false, sAdd = 0, apAdd = 0, dAdd = 0, aAdd = 0, aHalf = false, mwWflag = false, susMod = 0, rrDmg = false, noCover = false, ignoreMods = false, ignoreHit = false, skillAdj = 0, critAt = 6;
   { if (hasOrd(u, 'aim') && shooting) { skillAdj -= 1; notes.push('Take Aim!'); } if (hasOrd(u, 'bayonets') && !shooting) { skillAdj -= 1; notes.push('Fix Bayonets!'); } if (hasOrd(u, 'rank') && shooting && w.rapid) { rapAdd += 1; notes.push('First Rank, Fire!'); } }
   for (const x of fxAll(u)) {
     const k = x.t[0];
@@ -6256,11 +6424,11 @@ function profile(u, w, t, shooting, cover) {
   let hitCritAll = false, antiMV4 = false;
   const apply = (eff, name, src) => {
     let m;
-    { const rk = /^rr-(hit|wound)-(1s|all)$/.exec(eff); if (rk) rrAdd(rrS, rk[1], src || name, rk[2]); else if (eff === 'rr-dmg') rrAdd(rrS, 'dmg', src || name); }
+    { const rk = /^rr-(hit|wound)-(1s|all)$/.exec(eff); if (rk) rrAdd(rrS, rk[1], src || name, rk[2]); else if (eff === 'rr-dmg' || eff === 'rr-dmg-1s') rrAdd(rrS, 'dmg', src || name, eff === 'rr-dmg' ? 'all' : '1s'); else if (eff === 'rr-a') rrAdd(rrS, 'a', src || name); }
     if (eff === 'hit+1') hitMod += 1; else if (eff === 'hit-1') hitMod -= 1; else if (eff === 'wound+1') woundMod += 1; else if (eff === 'wound-1') woundMod -= 1;
     else if (eff === 'rr-hit-1s') rrHit = better(rrHit, '1s'); else if (eff === 'rr-hit-all') rrHit = better(rrHit, 'all');
     else if (eff === 'rr-wound-1s') rrWound = better(rrWound, '1s'); else if (eff === 'rr-wound-all') rrWound = better(rrWound, 'all');
-    else if (eff === 'rr-dmg') rrDmg = true; else if (eff === 'ignore-cover') noCover = true; else if (eff === 'ignore-mods') ignoreMods = true; else if (eff === 'ignore-hit-mods') ignoreHit = true;
+    else if (eff === 'rr-dmg') rrDmg = true; else if (eff === 'rr-dmg-1s') rrDmg1 = true; else if (eff === 'rr-a') dgRrA = true; else if (eff === 'ignore-cover') noCover = true; else if (eff === 'ignore-mods') ignoreMods = true; else if (eff === 'ignore-hit-mods') ignoreHit = true;
     else if (eff === 'lethal') lethal = true; else if (eff === 'dev') dev = true; else if (eff === 'skill-1') skillAdj -= 1;
     else if (eff === 'rapid+1') rapAdd += 1; else if (eff === 'cleave+1') cleaveAdd += 1; else if (eff === 'lance') lanceNow = true;
     else if (eff === 'crit5') critAt = Math.min(critAt, 5); else if (eff === 'crit4') critAt = Math.min(critAt, 4); else if (eff === 'critall') hitCritAll = true; else if (eff === 'prec') modPrec = true;
@@ -6275,6 +6443,14 @@ function profile(u, w, t, shooting, cover) {
     for (const x of fxAll(u)) if (x.t[0] === 'mod' && x.t.slice(2).every(c => modCond(c, ctx, x))) apply(x.t[1], x.a.name);
     for (const v of aliveSide(u.side)) { if (v === u) continue; for (const x of fxGet(v, 'aura')) if (auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1] && x.t.slice(4).every(c => modCond(c, ctx, x))) apply(x.t[3], x.a.name, `${x.a.name} (${v.name} aura)`); }
     for (const x of fxAll(t)) if (x.t[0] === 'dmod' && (x.t[1] === 'wound-1' || x.t[1] === 'hit-1') && (!x.t.includes('if-led') || leaderUp(t)) && (!x.t.includes('melee') || !shooting) && (!x.t.includes('ranged') || shooting)) { if (x.t[1] === 'wound-1') woundMod -= 1; else hitMod -= 1; note(x.a.name); }
+  }
+  if (inG && typeof t.alive === 'boolean') {   /* re-roll rules added by the 2026-12-07 audit (rr2Fx) */
+    const add = (k, v, n) => { if (k === 'hit') rrHit = better(rrHit, v); else rrWound = better(rrWound, v); rrAdd(rrS, k, n, v); note(n); };
+    rr2Marks(u, w, t, shooting, add);
+    if (u.prophetPh && u.prophetPh === G.phaseNo) add('wound', '1s', 'Prophet of Destruction');
+    if (isMV(t) && (has(t, 'titanic') || has(t, 'towering')) && bondFor(u, 'atrapos')) { add('hit', 'all', "Atrapos' Duty"); add('wound', 'all', "Atrapos' Duty"); }
+    if (!shooting && bondFor(u, 'gallant')) add('hit', 'all', "Gallant's Duty");
+    { const m = bondFor(u, 'mentor'); if (m && preyOf(m) === t) add('wound', 'all', 'Mentor'); }
   }
   /* Indirect Fire at an unseen target, and shooting out of combat with a Monster or Vehicle */
   let hitAtLeast = 0, indirectCover = false, noRRHit = false;
@@ -6312,7 +6488,7 @@ function profile(u, w, t, shooting, cover) {
     melta: half && w.melta ? w.melta : 0, meltaP: attackers && nModels ? attackers.nHalf / nModels : undefined, halfN: attackers ? attackers.nHalf : undefined, bonusA: half && ((w.rapid || 0) + rapAdd) ? (w.rapid || 0) + rapAdd : 0,
     allWoundCrit: !shooting && hasFx(u, 'swallow-whole') && /gaping maw/i.test(w.name) && (has(t, 'infantry') || has(t, 'mounted') || has(t, 'beast')), afU: (inG && u && u.placed && asIs(u)) ? u : null, cleave: (() => { const m = wKw(w).map(k => /^cleave\s*(\d+)/.exec(k)).find(Boolean); const base = m ? +m[1] : 0; return (!shooting || true) && (base || cleaveAdd) ? base + cleaveAdd : 0; })(), torrent: !!w.torrent, lethal, useLethal: true, dev, twin: !!w.twin, blast: !!w.blast, sustained: Math.max(w.sustained || 0, grantSus, susMod), susD3: (w.xkw || []).some(k => /sustained hits d3/i.test(k)) && Math.max(grantSus, susMod) <= 2,
     rrHit, rrWound, hitMod, woundMod, cover: shooting && (cover || indirectCover) && !w.ignoresCover && !noCover && !ignoreMods, notes,
-    rrDmg, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), (() => { const o = oneRR(u, t, shooting); if (o) { const x = fxGet(u, 'rr1')[0]; for (const k of ['hit', 'wound', 'dmg']) if (o[k]) rrAdd(rrS, 'one', x ? x.a.name : 'one re-roll', k); } return o; })()), rrSrc: rrS, forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
+    rrDmg, rrDmg1, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), (() => { const o = oneRR(u, t, shooting); if (o) { const x = fxGet(u, 'rr1')[0]; for (const k of ['hit', 'wound', 'dmg', 'hw']) if (o[k]) rrAdd(rrS, 'one', x ? x.a.name : 'one re-roll', k); } return o; })()), rrSrc: rrS, forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
     T: tT, Sv: t.Sv + (dgOn ? dgSvWorse(t) : 0), inv: (G && t.rampartPh && t.rampartPh === G.phaseNo && (!t.inv || t.inv > 2)) ? 2 : (G && ((t.barrierPh && t.barrierPh === G.phaseNo) || t.omniInv || (t.divPh && t.divPh === G.phaseNo)) && (!t.inv || t.inv > 4)) ? 4 : t.inv, W: t.W, fnp: t.fnp };
 }
 
@@ -6814,6 +6990,7 @@ async function attack(u, w, t, shooting, cover, snap) {
     if (!shooting && t.cpEnh.includes('Martial Perfection') && !t.mpUsed) { t.mpUsed = true; t.mpPh = G.phaseNo; log(`Martial Perfection: attacks against ${t.name} have -1 to Hit until the end of the phase.`, t.side); }
     if (shooting && t.cpEnh.includes('Noisome Veil') && !t.veilUsed) { t.veilUsed = true; t.veilPh = G.phaseNo; log(`Noisome Veil: ${t.name} gains Stealth until the end of the phase.`, t.side); }
   }
+  try { rr2BeforeAttack(u, w, t, shooting); } catch (e) { }
   const p = profile(u, w, t, shooting, cover);
   if (!p.models) { if (MODELS.on && u.placed && t.placed) log(`${u.name}: no model with ${w.name} ${shooting ? 'is in range of and can see' : 'is engaged with'} ${t.name}, so it makes no attacks.`, u.side); return; }
   if (snap) { p.snap = true; p.rrHit = 'none'; if (p.rrSrc) p.rrSrc.hit = []; p.snapAt = hasFx(u, 'snap-at') ? +fxGet(u, 'snap-at')[0].t[1] : 6; }
@@ -6825,9 +7002,14 @@ async function attack(u, w, t, shooting, cover, snap) {
   const rec = { hit: [], wound: [], save: [], dmg: [] };
   const cmdFor = (side, kinds) => { const k = crStanceOf(side); if (!kinds.includes(k) || !canStrat(side, 'reroll', 1, null)) return null; return { kind: k, side, used: false }; };
   p.cmd = cmdFor(u.side, ['hit', 'wound', 'dmg']); def.cmd = cmdFor(t.side, ['save']);
+  /* Incensor Cherub: once per battle a Command Re-roll for 0 CP, even if one was used this phase */
+  const cher = (x, kinds) => { if (!hasFx(x, 'cherub') || x.cherubUsed) return null; const k = crStanceOf(x.side); return kinds.includes(k) ? { kind: k, side: x.side, used: false, cherub: x } : null; };
+  if (!p.cmd) p.cmd = cher(u, ['hit', 'wound', 'dmg']); if (!def.cmd) def.cmd = cher(t, ['save']);
+  if (def.cmd && hasFx(t, 'no-inv-rr') && t.inv && t.inv < (t.Sv + p.AP)) def.cmd = null;   /* Shadow Field: its invulnerable saves cannot be re-rolled */
   { const bs = vsBladeguardSave(t, u); if (bs) def.rr1Save = bs; }
   const st = resolve(p, def, rec);
-  for (const c of [p.cmd, def.cmd]) if (c && c.used && useStrat(c.side, 'reroll', 1, null)) log(`${c.side === 'player' ? 'You' : 'The opponent'} spend 1 CP on a Command Re-roll of a failed ${c.kind === 'dmg' ? 'damage' : c.kind} roll (${u.name} vs ${t.name}).`, c.side);
+  for (const c of [p.cmd, def.cmd]) if (c && c.used && c.cherub) { c.cherub.cherubUsed = true; log(`Incensor Cherub: ${c.cherub.name} uses its free Command Re-roll (0 CP).`, c.side); }
+  for (const c of [p.cmd, def.cmd]) if (c && c.used && !c.cherub && useStrat(c.side, 'reroll', 1, null)) log(`${c.side === 'player' ? 'You' : 'The opponent'} spend 1 CP on a Command Re-roll of a failed ${c.kind === 'dmg' ? 'damage' : c.kind} roll (${u.name} vs ${t.name}).`, c.side);
   if (st.af) for (const x of st.af) log(x.t, x.side);
   if (def.wall && def.wall.alive) { if (st.wallKilled) log(`${def.wall.name} soaks up ${plural(st.wallKilled, 'wound')}: ${plural(st.wallKilled, 'Poxwalker')} fall.`, def.wall.side); if (def.wall.models <= 0) destroyed(def.wall); }
   if (shooting && (st.hits || 0) > 0) dgAfterShoot(u, t);
@@ -6860,6 +7042,7 @@ async function attack(u, w, t, shooting, cover, snap) {
   log(`<b>${u.name}</b> ${shooting ? (snap ? 'fires Overwatch at' : 'shoots') : 'fights'} <b>${t.name}</b> with ${w.name}${extras.length ? ` [${extras.join(', ')}]` : ''}${p.notes.includes('damaged') ? ' (damaged: -1 to hit)' : ''}: ${parts.join('; ')}. ${res}.`, u.side);
   { const rrL = rrSummary(rec, { html: true, def: t.name }); if (rrL.length) log(`↻ Re-rolls (${escH(u.name)}, ${escH(w.name)}): ${rrL.join('; ')}.`, u.side); }
   for (const rf of diedL) { t.leader = rf; log(`${rf.name} is slain.`, t.side); queueRevenant(t, 'leader'); dgLeaderSlain(t); }
+  try { rr2AfterAttack(u, w, t, shooting, st); } catch (e) { }
   dgAfterAttack(u, w, t, shooting, st, killed, before);
   dgAfterAttack2(u, w, t, shooting, st, killed, before, leaderDied);
   smAfterAttack(u, w, t, shooting, st);
@@ -8677,14 +8860,14 @@ function rrRestore(sn) { for (const [o, s] of sn) { for (const k of Object.keys(
 function rrPreviewHtml(u, ws, targets, shooting) {
   if (!u || !ws || !ws.length || !targets || !targets.length) return '';
   const per = [], ca = G.curAtt; G.curAtt = null;
-  const snap = rrSnap([G, ...G.units]);   /* some rules remember a choice the first time they are checked (Bladeguard, Mechanical Guidance...): a preview must not make that choice */
+  const snap = rrSnap([G, ...G.units]); rrPreviewing = true;   /* some rules remember a choice the first time they are checked (Bladeguard, Mechanical Guidance...): a preview must not make that choice */
   try {
     for (const t of targets) {
       const m = new Map();
       for (const w of ws) { if (shooting && edge(u, t) > w.range) continue; let p; try { p = profile(u, w, t, shooting, false); } catch (e) { continue; } if (!p || !p.models) continue; for (const e of rrActive(p)) { const key = e.label + '|' + e.n; if (!m.has(key)) m.set(key, e); } }
       per.push({ t, list: [...m.values()] });
     }
-  } finally { rrRestore(snap); G.curAtt = ca; }
+  } finally { rrPreviewing = false; rrRestore(snap); G.curAtt = ca; }
   const keyOf = e => e.label + '|' + e.n;
   const shared = per.length ? per[0].list.filter(e => per.every(x => x.list.some(f => keyOf(f) === keyOf(e)))) : [];
   const chip = e => `<span class="rrchip" title="${escH(rrTip(u, e.n, e.label))}">↻ ${escH(e.label)}: ${escH(e.n)}</span>`;
@@ -8915,7 +9098,7 @@ async function rollCharge() {
 async function rerollCharge(free) {
   const u = G.sel, m = G.mode;
   if (!u || !m || m.rerolled) return;
-  if (free) { if (!freeChargeReroll(u)) return; log(`↻ ${u.name} re-rolls the charge (${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))}).`, 'player'); }
+  if (free) { if (!freeChargeReroll(u)) return; const nm = chargeRrName(u); log(`↻ ${u.name} re-rolls the charge (${nm}).`, 'player'); rr2ChargeUsed(u, nm); }
   else if (!useStrat('player', 'reroll', 1, u)) return;
   const a = d6(), b = d6(), roll = Math.min(12, a + b + chargeBonus(u));
   const tg = aliveSide('ai').filter(e => chargeSpot(u, e, roll));
@@ -9736,7 +9919,7 @@ async function aiCharge(u) {
   let tg = foes.filter(cOk);
   if (!tg.length && freeChargeReroll(u)) {
     a = d6(); b = d6(); roll = Math.min(12, a + b + chargeBonus(u));
-    log(`Re-rolled with ${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))}: ${a}+${b}=${roll}".`, 'ai');
+    { const nm = chargeRrName(u); log(`↻ Re-rolled with ${nm}: ${a}+${b}=${roll}".`, 'ai'); rr2ChargeUsed(u, nm); }
     tg = foes.filter(cOk);
   }
   if (!tg.length && nearest <= 12 && canStrat('ai', 'reroll', 1, u) && G.cp.ai >= 2) {
@@ -10475,7 +10658,7 @@ function renderSide() {
       } else if (!G.mode) { prompt = `Roll 2D6 for ${u.name}. You'll pick a target within the result.`; acts.push(btn('Roll 2D6', rollCharge, true)); acts.push(btn('Cancel', () => { G.sel = null; render(); })); }
       else if (G.mode.type !== 'chargePlace') {
         prompt = G.mode.targets.length ? `Rolled ${G.mode.roll}". Click an enemy with a dashed ring to charge it.` : `Rolled ${G.mode.roll}": nothing in reach.${G.chargeWhy ? ' ' + G.chargeWhy : ''}`;
-        if (!G.mode.rerolled && freeChargeReroll(u)) acts.push(btn(`Re-roll free (${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))})`, () => rerollCharge(true), !G.mode.targets.length));
+        if (!G.mode.rerolled && freeChargeReroll(u)) acts.push(btn(`Re-roll free (${chargeRrName(u)})`, () => rerollCharge(true), !G.mode.targets.length));
         if (!G.mode.rerolled && canStrat('player', 'reroll', 1, u)) acts.push(btn('Command Re-roll (1 CP)', () => rerollCharge(false)));
         acts.push(btn(G.mode.targets.length ? 'Don\'t charge' : 'Accept the failed charge', () => { log(`${u.name} doesn't charge.`, 'player'); G.sel = null; G.mode = null; render(); }));
       }
@@ -10853,8 +11036,8 @@ function shockRoll(u, mod) {
   const afV = asShockSub(u, mm, ldOf(u)); if (afV !== null) dice[0] = asUse(u, afV, 'a Battle-shock test');
   let r = dice.reduce((a, b) => a + b, 0) + mm;
   if (u.faction === 'Adepta Sororitas' && asRelic(u, 'censer') && r < ldOf(u)) { const d2 = dice.map(() => d6()); const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`Censer of the Sacred Rose: ${u.name} re-rolls its Battle-shock test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
-  if (G && r < ldOf(u) && aliveSide(u.side).some(v => v.placed && !v.reserve && fxGet(v, 'shock-rr').some(x => edge(u, v) <= (+x.t[1] || 6) && auraKwOk(u, x.t[2] || 'any')))) { const d2 = dice.map(() => d6()); const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`Inspiring aura: ${u.name} re-rolls its Battle-shock test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
-  if (rrLd && r < ldOf(u) && !syn) { const d2 = [d6(), d6()]; const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`Fiery Faith: ${u.name} re-rolls its Leadership test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
+  if (G && r < ldOf(u) && aliveSide(u.side).some(v => v.placed && !v.reserve && fxGet(v, 'shock-rr').some(x => edge(u, v) <= (+x.t[1] || 6) && auraKwOk(u, x.t[2] || 'any')))) { const d2 = dice.map(() => d6()); const r2 = d2.reduce((a, b) => a + b, 0) + mm; const srcN = (() => { for (const v of aliveSide(u.side)) for (const x of fxGet(v, 'shock-rr')) if (v.placed && !v.reserve && edge(u, v) <= (+x.t[1] || 6) && auraKwOk(u, x.t[2] || 'any')) return x.a.name; return 'Inspiring aura'; })(); log(`↻ ${srcN}: ${u.name} re-rolls its Battle-shock test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
+  if (rrLd && r < ldOf(u) && !syn) { const d2 = [d6(), d6()]; const r2 = d2.reduce((a, b) => a + b, 0) + mm; log(`↻ ${(leaderUp(u) && (u.leader.abilities || []).find(a => (a.fx || []).includes('rr-ld-led')) || {}).name || 'Fiery Faith'}: ${u.name} re-rolls its Leadership test (${dice.join('+')} then ${d2.join('+')}).`, u.side); if (r2 > r) { dice.splice(0, dice.length, ...d2); r = r2; } }
   if (r < ldOf(u)) { try { tsLeech(u); } catch (e) { } }
   return { dice, r, syn, txt: `${dice.join('+')}${mm ? (mm > 0 ? '+' : '') + mm : ''}=${r}${syn ? ', Synapse 3D6' : ''}` };
 }
@@ -12375,8 +12558,8 @@ const btChampion = u => !!u && (/emperor.s champion/i.test(u.name || '') || (lea
 const btSwordBrethren = u => !!u && /sword brethren/i.test(u.ds || u.name || '');
 const btUsedNow = u => (u.btUsed && G && u.btUsed.ph === G.phaseNo) ? u.btUsed : { hit: 0, wound: 0 };
 function oneRR(u, t, shooting) {
-  if (!shooting) return null; const o = { hit: 0, wound: 0, dmg: 0 }; let any = false;
-  for (const x of fxGet(u, 'rr1')) { if (x.t[1] === 'mv' && !isMV(t)) continue; for (const k of x.t.slice(2)) if (k in o) { o[k] = 1; any = true; } }
+  const o = { hit: 0, wound: 0, dmg: 0, hw: 0 }; let any = false;
+  for (const x of fxGet(u, 'rr1')) { if (!shooting && !x.t.includes('melee-too')) continue; if (x.t[1] === 'mv' && !isMV(t)) continue; for (const k of x.t.slice(2)) if (k in o) { o[k] = 1; any = true; } }
   return any ? o : null;
 }
 function btMergeBudget(a, b) { if (!b) return a; const o = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0 }, a || {}); for (const k in b) o[k] = Math.max(o[k] || 0, b[k] || 0); return o; }
@@ -12496,7 +12679,8 @@ Object.assign(DET_UNIT, (() => {
 DET_SIM.push('devout-push', 'for-the-emperors-honour', 'pious-enmity', 'litanies-of-purgation', 'spoor-of-the-unholy', 'condemnatory-info-screed', 'slayers-of-abominations', 'castigate-the-demagogues', 'rite-of-perfervid-wrath', 'blade-of-detestation', 'recitation-of-the-revered', 'blessed-hull', 'reclaim-our-honour', 'dread-crusaders', 'fuelled-by-faith', 'refusal-to-yield', 'heresy-begets-retribution', 'perfervid-intervention', 'a-ceaseless-cause');
 function advRoll(u) {
   let r = d6();
-  if ((hasFx(u, 'reroll-advance') || orkWaaagh(u)) && r <= 3) { const r2 = d6(); const fx = fxGet(u, 'reroll-advance')[0]; log(`↻ ${u.name} re-rolls its Advance roll with ${fx ? fx.a.name : 'Waaagh!'} (${r}, then ${r2}).`, u.side); r = r2; }
+  if ((hasFx(u, 'reroll-advance') || orkWaaagh(u) || bondFor(u, 'errant')) && r <= 3) { const r2 = d6(); const fx = fxGet(u, 'reroll-advance')[0]; log(`↻ ${u.name} re-rolls its Advance roll with ${fx ? fx.a.name : bondFor(u, 'errant') ? "Errant's Duty" : 'Waaagh!'} (${r}, then ${r2}).`, u.side); r = r2; }
+  else if (hasFx(u, 'pain-move') && r <= 2 && G && G.ca && G.ca[u.side] && G.ca[u.side].pain >= 1 && caPainSpend(u, `${fxGet(u, 'pain-move')[0].a.name}: re-roll Advance and Charge rolls`)) { const r2 = d6(); log(`↻ ${u.name} re-rolls its Advance roll with ${fxGet(u, 'pain-move')[0].a.name} (${r}, then ${r2}).`, u.side); r = r2; }
   if (hasFx(u, 'advance6') || (G && u.rgAdv6 === G.turnNo)) r = 6;
   { const af = fxGet(u, 'adv-fixed')[0]; if (af) r = +af.t[1] || r; }
   if (hasFx(u, 'flank-speed')) r = 8;
@@ -16926,6 +17110,7 @@ const caBless = (u, k) => !!(u && G && G.ca && hasFx(u, 'ca-khorne') && (() => {
 function caKhorneRound(side) {
   const S = caSide(side), extra = S.bloodshed; S.bloodshed = 0;
   const dice = Array.from({ length: 8 + extra }, () => d6()).sort((a, b) => b - a);
+  { const ang = aliveSide(side).find(v => v.placed && hasFx(v, 'bok-rr6')); if (ang) { const lo = dice.map((v, i) => [v, i]).filter(([v]) => v <= 3).sort((a, b) => a[0] - b[0]).slice(0, 6); if (lo.length) { const before = lo.map(x => x[0]); lo.forEach(([, i]) => { dice[i] = d6(); }); dice.sort((a, b) => b - a); log(`↻ ${fxGet(ang, 'bok-rr6')[0].a.name}: re-rolls ${lo.length} Blessings of Khorne ${lo.length === 1 ? 'die' : 'dice'} (${before.join(' ')}).`, side); } } }
   const order = G.round <= 1 ? ['bloodlust', 'blades', 'decap', 'martial', 'carnage', 'rage'] : ['blades', 'decap', 'martial', 'bloodlust', 'carnage', 'rage'];
   const pool = dice.slice(), got = [];
   for (const k of order) {
