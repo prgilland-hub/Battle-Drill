@@ -7109,7 +7109,7 @@ function newGame() {
     asEnhSetup(u);
     for (const LD of leadersOf(u)) for (const a of u.abilities) for (const f of (a.fx || [])) { const m = /^leader-fnp (\d)/.exec(f); if (m) LD.fnp = LD.fnp && LD.fnp < +m[1] ? LD.fnp : +m[1]; }
     if (fxAll(u).some(x => x.t[0] === 'starts-reserve') || has(u, 'aircraft') || u.cpRes) u.reserve = true;
-    u.faction = side === 'player' ? pb.faction : ab.faction; u.scheme = (side === 'player' ? pb : ab).scheme || null;
+    u.faction = side === 'player' ? pb.faction : ab.faction; u.scheme = armyScheme(side === 'player' ? pb : ab) || null;
     if (u.abilities.some(a => /^lord of the death guard/i.test(a.name))) for (const [mn, mt] of MORT_ABILITIES) if (!u.abilities.some(a => a.name.toLowerCase().startsWith(mn.toLowerCase()))) u.abilities.push({ name: mn, text: mt, fx: [] });
     u.warlord = u.kw.includes('warlord') || u.abilities.some(a => /^warlord$/i.test(a.name)) || leadersOf(u).some(LD => (LD.kw || []).includes('warlord') || (LD.abilities || []).some(a => /^warlord$/i.test(a.name)));
     const detM = side === 'player' ? pb.detachment : ab.detachment;
@@ -16599,8 +16599,30 @@ function miniFactionOf(u) {
 /* the colour scheme of a Space Marine army can be any chapter; every other faction has one scheme */
 function miniSchemeOf(u) {
   if (!u) return null; if (u.scheme) return u.scheme;
-  try { const bs = (typeof allBuilds === 'function' ? allBuilds() : []), b = bs.find(x => (x.units || []).includes(u)) || bs.find(x => (x.units || []).some(v => v.name === u.name && v.faction)); if (b && b.scheme) return b.scheme; } catch (e) { }
+  try { const bs = (typeof allBuilds === 'function' ? allBuilds() : []), b = bs.find(x => (x.units || []).includes(u)) || bs.find(x => (x.units || []).some(v => v.name === u.name && v.faction)); const sc = b && armyScheme(b); if (sc) return sc; } catch (e) { }
   return null;
+}
+/* ---- Chapter colours: a Space Marine army wears its Chapter's armour ----
+   Chapter comes from, in order: the army's Chapter (builder picker, random army), a faction that is itself a Chapter (Salamanders, Black Templars, Dark Angels imports...),
+   the detachment's Chapter lock, then the Chapter-only units in the roster (only when they all agree). A colour scheme picked by hand in the army editor wins over all of these. */
+function armyChapter(b) {
+  if (!b) return '';
+  try {
+    if (b.chapter) return b.chapter;
+    if (b.faction && b.faction !== 'Space Marines' && SM_FAM.includes(b.faction)) return b.faction;
+    if (!SM_FAM.includes(b.faction)) return '';
+    const ds = b.detachments && b.detachments.length ? b.detachments : b.detachment ? [b.detachment] : [];
+    for (const d of ds) { const c = d && d.name ? detChap(d) : ''; if (c) return c; }
+    const cs = new Set(); for (const u of b.units || []) for (const n of [u.ds, u.name, u.leader && (u.leader.ds || u.leader.name)]) { const c = n && SM_CHAP_OF[smKey(n)]; if (c) cs.add(c); }
+    return cs.size === 1 ? [...cs][0] : '';
+  } catch (e) { return ''; }
+}
+function armyScheme(b) {
+  if (!b) return null;
+  if (!SM_FAM.includes(b.faction)) return b.scheme || null;
+  if (b.scheme && (b.schemePicked || !SM_SCHEMES[b.scheme])) return b.scheme;
+  const c = armyChapter(b); if (c && SM_SCHEMES[c]) return c;
+  return b.scheme || null;
 }
 /* paint overrides: choose your own armour and trim colours for an army; they replace the scheme's plate and trim on the figures and the 2D tokens */
 const PAINT = { map: {}, cache: new Map() };
@@ -16619,8 +16641,8 @@ function paintOver(u, base) {
   } catch (e) { return base; }
 }
 const miniPalOf = u => paintOver(u, miniPalBase(u));
-const miniPalBase = u => { const f = miniFactionOf(u); if (f === 'Space Marines') { const sc = miniSchemeOf(u); if (sc && SM_SCHEMES[sc]) return SM_SCHEMES[sc]; } else if (f === 'Tyranids') { const sc = miniSchemeOf(u); if (sc && NID_SCHEMES[sc]) return NID_SCHEMES[sc]; } else if (XN_SCHEMES[f]) { const sc = miniSchemeOf(u); if (sc && XN_SCHEMES[f][sc]) return XN_SCHEMES[f][sc]; } return MINI_PAL[f] || null; };
-const schemesOf = fac => fac === 'Space Marines' ? SM_SCHEMES : fac === 'Tyranids' ? NID_SCHEMES : XN_SCHEMES[fac] || null;
+const miniPalBase = u => { const f = miniFactionOf(u); if (SM_FAM.includes(f)) { const sc = miniSchemeOf(u); if (sc && SM_SCHEMES[sc]) return SM_SCHEMES[sc]; if (SM_SCHEMES[f]) return SM_SCHEMES[f]; if (!MINI_PAL[f]) return SM_SCHEMES['Ultramarines']; } else if (f === 'Tyranids') { const sc = miniSchemeOf(u); if (sc && NID_SCHEMES[sc]) return NID_SCHEMES[sc]; } else if (XN_SCHEMES[f]) { const sc = miniSchemeOf(u); if (sc && XN_SCHEMES[f][sc]) return XN_SCHEMES[f][sc]; } return MINI_PAL[f] || null; };
+const schemesOf = fac => SM_FAM.includes(fac) ? SM_SCHEMES : fac === 'Tyranids' ? NID_SCHEMES : XN_SCHEMES[fac] || null;
 const MINI_MID = {}, MINI_TAB = { t: null, c: null, m: null, r: null, w: null, e: null };
 (() => {
   const keys = Object.keys(MINI_MATS), n = keys.length + 1;
@@ -17689,13 +17711,16 @@ const SM_SCHEMES = {
   'Raven Guard': smScheme('Raven Guard', { plate: [28, 28, 32], plate2: [16, 16, 20], trim: [226, 222, 210], bronze: [190, 150, 60], cloth: [226, 222, 210], lens: [216, 52, 42], face: [214, 170, 140], accent: [226, 222, 210], wear: { plate: [70, 72, 80], plate2: [48, 50, 58] } }),
   'Iron Hands': smScheme('Iron Hands', { plate: [38, 38, 42], plate2: [24, 24, 28], trim: [172, 176, 180], bronze: [190, 150, 60], cloth: [30, 30, 32], lens: [216, 52, 42], face: [214, 170, 140], accent: [190, 40, 36], wear: { plate: [84, 86, 94], plate2: [58, 60, 68] } }),
   'Space Wolves': smScheme('Space Wolves', { plate: [92, 108, 122], plate2: [58, 72, 84], trim: [214, 204, 178], bronze: [190, 150, 58], cloth: [168, 158, 134], lens: [255, 200, 70], face: [214, 170, 140], accent: [172, 60, 30], wear: { plate: [120, 136, 148], plate2: [88, 102, 114] } }),
-  'Crimson Fists': smScheme('Crimson Fists', { plate: [48, 98, 176], plate2: [30, 66, 128], trim: [172, 28, 30], bronze: [208, 166, 66], cloth: [226, 224, 214], lens: [216, 52, 42], face: [214, 170, 140], accent: [172, 28, 30], wear: { plate: [88, 138, 206], plate2: [60, 104, 164] } })
+  'Crimson Fists': smScheme('Crimson Fists', { plate: [48, 98, 176], plate2: [30, 66, 128], trim: [172, 28, 30], bronze: [208, 166, 66], cloth: [226, 224, 214], lens: [216, 52, 42], face: [214, 170, 140], accent: [172, 28, 30], wear: { plate: [88, 138, 206], plate2: [60, 104, 164] } }),
+  /* Deathwatch: black armour, silver left shoulder (the Inquisitorial pad), silver trim */
+  'Deathwatch': smScheme('Deathwatch', { padL: [196, 200, 204], plate: [34, 34, 40], plate2: [20, 20, 26], trim: [196, 200, 204], bronze: [196, 200, 204], cloth: [30, 30, 34], lens: [216, 52, 42], face: [214, 170, 140], accent: [196, 200, 204], wear: { plate: [78, 80, 90], plate2: [54, 56, 66], padL: [226, 230, 234] } })
 };
 Object.assign(MINI_PAL, {
   'Space Marines': SM_SCHEMES['Ultramarines'],
   'Salamanders': smScheme('Salamanders', { padL: [26, 26, 28], plate: [44, 130, 70], plate2: [26, 88, 48], trim: [26, 26, 28], bronze: [206, 164, 64], cloth: [172, 74, 28], lens: [255, 122, 40], face: [60, 48, 44], accent: [214, 92, 30], wear: { plate: [92, 164, 104], plate2: [58, 124, 74] } }),
   'Black Templars': smScheme('Black Templars', { plate: [66, 68, 80], plate2: [44, 46, 58], trim: [228, 224, 212], bronze: [192, 152, 62], cloth: [230, 226, 214], lens: [216, 52, 42], face: [214, 170, 140], accent: [164, 30, 30], wear: { plate: [104, 106, 118], plate2: [76, 78, 90] } })
 });
+SM_SCHEMES['Salamanders'] = MINI_PAL['Salamanders']; SM_SCHEMES['Black Templars'] = MINI_PAL['Black Templars'];
 Object.assign(MINI_KW, { 'salamanders': 'Salamanders', 'black templars': 'Black Templars', 'adeptus astartes': 'Space Marines' });
 
 /* ---- the Space Marine in power armour ---- */
@@ -19378,7 +19403,7 @@ function openRename(b) {
 function updateEditorHead() {
   const b = findBuild(A.editing);
   $('#a-title').textContent = b ? b.name : 'New army';
-  { const rb = $('#a-rename'); if (rb) rb.hidden = !b; const sc = $('#a-scheme'); if (sc) { const sch = b ? schemesOf(b.faction) : null, on = !!sch; sc.hidden = !on; if (on) { sc.innerHTML = Object.keys(sch).map(k => `<option value="${k}">${k}</option>`).join(''); sc.value = (b.scheme && sch[b.scheme]) ? b.scheme : Object.keys(sch)[0]; } } }
+  { const rb = $('#a-rename'); if (rb) rb.hidden = !b; const sc = $('#a-scheme'); if (sc) { const sch = b ? schemesOf(b.faction) : null, on = !!sch; sc.hidden = !on; if (on) { sc.innerHTML = Object.keys(sch).map(k => `<option value="${k}">${k}</option>`).join(''); { const cur = armyScheme(b); sc.value = (cur && sch[cur]) ? cur : Object.keys(sch)[0]; } } } }
   $('#a-sub').textContent = b ? (b.faction || '') : 'not saved yet';
   $('#a-det').innerHTML = detLineHtml(b);
   const adv = $('#a-adv'); if (adv) adv.open = !b;
@@ -25365,7 +25390,7 @@ const blobToDataUrl = blob => new Promise((res, rej) => { const r = new FileRead
 
 $('#a-save').addEventListener('click', () => saveArmy(false));
 $('#a-rename').addEventListener('click', () => { const b = findBuild(A.editing); if (b) openRename(b); });
-$('#a-scheme').addEventListener('change', async e => { const b = findBuild(A.editing); if (!b) return; b.scheme = e.target.value; try { await persistBuild(b); } catch (x) { } MODELS.sprDone = {}; $('#a-msgs').innerHTML = `<div class="ok">Tokens for ${escH(b.name)} will use the ${escH(b.scheme)} colours.</div>`; });
+$('#a-scheme').addEventListener('change', async e => { const b = findBuild(A.editing); if (!b) return; b.scheme = e.target.value; b.schemePicked = SM_FAM.includes(b.faction) ? e.target.value !== armyChapter(b) : undefined; try { await persistBuild(b); } catch (x) { } MODELS.sprDone = {}; $('#a-msgs').innerHTML = `<div class="ok">Tokens for ${escH(b.name)} will use the ${escH(b.scheme)} colours.</div>`; });
 $('#a-title').addEventListener('dblclick', () => { const b = findBuild(A.editing); if (b) openRename(b); });
 $('#a-copy').addEventListener('click', () => saveArmy(true));
 $('#a-del').addEventListener('click', () => deleteArmy());
@@ -27583,6 +27608,7 @@ async function saveRoster() {
   const b = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), faction: B.faction, chapter: B.chapter || undefined, name: (B.name || 'New army').trim(), rules: [], units, points: rosterPts(), limit: B.limit, updated: Date.now(),
     detachment: d ? snapDet(d) : null, detachments: curDets().length > 1 ? curDets().map(snapDet) : undefined };
   const prev = B.editId ? findBuild(B.editId) : null;
+  if (prev && prev.scheme && (prev.chapter || '') === (b.chapter || '')) { b.scheme = prev.scheme; if (prev.schemePicked) b.schemePicked = true; }
   if (prev) { b.id = prev.id; for (const nu of b.units) { const ou = (prev.units || []).find(x => x.ds === nu.ds && (x.leader ? x.leader.name : '') === (nu.leader ? nu.leader.name : '') && (x.imgId || x.imgData)); if (ou) { if (ou.imgId) nu.imgId = ou.imgId; if (ou.imgData) nu.imgData = ou.imgData; } } const ix = userBuilds.findIndex(x => x.id === prev.id); if (ix >= 0) userBuilds[ix] = b; else userBuilds.push(b); } else userBuilds.push(b);
   try { await persistBuild(b); } catch (e) { $('#a-msgs').innerHTML = '<div class="e">The army couldn\'t be saved right now.</div>'; }
   closeBuilder(); selectBuild(b.id);
