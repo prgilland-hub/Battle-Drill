@@ -47,7 +47,7 @@ NOTE = {
  'Prey on the Weak': ('✓', 'profile'), 'Heavy Munitions': ('✓', 'profile'), 'Battle-line Veterans': ('✓', 'profile'), 'Medi-pack': ('✓', 'profile (FNP 6+)'),
  'Sevenfold Chant': ('✓', ''), 'Pact of Excess / Thrill Seekers': ('✓', 'shoot and charge after an Advance or Fall Back, with both targeting limits; Pact of Excess only limits list building'), 'Waaagh!': ('✓', 'Ork engine (AI calls it from round 2)'), 'Infused with the Blessings of Nurgle': ('✓', ''), 'Master Vox': ('✓', ''),
 }
-NOTE_P = {('cp-vow-sworn-of-vedrenn', 'Bladeguard'): ('P', 'always takes the attack option (save re-rolls need a new hook)')}
+NOTE_P = {('cp-vow-sworn-of-vedrenn', 'Bladeguard'): ('✓', 'Hit rolls of 1 when it fights first in a turn, saving throws of 1 when it is attacked first')}
 ENH_OK = {'Divine Protection', 'Martial Perfection', 'Noisome Veil', 'Fearsome Presence', 'Bane of the Craven', 'Invigorating Agonies'}
 CODE = {'✓': 'yes', 'P': 'partly', 'N': '**no**', 'X': 'n/a'}
 tot = {'✓': 0, 'P': 0, 'N': 0, 'X': 0}

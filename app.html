@@ -252,6 +252,12 @@ footer{margin-top:24px;color:var(--muted);font-size:.85rem;max-width:80ch}
 .tray .trow{display:grid;grid-template-columns:minmax(120px,200px) 1fr auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
 .tray .tlabel{font-size:.82rem;color:var(--muted)}
 .tray .tsum{font-weight:600;font-size:.9rem;white-space:nowrap}
+.tray .trr{grid-column:1/-1;font-size:.8rem;color:var(--brass);margin-top:-2px}
+.tray .die.rr{position:relative;overflow:visible}
+.tray .die.rr::after{content:'↻';position:absolute;top:-7px;right:-7px;width:13px;height:13px;border-radius:50%;background:var(--brass);color:#111;font-size:9px;line-height:13px;text-align:center;font-weight:700}
+.rrbox{margin:6px 0 2px;padding:6px 8px;border:1px dashed var(--brass);border-radius:6px;font-size:.8rem}
+.rrbox .rrh{font-weight:600;color:var(--brass);margin-right:4px}
+.rrchip{display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border-radius:9px;background:var(--raised);border:1px solid var(--line);cursor:help}
 .tray .tbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .tray .tres{margin-top:6px;font-weight:600}
 @media (max-width:640px){.tray .trow{grid-template-columns:1fr}.tray .tsum{white-space:normal}}
@@ -1905,11 +1911,61 @@ function pSucc(need, mod) {
   return c / 6;
 }
 
+/* ---- re-roll tracing: which rule gave each re-roll, so the dice tray and the battle log can name it ----
+   rrSrc = { hit, wound, dmg, a, one }: lists of { n: rule name, v: 'all' | '1s' | budget kinds }. Pure bookkeeping: never rolls a die. */
+function rrMk() { return { hit: [], wound: [], dmg: [], a: [], one: [] }; }
+function rrAdd(S, k, n, v) { if (!S || !n || !S[k]) return; const e = S[k].find(x => x.n === n); if (e) { if (v === 'all') e.v = 'all'; else if (k === 'one' && v && !String(e.v).split(',').includes(v)) e.v += ',' + v; } else S[k].push({ n, v: v || 'all' }); }
+function rrMerge(S, src) { if (S && src) for (const k in src) (src[k] || []).forEach(e => rrAdd(S, k, e.n, e.v)); }
+/* wraps a modifier block's note function: the rule named right after a re-roll field changes is recorded as that re-roll's source */
+function rrNoter(r) {
+  r.rrSrc = r.rrSrc || rrMk();
+  const B = () => { const b = r.budget || {}; return ['hit', 'wound', 'dmg', 'wrath'].filter(k => (b[k] || 0) > 0).map(k => k + b[k]).join(' ') + (r.rr1hit ? ' rr1hit' : ''); };
+  const last = { h: r.rrHit, w: r.rrWound, d: !!r.rrDmg, a: !!r.rrA, b: B() };
+  return n => {
+    if (!r.notes.includes(n)) r.notes.push(n);
+    if (r.rrHit !== last.h) { if (r.rrHit && r.rrHit !== 'none') rrAdd(r.rrSrc, 'hit', n, r.rrHit); last.h = r.rrHit; }
+    if (r.rrWound !== last.w) { if (r.rrWound && r.rrWound !== 'none') rrAdd(r.rrSrc, 'wound', n, r.rrWound); last.w = r.rrWound; }
+    if (!!r.rrDmg !== last.d) { if (r.rrDmg) rrAdd(r.rrSrc, 'dmg', n); last.d = !!r.rrDmg; }
+    if (!!r.rrA !== last.a) { if (r.rrA) rrAdd(r.rrSrc, 'a', n); last.a = !!r.rrA; }
+    const b = B(); if (b !== last.b) { const was = last.b.split(' '); b.split(' ').filter(x => x && !was.includes(x)).forEach(x => rrAdd(r.rrSrc, 'one', n, x === 'rr1hit' ? 'hit' : x.replace(/\d+$/, ''))); last.b = b; }
+  };
+}
+/* who re-rolled a die of kind k ('hit' | 'wound' | 'dmg'), given the profile's flag value v ('all' | '1s' | true) */
+function rrBy(p, k, v) {
+  const L = ((p.rrSrc || {})[k] || []); if (!L.length) return k === 'wound' && p.twin ? 'Twin-linked' : 'Re-roll';
+  const m = v === '1s' ? L : L.filter(e => e.v === 'all' || e.v === true); return (m.length ? m : L).map(e => e.n).join(' / ');
+}
+const rrOneBy = (p, k) => { const L = ((p.rrSrc || {}).one || []).filter(e => String(e.v).split(',').includes(k)); return L.length ? L.map(e => e.n).join(' / ') : k === 'wrath' ? 'Wrath' : 'one re-roll'; };
+const RR_KIND = { hit: ['hit roll', 'hit'], wound: ['wound roll', 'wound'], save: ['saving throw', 'save'], dmg: ['damage roll', 'damage'], a: ['Attacks roll', 'attack'] };
+/* one line per (rule, roll kind): which dice were re-rolled, first and second values, and what it changed */
+function rrSummary(rec, opt) {
+  const g = new Map();
+  for (const k of ['a', 'hit', 'wound', 'save', 'dmg']) for (const d of (rec[k] || [])) if (d.rrBy) { const key = d.rrBy + '|' + k; if (!g.has(key)) g.set(key, { by: d.rrBy, k, list: [] }); g.get(key).list.push(d); }
+  const out = [];
+  for (const x of g.values()) {
+    const [one] = RR_KIND[x.k], n = x.list.length;
+    const pairs = x.list.map(d => `${d.r0}→${x.k === 'dmg' ? d.dRaw : x.k === 'a' ? d.v : d.r}`).join(', ');
+    let gain = '';
+    if (x.k === 'dmg' || x.k === 'a') { const net = x.list.reduce((a, d) => a + ((x.k === 'dmg' ? d.dRaw : d.v) - d.r0), 0); gain = `${net >= 0 ? '+' : ''}${net} ${x.k === 'dmg' ? 'damage' : (Math.abs(net) === 1 ? 'attack' : 'attacks')}`; }
+    else { const won = x.list.filter(d => d.ok).length; gain = won ? `+${won} ${x.k === 'save' ? (won === 1 ? 'save' : 'saves') : x.k === 'hit' ? (won === 1 ? 'hit' : 'hits') : (won === 1 ? 'wound' : 'wounds')}` : 'no change'; }
+    if (x.k === 'save' && opt && opt.def) x.by += ` (${opt.def})`;
+    out.push(opt && opt.html ? `<b>${escH(x.by)}</b> re-rolled ${n === 1 ? 'a ' + one : n + ' ' + one + 's'} (${pairs}): ${gain}` : `${x.by} re-rolled ${n === 1 ? 'a ' + one : n + ' ' + one + 's'} (${pairs}): ${gain}`);
+  }
+  return out;
+}
+/* active re-roll sources as short labels, e.g. ['Hits: Oath of Moment', 'Wounds of 1: Chaos Lord'] */
+function rrActive(p) {
+  const S = p.rrSrc || rrMk(), out = [];
+  const lab = (k, e) => k === 'one' ? `One ${String(e.v).split(',').map(x => x === 'wrath' ? 'hit, wound or damage' : x === 'dmg' ? 'damage' : x).join('/')} re-roll` : k === 'a' ? 'Attacks roll' : k === 'dmg' ? 'Damage' : (k === 'hit' ? 'Hits' : 'Wounds') + (e.v === '1s' ? ' of 1' : '');
+  for (const k of ['hit', 'wound', 'dmg', 'a', 'one']) for (const e of S[k]) out.push({ k, n: e.n, v: e.v, label: lab(k, e) });
+  if (p.twin && !S.wound.some(e => e.v === 'all')) out.push({ k: 'wound', n: 'Twin-linked', v: 'all', label: 'Wounds' });
+  return out;
+}
 /* One full attack sequence. def = {models, cur, W} is mutated. */
 function resolve(p, def, rec) {
   const st = { A: 0, hits: 0, extra: 0, auto: 0, wounds: 0, dev: 0, unsaved: 0, dmg: 0, start: def.models, used: { hit: 0, wound: 0, dmg: 0, wrath: 0 } };
   const bud = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0 }, p.budget || {});
-  for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr && rollExpr(p.Aexpr) < avgDice(p.Aexpr) ? Math.max(rollExpr(p.Aexpr), rollExpr(p.Aexpr)) : rollExpr(p.Aexpr)) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
+  for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr ? (() => { const a0 = rollExpr(p.Aexpr); if (a0 >= avgDice(p.Aexpr)) return rollExpr(p.Aexpr); const a1 = Math.max(rollExpr(p.Aexpr), rollExpr(p.Aexpr)); if (rec) (rec.a = rec.a || []).push({ r0: a0, v: a1, rrBy: rrBy(p, 'a') }); return a1; })() : rollExpr(p.Aexpr)) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
   const afA = p.afU ? asPlanAtk(p, def, st) : null;
   const { skill, mod } = hitNeedOf(p);
   const critAt = p.critAt || 6;
@@ -1918,14 +1974,14 @@ function resolve(p, def, rec) {
   for (let i = 0; i < st.A; i++) {
     if (p.torrent) { st.hits++; toWound++; if (rec) rec.hit.push({ r: '✓', ok: true }); continue; }
     let r, rr = false; if (afA && afA.kind === 'hit' && !afA.done && asCan(p.afU)) { afA.done = true; r = asUse(p.afU, afA.V, 'a hit roll', st); } else r = d6();
-    let ok = hitOk(r);
-    if (!ok && !p.snap && (p.rrHit === 'all' || (p.rrHit === '1s' && r === 1))) { r = d6(); ok = hitOk(r); rr = true; }
-    if (!ok && !p.snap && !p.noRRHit && !rr) { if (bud.hit > 0) { bud.hit--; st.used.hit++; r = d6(); ok = hitOk(r); rr = true; } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = hitOk(r); rr = true; } }
-    if (!ok && !rr && !p.snap && !p.noRRHit && p.cmd && p.cmd.kind === 'hit' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = hitOk(r); rr = true; }
+    let ok = hitOk(r); const r0 = r; let by = '';
+    if (!ok && !p.snap && (p.rrHit === 'all' || (p.rrHit === '1s' && r === 1))) { r = d6(); ok = hitOk(r); rr = true; by = rrBy(p, 'hit', p.rrHit === '1s' && r0 === 1 && !((p.rrSrc || {}).hit || []).some(e => e.v === 'all') ? '1s' : 'all'); }
+    if (!ok && !p.snap && !p.noRRHit && !rr) { if (bud.hit > 0) { bud.hit--; st.used.hit++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'hit'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = hitOk(r); rr = true; by = rrOneBy(p, 'wrath'); } }
+    if (!ok && !rr && !p.snap && !p.noRRHit && p.cmd && p.cmd.kind === 'hit' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = hitOk(r); rr = true; by = 'Command Re-roll'; }
     if (!ok && !p.snap && p.forged && !st.forgedUsed) { st.forgedUsed = true; r = 6; ok = hitOk(r); }
     if (!ok && !p.snap && p.shrineU && !p.shrineU.shrineUsed) { p.shrineU.shrineUsed = true; r = 6; ok = hitOk(r); if (typeof log === 'function' && typeof G !== 'undefined' && G) log(`Aspect Shrine Token: ${p.shrineU.name} turns a failed Hit roll into an unmodified 6.`, p.shrineU.side); }
     const crit = ok && (r >= critAt || !!p.hitCritAll);
-    if (rec) rec.hit.push({ r, ok, crit, rr });
+    if (rec) rec.hit.push(rr ? { r, ok, crit, rr, r0, rrBy: by } : { r, ok, crit, rr });
     if (!ok) continue;
     st.hits++;
     if (crit && p.sustained) { const sx = p.susD3 ? Math.ceil(d6() / 2) : p.sustained; st.extra += sx; toWound += sx; }
@@ -1936,12 +1992,12 @@ function resolve(p, def, rec) {
   let normal = st.auto;
   for (let i = 0; i < toWound; i++) {
     let r, rr = false; if (afA && afA.kind === 'wound' && !afA.done && asCan(p.afU)) { afA.done = true; r = asUse(p.afU, afA.V, 'a wound roll', st); } else r = d6();
-    let ok = wOk(r);
-    if (!ok && (p.twin || p.rrWound === 'all' || (p.rrWound === '1s' && r === 1))) { r = d6(); ok = wOk(r); rr = true; }
-    if (!ok && !rr) { if (bud.wound > 0) { bud.wound--; st.used.wound++; r = d6(); ok = wOk(r); rr = true; } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = wOk(r); rr = true; } }
-    if (!ok && !rr && p.cmd && p.cmd.kind === 'wound' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = wOk(r); rr = true; }
+    let ok = wOk(r); const r0 = r; let by = '';
+    if (!ok && (p.twin || p.rrWound === 'all' || (p.rrWound === '1s' && r === 1))) { r = d6(); ok = wOk(r); rr = true; by = (p.rrWound === 'none' || !p.rrWound) && p.twin ? 'Twin-linked' : rrBy(p, 'wound', p.rrWound === '1s' && !p.twin ? '1s' : 'all'); }
+    if (!ok && !rr) { if (bud.wound > 0) { bud.wound--; st.used.wound++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wound'); } else if (bud.wrath > 0) { bud.wrath--; st.used.wrath++; r = d6(); ok = wOk(r); rr = true; by = rrOneBy(p, 'wrath'); } }
+    if (!ok && !rr && p.cmd && p.cmd.kind === 'wound' && !p.cmd.used) { p.cmd.used = true; r = d6(); ok = wOk(r); rr = true; by = 'Command Re-roll'; }
     const crit = ok && (r === 6 || (antiN && r >= antiN) || p.allWoundCrit);
-    if (rec) rec.wound.push({ r, ok, crit, rr });
+    if (rec) rec.wound.push(rr ? { r, ok, crit, rr, r0, rrBy: by } : { r, ok, crit, rr });
     if (!ok) continue;
     if (crit && p.dev) st.dev++; else normal++;
   }
@@ -1971,16 +2027,19 @@ function resolve(p, def, rec) {
     const pinv = (p.shooting && P.invR && (!P.inv || P.invR < P.inv)) ? P.invR : P.inv;
     const armour = P.Sv - ((p.shooting && P.svR && P.Sv > 2 && !P.imp) ? 1 : 0) + p.AP, need = pinv && pinv < armour ? pinv : armour;
     let r = (afD && !afD.done && asCan(def.afU)) ? (afD.done = true, afD.used = true, asUse(def.afU, afD.V, 'a saving throw', st)) : saveDice[i], saved = need <= 6 && r !== 1 && r >= need;
-    if (!saved && def.cmd && def.cmd.kind === 'save' && !def.cmd.used) { def.cmd.used = true; r = d6(); saved = need <= 6 && r !== 1 && r >= need; }
+    const sr0 = r; let sBy = '';
+    if (!saved && def.rr1Save && r === 1 && need <= 6) { r = d6(); saved = r !== 1 && r >= need; sBy = def.rr1Save; }
+    if (!saved && !sBy && def.cmd && def.cmd.kind === 'save' && !def.cmd.used) { def.cmd.used = true; r = d6(); saved = need <= 6 && r !== 1 && r >= need; sBy = 'Command Re-roll'; }
     if (afD && afD.used && !afD.tripDone) { afD.tripDone = true; if (enhHolder(def.afU, /triptych of the macharian/i)) saved = true; }
     if (!saved && def.forgedU && def.forgedU.forgedTurn !== (G.turnNo || 0)) { def.forgedU.forgedTurn = G.turnNo || 0; r = 6; saved = need <= 6; }
-    if (rec) rec.save.push({ r, ok: saved });
+    if (rec) rec.save.push(sBy ? { r, ok: saved, rr: true, r0: sr0, rrBy: sBy } : { r, ok: saved });
     if (saved) continue;
     fails++;
-    let dmg = rollDmg(p);
+    let dmg = rollDmg(p), dmg0 = p._dmgRR ? p._dmgRR.from + (dmg - p._dmgRR.to) : dmg, dBy = p._dmgRR ? rrBy(p, 'dmg', true) : '';
     if (afA && afA.kind === 'dmg' && !afA.done && asCan(p.afU)) { afA.done = true; const V = asUse(p.afU, afA.V, 'a damage roll', st); dmg = (p.Dexpr.sides === 3 ? Math.ceil(V / 2) : V) + p.Dexpr.flat + (p.melta || 0); }
-    if ((bud.dmg > 0 || bud.wrath > 0) && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (bud.dmg > 0) { bud.dmg--; st.used.dmg++; } else { bud.wrath--; st.used.wrath++; } dmg = rollDmg(p); }
-    if (p.cmd && p.cmd.kind === 'dmg' && !p.cmd.used && p.Dexpr && dmg < avgDice(p.Dexpr)) { p.cmd.used = true; dmg = rollDmg(p); }
+    if ((bud.dmg > 0 || bud.wrath > 0) && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; if (bud.dmg > 0) { bud.dmg--; st.used.dmg++; dBy = (dBy ? dBy + ' + ' : '') + rrOneBy(p, 'dmg'); } else { bud.wrath--; st.used.wrath++; dBy = (dBy ? dBy + ' + ' : '') + rrOneBy(p, 'wrath'); } dmg = rollDmg(p); }
+    if (p.cmd && p.cmd.kind === 'dmg' && !p.cmd.used && p.Dexpr && dmg < avgDice(p.Dexpr)) { if (!dBy) dmg0 = dmg; p.cmd.used = true; dBy = (dBy ? dBy + ' + ' : '') + 'Command Re-roll'; dmg = rollDmg(p); }
+    const dRaw = dmg;
     if (P.mantle && (p.isMelta || p.torrent)) dmg = 1;
     if (P.half) dmg = Math.max(1, Math.ceil(dmg / 2));
     if (P.dm) dmg = Math.max(1, dmg - P.dm);
@@ -1989,7 +2048,7 @@ function resolve(p, def, rec) {
     if (def.omniB && def.omniB.omniRound !== (G.round || 0)) { def.omniB.omniRound = G.round || 0; dmg = 0; st.omni = (st.omni || 0) + 1; }
     if (def.invio && dmg >= 2 && def.invio.invRound !== (G.round || 0)) { def.invio.invRound = G.round || 0; dmg = 0; st.invio = (st.invio || 0) + 1; }
     const inf = hurt(P, dmg); st.dmg += inf;
-    if (rec) rec.dmg.push({ d: dmg, inf });
+    if (rec) rec.dmg.push(dBy ? { d: dmg, inf, rr: true, r0: dmg0, rrBy: dBy, dRaw } : { d: dmg, inf });
   }
   st.unsaved = fails;
   for (let i = 0; i < st.dev; i++) {  // devastating: mortal wounds after normal damage, one model max each
@@ -2427,24 +2486,25 @@ function playTray(x) {
     const tray = $('#dice-tray');
     const { u, w, t, p, st, rec, snap } = x;
     const h = hitNeedOf(p);
-    const rrTxt = r => r === 'all' ? ', re-rolling misses' : r === '1s' ? ', re-rolling 1s' : '';
-    const dieH = (v, cls, rr) => `<span class="die ${cls}${rr ? ' rr' : ''}" data-v="${v}">${v}</span>`;
+    const rrTxt = (r, k) => r === 'all' || r === '1s' ? `, re-rolling ${r === 'all' ? 'misses' : '1s'} (${rrBy(p, k, r)})` : '';
+    const dieH = (v, cls, rr, d) => `<span class="die ${cls}${rr ? ' rr' : ''}" data-v="${v}"${d && d.rrBy ? ` title="${escH(`Rolled ${d.r0}, re-rolled to ${d.dRaw !== undefined ? d.dRaw : v} by ${d.rrBy}`)}"` : ''}>${v}</span>`;
+    const rrRow = k => { const L = rrSummary({ [k]: rec[k] }); return L.length ? '↻ ' + L.join('; ') : ''; };
     const steps = [];
-    const hitDice = rec.hit.map(d => d.r === '✓' ? dieH('✓', 'ok') : dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr)).join('');
-    steps.push({ key: 'hit', btn: 'Roll to hit', label: p.torrent ? 'Hits (torrent, no roll)' : `Hit rolls: ${snap ? '6s only' : (h.need >= 7 ? '6' : h.need + '+')}${rrTxt(p.rrHit)}`, dice: hitDice,
+    const hitDice = rec.hit.map(d => d.r === '✓' ? dieH('✓', 'ok') : dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr, d)).join('');
+    steps.push({ key: 'hit', btn: 'Roll to hit', label: p.torrent ? 'Hits (torrent, no roll)' : `Hit rolls: ${snap ? '6s only' : (h.need >= 7 ? '6' : h.need + '+')}${rrTxt(p.rrHit, 'hit')}`, dice: hitDice, rr: rrRow('a') + (rec.a && rec.a.length && rrRow('hit') ? ' · ' : '') + rrRow('hit'),
       sum: `${st.hits + st.extra} ${st.hits + st.extra === 1 ? 'hit' : 'hits'}${st.extra ? ` (+${st.extra} sustained)` : ''}${st.auto ? `, ${st.auto} lethal` : ''}` });
-    if (rec.wound.length || st.auto) steps.push({ key: 'wound', btn: 'Roll to wound', label: `Wound rolls: ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${p.woundMod > 0 ? ' (after +1)' : p.woundMod < 0 ? ' (after -1)' : ''}${rrTxt(p.twin ? 'all' : p.rrWound)}`, dice: rec.wound.map(d => dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr)).join(''),
+    if (rec.wound.length || st.auto) steps.push({ key: 'wound', btn: 'Roll to wound', label: `Wound rolls: ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${p.woundMod > 0 ? ' (after +1)' : p.woundMod < 0 ? ' (after -1)' : ''}${rrTxt(p.rrWound !== 'none' ? p.rrWound : p.twin ? 'all' : 'none', 'wound')}`, dice: rec.wound.map(d => dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr, d)).join(''), rr: rrRow('wound'),
       sum: `${plural(st.wounds, 'wound')}${st.auto ? ` (${st.auto} from Lethal Hits)` : ''}${st.dev ? `, ${st.dev} devastating` : ''}` });
     /* a flat damage value (D1, D2...) cannot vary, so there is nothing to roll: fold the damage into the save result instead of a row of identical dice */
     const flatD = !!(p.Dexpr && p.Dexpr.n === 0) && rec.save.length > 0 && rec.dmg.length > 0 && rec.dmg.every(d => d.d === rec.dmg[0].d);
-    if (rec.save.length) steps.push({ key: 'save', btn: `${t.name} rolls saves`, label: `${t.name} saves`, dice: rec.save.map(d => dieH(d.r, d.ok ? 'saved' : 'bad')).join(''), sum: `${st.unsaved} failed` + (flatD ? `, ${plural(st.dmg, 'wound')} dealt (damage ${rec.dmg[0].d} each)` : '') });
-    if (rec.dmg.length && !flatD) steps.push({ key: 'dmg', btn: 'Roll damage', label: 'Damage', dice: rec.dmg.map(d => dieH(d.d, (d.inf ? 'bad' : 'no') + (d.mw ? ' crit' : ''))).join(''), sum: `${plural(st.dmg, 'wound')} dealt` });
+    if (rec.save.length) steps.push({ key: 'save', btn: `${t.name} rolls saves`, label: `${t.name} saves`, dice: rec.save.map(d => dieH(d.r, d.ok ? 'saved' : 'bad', d.rr, d)).join(''), rr: rrRow('save'), sum: `${st.unsaved} failed` + (flatD ? `, ${plural(st.dmg, 'wound')} dealt (damage ${rec.dmg[0].d} each)` : '') });
+    if (rec.dmg.length && !flatD) steps.push({ key: 'dmg', btn: 'Roll damage', label: `Damage${p.rrDmg ? ` (re-rolling low rolls: ${rrBy(p, 'dmg', true)})` : ''}`, dice: rec.dmg.map(d => dieH(d.d, (d.inf ? 'bad' : 'no') + (d.mw ? ' crit' : ''), d.rr, d)).join(''), rr: rrRow('dmg'), sum: `${plural(st.dmg, 'wound')} dealt` });
     const killed = x.before - x.after;
     const result = x.after <= 0 ? `${t.name} is wiped out!` : killed ? `${plural(killed, 'model')} slain.` : st.dmg ? `${plural(st.dmg, 'wound')} dealt, no models slain.` : 'No damage.';
     let shown = 0;
     const head = `<h4><span class="un ${u.side}">${escH(u.name)}</span> → <span class="un ${t.side}">${escH(t.name)}</span>: ${escH(w.name)} <span class="muted" style="font-weight:400">(${plural(st.A, 'attack')})</span></h4>`;
     const draw = () => {
-      const rows = steps.slice(0, shown).map((s, i) => `<div class="trow" data-row="${i}"><div class="tlabel">${escH(s.label)}</div><div class="dice">${s.dice || '<span class="muted">none</span>'}</div><div class="tsum">${escH(s.sum)}</div></div>`).join('');
+      const rows = steps.slice(0, shown).map((s, i) => `<div class="trow" data-row="${i}"><div class="tlabel">${escH(s.label)}</div><div class="dice">${s.dice || '<span class="muted">none</span>'}</div><div class="tsum">${escH(s.sum)}</div>${s.rr ? `<div class="trr">${escH(s.rr)}</div>` : ''}</div>`).join('');
       const done = shown >= steps.length;
       let btns = '';
       if (x.interactive) btns = done ? `<button class="btn primary" data-t="done">Done</button>` : `<button class="btn primary" data-t="next">${escH(steps[shown].btn)}</button><button class="btn" data-t="all">Roll everything</button>`;
@@ -3192,7 +3252,7 @@ const ledFx = (u, k) => fxGet(u, k).filter(x => x.src === 'leader');
 const permHas = (u, k) => fxGet(u, 'perm').some(x => x.t.includes(k)) || rgPermHas(u, k) || (k === 'charge-adv' && ((typeof isRiled === 'function' && isRiled(u)) || (G && u.advChargeTurn === G.turnNo)));
 const cqEligible = u => isMV(u) || !!(u.dg && u.dg.cq) || u.ranged.some(w => wIsCQ(w) && (!w.leader || wLeadUp(u, w)));
 const cqExcl = u => !isMV(u) && !isEngaged(u);
-function rollDmg(p) { let d = rollExpr(p.Dexpr); if (p.rrDmg && p.Dexpr && d < avgDice(p.Dexpr)) d = rollExpr(p.Dexpr); return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
+function rollDmg(p) { let d = rollExpr(p.Dexpr); p._dmgRR = null; if (p.rrDmg && p.Dexpr && d < avgDice(p.Dexpr)) { const d0 = d; d = rollExpr(p.Dexpr); p._dmgRR = { from: d0, to: d }; } return d + (p.melta && (p.meltaP === undefined || GR() < p.meltaP) ? p.melta : 0); }
 function isClosest(u, t, shooting) {
   if (!shooting) return true;
   const foes = aliveSide(other(u.side)).filter(e => visible(u, e) && !isEngaged(e));
@@ -3206,6 +3266,7 @@ function modCond(c, ctx, x) {
   if (c.startsWith('wn:')) return (w.name || '').toLowerCase().replace(/ /g, '_').includes(c.slice(3));
   if (/^beyond-\d+$/.test(c) && c !== 'beyond-12') return edge(u, t) > +c.slice(7);
   switch (c) {
+    case 'near-mech-bl6': return aliveSide(u.side).some(v => v !== u && v.placed && !v.reserve && has(v, 'battleline') && has(v, 'adeptus mechanicus') && edge(u, v) <= 6);   /* Searing Conflagration: within 6" of a friendly Adeptus Mechanicus Battleline unit */
     case 'vs-lowt': return ((t.models > 0 || !t.leader) ? t.T : t.leader.T) < 7;
     case 'melee': return !shooting; case 'ranged': return !!shooting;
     case 'half-range': return !!w && +w.range > 0 && edge(u, t) <= w.range / 2;
@@ -3711,7 +3772,7 @@ function tsButtons() {
 /* ---- attack modifiers: called from profile() ---- */
 function tsMods(u, w, t, shooting) {
   const r = { hit: 0, wound: 0, s: 0, ap: 0, a: 0, rrHit: 'none', rrWound: 'none', noCover: false, sus: 0, lethal: false, rrDmg: false, forged: false, dev: false, notes: [] };
-  const N = n => { if (!r.notes.includes(n)) r.notes.push(n); };
+  const N = rrNoter(r);
   const better = (a, b) => a === 'all' || b === 'all' ? 'all' : a === '1s' || b === '1s' ? '1s' : 'none';
   const nm = x => x.a.name.replace(/ \(.*$/, '');
   const psy = tsPsyW(w), ph = G && G.phaseNo;
@@ -5224,6 +5285,7 @@ function profile(u, w, t, shooting, cover) {
   let nModels = w.leader ? (wLeadUp(u, w) ? (w.count || 1) * (w.per || 1) : 0) : (w.count ? (u.models > 1 ? Math.min(w.count, u.models * (w.per || 1)) : w.count * (w.per || 1)) : u.models * (w.per || 1));
   const wkey = normName(w.name).replace(/ /g, '-');
   let rrHit = 'none', rrWound = 'none', lethal = !!w.lethal, dev = !!w.dev, grantSus = 0;
+  const rrS = rrMk();   /* where each re-roll comes from (display only) */
   const inG = typeof G !== 'undefined' && G && G.units;
   let attackers = null;
   if (MODELS.on && inG && !w.fd && u.placed && t && t.placed && t !== u && isUnitObj(u) && isUnitObj(t) && unitHasMods(u) && unitHasMods(t)) { attackers = attackersFor(u, w, t, shooting); if (attackers) { nModels = attackers.n; if (shooting && w.range) half = attackers.nHalf > 0; } }
@@ -5247,6 +5309,7 @@ function profile(u, w, t, shooting, cover) {
     const k = x.t[0];
     if ((k === 'reroll-hits' || k === 'reroll-wounds') && x.t.slice(2).every(condOk)) {
       if (k === 'reroll-hits') rrHit = better(rrHit, x.t[1]); else rrWound = better(rrWound, x.t[1]);
+      rrAdd(rrS, k === 'reroll-hits' ? 'hit' : 'wound', x.a.name, x.t[1]);
     }
     if (k === 'lethal-melee' && !shooting && !lethal) { lethal = true; notes.push(x.a.name); }
     if (k === 'led-hit-plus' && leaderUp(u)) { hitMod += 1; notes.push(x.a.name); }
@@ -5257,8 +5320,8 @@ function profile(u, w, t, shooting, cover) {
     if (k === 'damaged-half' && startModels(u) === 1 && u.cur <= +x.t[1]) { aHalf = true; notes.push('damaged: A halved'); }
     if (k === 'damaged-a' && !shooting && startModels(u) === 1 && u.cur <= +x.t[1]) { aAdd += +x.t[2]; notes.push('damaged +' + x.t[2] + ' A'); }
   }
-  if (typeof G !== 'undefined' && G && G.oath && t.id !== undefined && G.oath[u.side] === t.id && armyRule(u.side, 'oath of moment')) { rrHit = 'all'; woundMod += 1; notes.push('Oath of Moment'); }
-  if (u.tyrant && shooting && w.range && edge(u, t) <= w.range / 2) { rrHit = better(rrHit, leaderUp(u) ? 'all' : '1s'); notes.push('Conquering Tyrant'); }
+  if (typeof G !== 'undefined' && G && G.oath && t.id !== undefined && G.oath[u.side] === t.id && armyRule(u.side, 'oath of moment')) { rrHit = 'all'; woundMod += 1; notes.push('Oath of Moment'); rrAdd(rrS, 'hit', 'Oath of Moment', 'all'); }
+  if (u.tyrant && shooting && w.range && edge(u, t) <= w.range / 2) { rrHit = better(rrHit, leaderUp(u) ? 'all' : '1s'); notes.push('Conquering Tyrant'); rrAdd(rrS, 'hit', 'Conquering Tyrant', leaderUp(u) ? 'all' : '1s'); }
   if (G && u.ritualTurn === G.turnNo) { hitMod += 1; woundMod += 1; notes.push('Dark Ritual'); }
   if (!shooting && u.dg && u.dg.rapt && (!leaderUp(u) || w.leader)) { mwWflag = true; notes.push('Rapturous Blows'); }
   if (u.spoor && isDC(u)) { if (belowStart(t)) { hitMod += 1; notes.push('Spoor of Frailty'); } if (belowHalf(t)) woundMod += 1; }
@@ -5282,10 +5345,10 @@ function profile(u, w, t, shooting, cover) {
     if (!shooting && u.wsWorse === G.phaseNo) { skillAdj += 1; note('Data-spike'); }
     if (u.blessHit) { hitMod += 1; note('Blessing of the Omnissiah'); }
     if (!shooting && t.shocked && hasFx(u, 'tormentors')) { hitMod += 1; note('Tormentors'); }
-    if (shooting && t.reconPh === G.phaseNo && t.reconSide === u.side && u.faction === 'Astra Militarum') { rrHit = better(rrHit, '1s'); note('Daring Recon'); }
+    if (shooting && t.reconPh === G.phaseNo && t.reconSide === u.side && u.faction === 'Astra Militarum') { rrHit = better(rrHit, '1s'); note('Daring Recon'); rrAdd(rrS, 'hit', 'Daring Recon', '1s'); }
     if (t.hex) { apAdd += 1; note('Death Hex'); }
-    if (!shooting && hasFx(u, 'quarry') && quarryOf(u) === t) { rrHit = 'all'; rrWound = 'all'; note('Monarch of the Hunt'); }
-    if (hasFx(u, 'quarry-w') && quarryOf(u) === t) { rrWound = 'all'; note('Designated foe'); }
+    if (!shooting && hasFx(u, 'quarry') && quarryOf(u) === t) { rrHit = 'all'; rrWound = 'all'; note('Monarch of the Hunt'); rrAdd(rrS, 'hit', 'Monarch of the Hunt'); rrAdd(rrS, 'wound', 'Monarch of the Hunt'); }
+    if (hasFx(u, 'quarry-w') && quarryOf(u) === t) { rrWound = 'all'; note('Designated foe'); rrAdd(rrS, 'wound', 'Designated foe'); }
     if (hasFx(u, 'quarry-dev') && quarryOf(u) === t) { dev = true; note('Headhunters'); }
     if (shooting && u.dg && u.dg.reprise && u.dg.reprise.includes(t.id)) { dev = true; note('Devastating Reprise'); }
     if (hasFx(u, 'quarry-lethal') && quarryOf(u) === t) { lethal = true; note('Designated foe'); }
@@ -5314,7 +5377,7 @@ function profile(u, w, t, shooting, cover) {
     if (dm.rrWound !== 'none') rrWound = better(rrWound, dm.rrWound);
     if (dm.dev) dev = true; critAt = Math.min(critAt, dm.crit);
     if (dm.noCover) noCover = true; if (dm.cover) cover = true; if (dm.sus) susMod = Math.max(susMod, dm.sus);
-    dm.notes.forEach(note);
+    dm.notes.forEach(note); rrMerge(rrS, dm.rrSrc);
   }
   if (inG && typeof t.alive === 'boolean') {
     const tm = tsMods(u, w, t, shooting);
@@ -5322,12 +5385,13 @@ function profile(u, w, t, shooting, cover) {
     if (tm.rrHit !== 'none') rrHit = better(rrHit, tm.rrHit); if (tm.rrWound !== 'none') rrWound = better(rrWound, tm.rrWound);
     if (tm.rrA) dgRrA = true; if (tm.antiN) tmAnti = tm.antiN; if (tm.rr1hit) dgBudget = btMergeBudget(dgBudget, { hit: 1 });
     if (tm.noCover) noCover = true; if (tm.lethal) lethal = true; if (tm.sus) susMod = Math.max(susMod, tm.sus); if (tm.rrDmg) rrDmg = true; if (tm.forged) dgForged = true; if (tm.prec) dgPrec = true; if (tm.dev) dev = true; skillAdj += tm.skill || 0; dAdd += tm.d || 0;
-    tm.notes.forEach(note);
+    tm.notes.forEach(note); rrMerge(rrS, tm.rrSrc);
   }
   /* text-driven ability effects */
   let hitCritAll = false, antiMV4 = false;
-  const apply = (eff, name) => {
+  const apply = (eff, name, src) => {
     let m;
+    { const rk = /^rr-(hit|wound)-(1s|all)$/.exec(eff); if (rk) rrAdd(rrS, rk[1], src || name, rk[2]); else if (eff === 'rr-dmg') rrAdd(rrS, 'dmg', src || name); }
     if (eff === 'hit+1') hitMod += 1; else if (eff === 'hit-1') hitMod -= 1; else if (eff === 'wound+1') woundMod += 1; else if (eff === 'wound-1') woundMod -= 1;
     else if (eff === 'rr-hit-1s') rrHit = better(rrHit, '1s'); else if (eff === 'rr-hit-all') rrHit = better(rrHit, 'all');
     else if (eff === 'rr-wound-1s') rrWound = better(rrWound, '1s'); else if (eff === 'rr-wound-all') rrWound = better(rrWound, 'all');
@@ -5344,13 +5408,13 @@ function profile(u, w, t, shooting, cover) {
   if (inG) {
     const ctx = { u, w, t, shooting, wkey };
     for (const x of fxAll(u)) if (x.t[0] === 'mod' && x.t.slice(2).every(c => modCond(c, ctx, x))) apply(x.t[1], x.a.name);
-    for (const v of aliveSide(u.side)) { if (v === u) continue; for (const x of fxGet(v, 'aura')) if (auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1] && x.t.slice(4).every(c => modCond(c, ctx, x))) apply(x.t[3], x.a.name); }
+    for (const v of aliveSide(u.side)) { if (v === u) continue; for (const x of fxGet(v, 'aura')) if (auraKwOk(u, x.t[2]) && edge(u, v) <= +x.t[1] && x.t.slice(4).every(c => modCond(c, ctx, x))) apply(x.t[3], x.a.name, `${x.a.name} (${v.name} aura)`); }
     for (const x of fxAll(t)) if (x.t[0] === 'dmod' && (x.t[1] === 'wound-1' || x.t[1] === 'hit-1') && (!x.t.includes('if-led') || leaderUp(t)) && (!x.t.includes('melee') || !shooting) && (!x.t.includes('ranged') || shooting)) { if (x.t[1] === 'wound-1') woundMod -= 1; else hitMod -= 1; note(x.a.name); }
   }
   /* Indirect Fire at an unseen target, and shooting out of combat with a Monster or Vehicle */
   let hitAtLeast = 0, indirectCover = false, noRRHit = false;
   if (shooting && inG && wIsIndirect(w) && !visible(u, t)) {
-    indirectCover = true; rrHit = 'none'; noRRHit = true;
+    indirectCover = true; rrHit = 'none'; noRRHit = true; rrS.hit = [];
     hitAtLeast = (u.stayed && aliveSide(u.side).some(v => v !== u && visible(v, t))) ? 4 : 6;
     note('indirect fire');
   }
@@ -5373,7 +5437,7 @@ function profile(u, w, t, shooting, cover) {
     woundMod += bm.wound; hitMod += bm.hit; sAdd += bm.s; apAdd += bm.ap; dAdd += bm.d; aAdd += bm.a;
     if (bm.rrHit !== 'none') rrHit = better(rrHit, bm.rrHit); if (bm.rrWound !== 'none') rrWound = better(rrWound, bm.rrWound);
     skillAdj += bm.skill || 0; if (bm.cover) cover = true; if (bm.noCover) noCover = true; if (bm.ignoreMods) ignoreMods = true; if (bm.dev) dev = true; if (bm.lethal) lethal = true; if (bm.sus) susMod = Math.max(susMod, bm.sus);
-    btPrec = bm.prec; btBudget = bm.budget; bm.notes.forEach(note);
+    btPrec = bm.prec; btBudget = bm.budget; bm.notes.forEach(note); rrMerge(rrS, bm.rrSrc);
   }
   if (t.rivenPh && t.rivenPh === G.phaseNo && t.rivenSide === u.side && has(u, 'aeldari')) { sAdd += 1; note('Fury of the Void'); }
   if (t.crystalPh && t.crystalPh === G.phaseNo && t.crystalSide === u.side && has(u, 'aeldari')) { apAdd += 1; note('Crystalline Targeting'); }
@@ -5383,7 +5447,7 @@ function profile(u, w, t, shooting, cover) {
     melta: half && w.melta ? w.melta : 0, meltaP: attackers && nModels ? attackers.nHalf / nModels : undefined, halfN: attackers ? attackers.nHalf : undefined, bonusA: half && ((w.rapid || 0) + rapAdd) ? (w.rapid || 0) + rapAdd : 0,
     allWoundCrit: !shooting && hasFx(u, 'swallow-whole') && /gaping maw/i.test(w.name) && (has(t, 'infantry') || has(t, 'mounted') || has(t, 'beast')), afU: (inG && u && u.placed && asIs(u)) ? u : null, cleave: (() => { const m = wKw(w).map(k => /^cleave\s*(\d+)/.exec(k)).find(Boolean); const base = m ? +m[1] : 0; return (!shooting || true) && (base || cleaveAdd) ? base + cleaveAdd : 0; })(), torrent: !!w.torrent, lethal, useLethal: true, dev, twin: !!w.twin, blast: !!w.blast, sustained: Math.max(w.sustained || 0, grantSus, susMod), susD3: (w.xkw || []).some(k => /sustained hits d3/i.test(k)) && Math.max(grantSus, susMod) <= 2,
     rrHit, rrWound, hitMod, woundMod, cover: shooting && (cover || indirectCover) && !w.ignoresCover && !noCover && !ignoreMods, notes,
-    rrDmg, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), oneRR(u, t, shooting)), forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
+    rrDmg, antiN, precision: wIsPrec(w) || dgPrec || btPrec || modPrec || (!shooting && u.epic === G.phaseNo && leaderUp(u)), isMelta: wKw(w).some(k => /^melta/.test(k)), budget: btMergeBudget(btMergeBudget(dgBudget, btBudget), (() => { const o = oneRR(u, t, shooting); if (o) { const x = fxGet(u, 'rr1')[0]; for (const k of ['hit', 'wound', 'dmg']) if (o[k]) rrAdd(rrS, 'one', x ? x.a.name : 'one re-roll', k); } return o; })()), rrSrc: rrS, forged: dgForged, shrineU: (hasFx(u, 'aspect-shrine') && !u.shrineUsed && !has(u, 'character')) ? u : null, rrA: dgRrA, hitAtLeast, noRRHit, critAt, hitCritAll,
     T: tT, Sv: t.Sv + (dgOn ? dgSvWorse(t) : 0), inv: (G && t.rampartPh && t.rampartPh === G.phaseNo && (!t.inv || t.inv > 2)) ? 2 : (G && ((t.barrierPh && t.barrierPh === G.phaseNo) || t.omniInv || (t.divPh && t.divPh === G.phaseNo)) && (!t.inv || t.inv > 4)) ? 4 : t.inv, W: t.W, fnp: t.fnp };
 }
 
@@ -5649,7 +5713,7 @@ async function attack(u, w, t, shooting, cover, snap) {
   }
   const p = profile(u, w, t, shooting, cover);
   if (!p.models) { if (MODELS.on && u.placed && t.placed) log(`${u.name}: no model with ${w.name} ${shooting ? 'is in range of and can see' : 'is engaged with'} ${t.name}, so it makes no attacks.`, u.side); return; }
-  if (snap) { p.snap = true; p.rrHit = 'none'; p.snapAt = hasFx(u, 'snap-at') ? +fxGet(u, 'snap-at')[0].t[1] : 6; }
+  if (snap) { p.snap = true; p.rrHit = 'none'; if (p.rrSrc) p.rrSrc.hit = []; p.snapAt = hasFx(u, 'snap-at') ? +fxGet(u, 'snap-at')[0].t[1] : 6; }
   if (p.lethal && p.dev && !p.torrent) p.useLethal = await lethalOrDev(u, w, t, { S: p.S, T: p.T, woundMod: p.woundMod, antiN: p.antiN, Sv: p.Sv, AP: p.AP, inv: p.inv });
   const before = totalModels(t);
   { G.selSnap = G.selSnap || {}; const sk = `${u.id}|${G.phaseNo}|${t.id}`; if (!(sk in G.selSnap)) G.selSnap[sk] = before; p.selModels = G.selSnap[sk]; }   /* Blast and Cleave count the models in the target unit at the Select Targets step, not after earlier weapons have killed some */
@@ -5658,6 +5722,7 @@ async function attack(u, w, t, shooting, cover, snap) {
   const rec = { hit: [], wound: [], save: [], dmg: [] };
   const cmdFor = (side, kinds) => { const k = crStanceOf(side); if (!kinds.includes(k) || !canStrat(side, 'reroll', 1, null)) return null; return { kind: k, side, used: false }; };
   p.cmd = cmdFor(u.side, ['hit', 'wound', 'dmg']); def.cmd = cmdFor(t.side, ['save']);
+  { const bs = vsBladeguardSave(t, u); if (bs) def.rr1Save = bs; }
   const st = resolve(p, def, rec);
   for (const c of [p.cmd, def.cmd]) if (c && c.used && useStrat(c.side, 'reroll', 1, null)) log(`${c.side === 'player' ? 'You' : 'The opponent'} spend 1 CP on a Command Re-roll of a failed ${c.kind === 'dmg' ? 'damage' : c.kind} roll (${u.name} vs ${t.name}).`, c.side);
   if (st.af) for (const x of st.af) log(x.t, x.side);
@@ -5675,9 +5740,9 @@ async function attack(u, w, t, shooting, cover, snap) {
   const h = hitNeedOf(p), svBody = t.Sv + p.AP;
   const svTxt = t.models > 0 || !t.leader ? (t.inv && t.inv < svBody ? `${t.inv}+ invuln` : svBody > 6 ? 'no save' : `${svBody}+`) : 'leader saves';
   const hitTxt = p.torrent ? 'auto' : snap ? '6 (snap shots)' : (h.need >= 7 ? '6' : h.need + '+');
-  const rr = x => x === 'all' ? 're-rolling misses' : x === '1s' ? 're-rolling 1s' : '';
+  const rr = (x, k) => x === 'all' || x === '1s' ? `re-rolling ${x === 'all' ? 'misses' : '1s'}: ${rrBy(p, k || 'hit', x)}` : '';
   const hitBits = [p.cover && !snap && 'cover', !snap && p.notes.includes('Plunging Fire') && 'BS improved by plunging fire', p.hitMod > 0 && !snap && (p.notes.some(n => /protocol/i.test(n)) ? '+1 ' + p.notes.find(n => /protocol/i.test(n)) : '+1 heavy'), rr(p.rrHit)].filter(Boolean);
-  const woundBits = [p.woundMod > 0 && (p.notes.includes('Oath of Moment') ? '+1 Oath' : '+1 lance'), rr(p.twin ? 'all' : p.rrWound)].filter(Boolean);
+  const woundBits = [p.woundMod > 0 && (p.notes.includes('Oath of Moment') ? '+1 Oath' : '+1 lance'), rr(p.rrWound !== 'none' ? p.rrWound : p.twin ? 'all' : 'none', 'wound')].filter(Boolean);
   const parts = [plural(st.A, 'attack'),
     `${st.hits + st.extra} ${st.hits + st.extra === 1 ? 'hit' : 'hits'} on ${hitTxt}${hitBits.length ? ' (' + hitBits.join(', ') + ')' : ''}${st.extra ? `, ${st.extra} from sustained` : ''}`,
     `${plural(st.wounds, 'wound')} on ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${woundBits.length ? ' (' + woundBits.join(', ') + ')' : ''}${st.auto ? `, ${st.auto} lethal` : ''}${st.dev ? `, ${st.dev} devastating` : ''}`,
@@ -5690,6 +5755,7 @@ async function attack(u, w, t, shooting, cover, snap) {
   else res = st.dmg ? `${st.dmg} ${st.dmg === 1 ? 'wound' : 'wounds'} dealt, no models slain`.replace(/^./, c => c.toUpperCase()) : 'No damage';
   const extras = p.notes.filter(n => n !== 'Oath of Moment' && n !== 'damaged');
   log(`<b>${u.name}</b> ${shooting ? (snap ? 'fires Overwatch at' : 'shoots') : 'fights'} <b>${t.name}</b> with ${w.name}${extras.length ? ` [${extras.join(', ')}]` : ''}${p.notes.includes('damaged') ? ' (damaged: -1 to hit)' : ''}: ${parts.join('; ')}. ${res}.`, u.side);
+  { const rrL = rrSummary(rec, { html: true, def: t.name }); if (rrL.length) log(`↻ Re-rolls (${escH(u.name)}, ${escH(w.name)}): ${rrL.join('; ')}.`, u.side); }
   for (const rf of diedL) { t.leader = rf; log(`${rf.name} is slain.`, t.side); queueRevenant(t, 'leader'); dgLeaderSlain(t); }
   dgAfterAttack(u, w, t, shooting, st, killed, before);
   dgAfterAttack2(u, w, t, shooting, st, killed, before, leaderDied);
@@ -7492,6 +7558,38 @@ async function fireAt(u, t) {
   if (u.shot && u.alive && G.stage === 'battle') { await afterShootMove(u); render(); }
 }
 const wStats = (w, ranged) => `${ranged ? w.range + '" ' : ''}A${w.A} ${w.torrent ? 'N/A' : (ranged ? 'BS' : 'WS') + w.skill + '+'} S${w.S} AP${w.AP ? '-' + w.AP : 0} D${w.D}${kwList(w).length ? ' [' + kwList(w).join(', ') + ']' : ''}`;
+/* Re-rolls in play before the dice are rolled: which rules will re-roll this unit's attacks, per target. Display only. */
+function rrTip(u, n, label) {
+  const base = n.replace(/ \(.*aura\)$/, '');
+  const pool = [u, ...leadersOf(u)].flatMap(x => (x && x.abilities) || []);
+  const a = pool.find(a => a && a.name && (a.name.toLowerCase() === base.toLowerCase() || a.name.toLowerCase().startsWith(base.toLowerCase())));
+  const what = label.startsWith('One ') ? label.toLowerCase() + ' per attack sequence' : label === 'Damage' ? 're-roll low Damage rolls' : label === 'Attacks roll' ? 're-roll low random Attacks rolls' : `re-roll ${label.endsWith('of 1') ? label.toLowerCase().replace(/s of 1$/, ' rolls of 1') : 'failed ' + label.toLowerCase().replace(/s$/, ' rolls')}`;
+  const txt = a && a.text ? String(a.text).replace(/\s+/g, ' ').trim() : '';
+  return `${n}: ${what}.` + (txt ? `\n\n${txt.length > 420 ? txt.slice(0, 420) + '…' : txt}` : n === 'Command Re-roll' ? '' : n === 'Oath of Moment' ? '\n\nArmy rule: re-roll Hit rolls (and +1 to Wound) against your Oath of Moment target.' : '');
+}
+const rrPlain = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+function rrSnap(objs) { return objs.map(o => { const s = {}; for (const k of Object.keys(o)) s[k] = rrPlain(o[k]) ? [o[k], Object.assign({}, o[k])] : [o[k]]; return [o, s]; }); }
+function rrRestore(sn) { for (const [o, s] of sn) { for (const k of Object.keys(o)) if (!(k in s)) delete o[k]; for (const k in s) { o[k] = s[k][0]; if (s[k].length > 1) { const v = s[k][0], c = s[k][1]; for (const kk of Object.keys(v)) if (!(kk in c)) delete v[kk]; Object.assign(v, c); } } } }
+function rrPreviewHtml(u, ws, targets, shooting) {
+  if (!u || !ws || !ws.length || !targets || !targets.length) return '';
+  const per = [], ca = G.curAtt; G.curAtt = null;
+  const snap = rrSnap([G, ...G.units]);   /* some rules remember a choice the first time they are checked (Bladeguard, Mechanical Guidance...): a preview must not make that choice */
+  try {
+    for (const t of targets) {
+      const m = new Map();
+      for (const w of ws) { if (shooting && edge(u, t) > w.range) continue; let p; try { p = profile(u, w, t, shooting, false); } catch (e) { continue; } if (!p || !p.models) continue; for (const e of rrActive(p)) { const key = e.label + '|' + e.n; if (!m.has(key)) m.set(key, e); } }
+      per.push({ t, list: [...m.values()] });
+    }
+  } finally { rrRestore(snap); G.curAtt = ca; }
+  const keyOf = e => e.label + '|' + e.n;
+  const shared = per.length ? per[0].list.filter(e => per.every(x => x.list.some(f => keyOf(f) === keyOf(e)))) : [];
+  const chip = e => `<span class="rrchip" title="${escH(rrTip(u, e.n, e.label))}">↻ ${escH(e.label)}: ${escH(e.n)}</span>`;
+  const lines = [];
+  if (shared.length) lines.push(`${per.length > 1 ? '<span class="muted">Every target:</span> ' : ''}${shared.map(chip).join('')}`);
+  for (const x of per) { const own = x.list.filter(e => !shared.some(f => keyOf(f) === keyOf(e))); if (own.length) lines.push(`<span class="muted">vs ${escH(x.t.name)}:</span> ${own.map(chip).join('')}`); }
+  const cr = canStrat(u.side, 'reroll', 1, u) ? `<div class="muted" style="margin-top:3px">Command Re-roll (1 CP) is also available for one failed roll.</div>` : '';
+  return `<div class="rrbox"><span class="rrh">Re-rolls in play</span>${lines.length ? lines.map(l => `<div>${l}</div>`).join('') : '<span class="muted">none from abilities for these weapons</span>'}${cr}</div>`;
+}
 function renderWeapons() {
   const box = $('#b-weapons'); if (!box) return;
   let html = '';
@@ -7508,7 +7606,8 @@ function renderWeapons() {
       return `<label class="wl-row${fired || sib || !usable ? ' fired' : ''}"><input type="checkbox" data-wi="${i}" ${S.chosen.includes(i) && !fired && !sib && usable ? 'checked' : ''} ${fired || sib || !usable ? 'disabled' : ''}><span><b>${escH(w.name)}</b> ×${n}${w.leader ? ` <span class="ds-who">(${escH(u.leader.name)})</span>` : ''} <span class="muted">${note}</span><span class="st">${escH(wStats(w, true))}</span></span></label>`;
     }).join('');
     const seedBtn = (seedUsers(u) && !u.shot && u.seedTurn !== G.turnNo && !isEngaged(u)) ? `<div class="wl-row"><button class="btn primary" id="b-seed">Seed Spore Mines instead of shooting</button><span class="muted" style="font-size:.8rem">Adds ${plural(Math.max(1, u.models), 'Spore Mine')} anywhere within 48" and more than 8" from enemies.</span></div>` : '';
-    html = (fdPending(u) && !S.fired.length ? fdPanel(u) : '') + `<div class="wlist"><div class="wl-h">Weapons firing at your next target</div>${rows}${seedBtn}</div>`;
+    let rrH = ''; try { rrH = rrPreviewHtml(u, unfiredChosen(u), pickTargets(u), true); } catch (e) { }
+    html = (fdPending(u) && !S.fired.length ? fdPanel(u) : '') + `<div class="wlist"><div class="wl-h">Weapons firing at your next target</div>${rows}${seedBtn}${rrH}</div>`;
   } else if (G.stage === 'battle' && G.mode && G.mode.type === 'fightSetup' && u) {
     const g = meleeGroups(u);
     const radios = (list, key, title) => list.length ? `<div class="wl-h">${escH(title)}</div>` + list.map((w, i) => `<label class="wl-row"><input type="radio" name="fw-${key}" data-fk="${key}" data-fi="${u.melee.indexOf(w)}" ${G.mode[key] === w ? 'checked' : ''}><span><b>${escH(w.name)}</b><span class="st">${escH(wStats(w, false))}</span></span></label>`).join('') : '';
@@ -7517,7 +7616,7 @@ function renderWeapons() {
       return `<div class="wl-h">${escH(L ? L.name : 'Leader')} fights with</div>` + gl.map(w => `<label class="wl-row"><input type="radio" name="fw-${key}" data-fl="${li}" data-fi="${u.melee.indexOf(w)}" ${sel === w ? 'checked' : ''}><span><b>${escH(w.name)}</b><span class="st">${escH(wStats(w, false))}</span></span></label>`).join('');
     }).join('');
     const extraRows = g.extra.length ? `<div class="wl-h">Also attacks with (Extra Attacks)</div>` + g.extra.map(w => `<div class="wl-row"><span><b>${escH(w.name)}</b><span class="st">${escH(wStats(w, false))}</span></span></div>`).join('') : '';
-    html = `<div class="wlist">${extraRows}${g.split ? `<div class="wl-h">Each model group uses its own weapon</div>` + g.body.map(w => `<div class="wl-row"><span><b>${escH(w.name)}</b> ×${w.count}<span class="st">${escH(wStats(w, false))}</span></span></div>`).join('') : radios(g.body, 'body', g.body.length > 1 ? 'Models fight with (pick one)' : 'Models fight with')}${leadRadios(u, g)}</div>`;
+    html = `<div class="wlist">${extraRows}${g.split ? `<div class="wl-h">Each model group uses its own weapon</div>` + g.body.map(w => `<div class="wl-row"><span><b>${escH(w.name)}</b> ×${w.count}<span class="st">${escH(wStats(w, false))}</span></span></div>`).join('') : radios(g.body, 'body', g.body.length > 1 ? 'Models fight with (pick one)' : 'Models fight with')}${leadRadios(u, g)}${(() => { try { const ft = G.mode.target != null ? G.units.filter(x => x.id === G.mode.target) : engagedWith(u); const fw = [...new Set([G.mode.body, ...Object.values(G.mode.lw || {}), ...g.extra, ...(g.split ? g.body : [])].filter(Boolean))]; return rrPreviewHtml(u, fw.length ? fw : u.melee, ft, false); } catch (e) { return ''; } })()}</div>`;
   }
   box.innerHTML = html;
   box.querySelectorAll('[data-wi]').forEach(el => el.addEventListener('change', () => {
@@ -7527,8 +7626,8 @@ function renderWeapons() {
     S.chosen = el.checked ? [...new Set([...S.chosen.filter(x => !(w0.alt && G.sel.ranged[x].alt === w0.alt) && !(excl && !!G.sel.ranged[x].leader === !!w0.leader && wIsCQ(G.sel.ranged[x]) !== wIsCQ(w0))), i])] : S.chosen.filter(x => x !== i);
     render();
   }));
-  box.querySelectorAll('[data-fk]').forEach(el => el.addEventListener('change', () => { G.mode[el.dataset.fk] = u.melee[+el.dataset.fi]; }));
-  box.querySelectorAll('[data-fl]').forEach(el => el.addEventListener('change', () => { G.mode.lw = G.mode.lw || {}; G.mode.lw[+el.dataset.fl] = u.melee[+el.dataset.fi]; }));
+  box.querySelectorAll('[data-fk]').forEach(el => el.addEventListener('change', () => { G.mode[el.dataset.fk] = u.melee[+el.dataset.fi]; renderWeapons(); }));
+  box.querySelectorAll('[data-fl]').forEach(el => el.addEventListener('change', () => { G.mode.lw = G.mode.lw || {}; G.mode.lw[+el.dataset.fl] = u.melee[+el.dataset.fi]; renderWeapons(); }));
   const fdg = $('#fd-go'); if (fdg) fdg.addEventListener('click', () => {
     const picks = [...box.querySelectorAll('[data-fd]')].map(el => { const [eid, wi] = el.dataset.fd.split('|'); return { eid: +eid, wi: +wi, n: +el.value || 0 }; }).filter(x => x.n > 0), X = fdX(G.sel), tot = picks.reduce((a, x) => a + x.n, 0);
     if (tot > X) { flash(`Firing Deck ${X} allows only ${X} models. You chose ${tot}.`); return; }
@@ -7566,7 +7665,7 @@ async function beginMove(kind, skies) {
 async function rerollAdvance(free) {
   const u = G.sel, m = G.mode;
   if (!u || !m || m.kind !== 'advance' || m.rerolled) return;
-  if (free === true) { if (!freeAdvReroll(u)) return; log(`${u.name} re-rolls the advance (free re-roll).`, 'player'); }
+  if (free === true) { if (!freeAdvReroll(u)) return; log(`↻ ${u.name} re-rolls the advance (${freeAdvName(u)}).`, 'player'); }
   else if (!useStrat('player', 'reroll', 1, u)) return;
   m.rerolled = true;
   const r = (await specialRoll({ title: `${u.name}: advance re-roll`, expr: 'D6', unit: u, note: 'inches added to its move' })).total;
@@ -7712,7 +7811,7 @@ async function rollCharge() {
 async function rerollCharge(free) {
   const u = G.sel, m = G.mode;
   if (!u || !m || m.rerolled) return;
-  if (free) { if (!freeChargeReroll(u)) return; log(`${u.name} re-rolls the charge (${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))}).`, 'player'); }
+  if (free) { if (!freeChargeReroll(u)) return; log(`↻ ${u.name} re-rolls the charge (${(fxGet(u, 'reroll-charge')[0] ? fxGet(u, 'reroll-charge')[0].a.name : btRerollName(u))}).`, 'player'); }
   else if (!useStrat('player', 'reroll', 1, u)) return;
   const a = d6(), b = d6(), roll = Math.min(12, a + b + chargeBonus(u));
   const tg = aliveSide('ai').filter(e => chargeSpot(u, e, roll));
@@ -9245,7 +9344,7 @@ function renderSide() {
       } else {
         prompt = `Click inside the dashed circle to move ${u.name} up to ${G.mode.allow}".`;
         if (G.mode.kind === 'advance' && !G.mode.rerolled && canStrat('player', 'reroll', 1, u)) acts.push(btn(`Command Re-roll the advance (1 CP, rolled ${G.mode.roll})`, () => rerollAdvance(false)));
-        if (G.mode.kind === 'advance' && !G.mode.rerolled && freeAdvReroll(u)) acts.push(btn(`Re-roll the advance free (rolled ${G.mode.roll})`, () => rerollAdvance(true)));
+        if (G.mode.kind === 'advance' && !G.mode.rerolled && freeAdvReroll(u)) acts.push(btn(`Re-roll the advance free: ${freeAdvName(u)} (rolled ${G.mode.roll})`, () => rerollAdvance(true)));
         if (G.mode.kind === 'normal') acts.push(btn('Cancel', () => { G.mode = null; render(); }));
       }
       if (!G.mode) acts.push(btn('End Movement', endPlayerPhase, !u));
@@ -10035,8 +10134,8 @@ function dgShockMod(u) {
 /* ---- attack modifiers ---- */
 function dgAttackMods(u, w, t, shooting) {
   const r = { hit: 0, wound: 0, s: 0, a: 0, ap: 0, d: 0, skill: 0, rrA: false, ignoreMods: false, precision: false, rrDmg: false, forged: false, budget: { wrath: 0, hit: 0, wound: 0, dmg: 0 }, lethal: false, rrHit: 'none', rrWound: 'none', dev: false, crit: 6, noCover: false, cover: false, sus: 0, notes: [] };
-  const N = n => { if (!r.notes.includes(n)) r.notes.push(n); };
-  const rr = (k, v, n) => { r[k] = (r[k] === 'all' || v === 'all') ? 'all' : (r[k] === '1s' || v === '1s') ? '1s' : 'none'; N(n); };
+  const N = rrNoter(r);
+  const rr = (k, v, n) => { r[k] = (r[k] === 'all' || v === 'all') ? 'all' : (r[k] === '1s' || v === '1s') ? '1s' : 'none'; N(n); rrAdd(r.rrSrc, k === 'rrHit' ? 'hit' : 'wound', n, v); };
   if (dgFaction(other(u.side)) && afflicted(u) && hasPlague(u, 'skullsquirm')) { if (shooting) r.cover = true; else r.hit -= 1; N('Skullsquirm Blight'); }
   dgUnitMods(u, w, t, shooting, r, N, rr);
   smUnitMods(u, w, t, shooting, r, N, rr);
@@ -10590,6 +10689,7 @@ function dgAfterAttack2(u, w, t, shooting, st, killed, before, leaderDied) {
   if (shooting && isPox(u) && enhHolder(u, /sorrowsyphon/i) === 'leader' && /plague wind/i.test(w.name)) { const n = Math.ceil(d6() / 2); log(`Sorrowsyphon: ${plural(n, 'Poxwalker')} in ${u.name} are consumed by the blast.`, u.side); smKillModels(u, n); }
   if (!shooting && dgEngine(u) && enhHolder(u, /parasitic woe-reaper/i) && u.healPhase !== G.phaseNo) { u.healPhase = G.phaseNo; const n = Math.ceil(d6() / 2), h = healUnit(u, n); if (h.wounds || h.leader) log(`Parasitic Woe-Reaper: ${u.name} heals ${plural(h.wounds + (h.leader || 0), 'wound')}.`, u.side); }
 }
+const freeAdvName = u => (u.cfTurn && G && u.cfTurn === G.turnNo) ? 'Carry Forth the Faithful' : (u.sudden && leaderUp(u)) ? (dgFaction(u.side) ? 'Contagion Engines' : 'Protocol of the Sudden Storm') : (enhHolder(u, /vile vigour/i) ? 'Vile Vigour' : (abIn(u, /^sickening vitality/i) && leaderUp(u)) ? 'Sickening Vitality' : enhHolder(u, /portents of wisdom/i) ? 'Portents of Wisdom' : enhHolder(u, /fire discipline/i) ? 'Fire Discipline' : 'free re-roll');
 const freeAdvReroll = u => !!((u.cfTurn && G && u.cfTurn === G.turnNo) || (u.sudden && leaderUp(u)) || (dgFaction(u.side) && (enhHolder(u, /vile vigour/i) || (abIn(u, /^sickening vitality/i) && leaderUp(u)))) || (isSM(u) && ((enhHolder(u, /portents of wisdom/i) === 'leader' && leaderUp(u)) || (enhHolder(u, /fire discipline/i) === 'leader' && leaderUp(u) && docU(u, 'devastator')))));
 
 /* the AI spends Command Points on a few of these */
@@ -11177,7 +11277,7 @@ function btMergeBudget(a, b) { if (!b) return a; const o = Object.assign({ hit: 
 const btFromLandRaider = u => /land raider/i.test(typeof u.disembarkedFrom === 'string' ? u.disembarkedFrom : (u.disembarkedFrom && u.disembarkedFrom.name) || '');
 function btProfile(u, w, t, shooting, S, T) {
   const r = { skill: 0, cover: false, lethal: false, sus: 0, wound: 0, hit: 0, s: 0, ap: 0, d: 0, a: 0, prec: false, dev: false, noCover: false, ignoreMods: false, rrHit: 'none', rrWound: 'none', budget: null, notes: [] };
-  const df = u.dg || {}, det = btDetName(u.side), tdet = btDetName(t.side), N = n => { if (!r.notes.includes(n)) r.notes.push(n); };
+  const df = u.dg || {}, det = btDetName(u.side), tdet = btDetName(t.side), N = rrNoter(r);
   // Templar Vows
   if (!shooting && btVow(u, 'accept') && S <= T) { r.wound += 1; N('Accept Any Challenge'); }
   if (!shooting && btVow(u, 'abhor') && has(t, 'psyker')) { r.prec = true; N('Abhor the Witch'); }
@@ -11290,7 +11390,7 @@ Object.assign(DET_UNIT, (() => {
 DET_SIM.push('devout-push', 'for-the-emperors-honour', 'pious-enmity', 'litanies-of-purgation', 'spoor-of-the-unholy', 'condemnatory-info-screed', 'slayers-of-abominations', 'castigate-the-demagogues', 'rite-of-perfervid-wrath', 'blade-of-detestation', 'recitation-of-the-revered', 'blessed-hull', 'reclaim-our-honour', 'dread-crusaders', 'fuelled-by-faith', 'refusal-to-yield', 'heresy-begets-retribution', 'perfervid-intervention', 'a-ceaseless-cause');
 function advRoll(u) {
   let r = d6();
-  if ((hasFx(u, 'reroll-advance') || orkWaaagh(u)) && r <= 3) { const r2 = d6(); log(`${u.name} re-rolls its Advance roll (${r}, then ${r2}).`, u.side); r = r2; }
+  if ((hasFx(u, 'reroll-advance') || orkWaaagh(u)) && r <= 3) { const r2 = d6(); const fx = fxGet(u, 'reroll-advance')[0]; log(`↻ ${u.name} re-rolls its Advance roll with ${fx ? fx.a.name : 'Waaagh!'} (${r}, then ${r2}).`, u.side); r = r2; }
   if (hasFx(u, 'advance6') || (G && u.rgAdv6 === G.turnNo)) r = 6;
   { const af = fxGet(u, 'adv-fixed')[0]; if (af) r = +af.t[1] || r; }
   if (hasFx(u, 'flank-speed')) r = 8;
@@ -14852,7 +14952,7 @@ const RG_ABFX = {
   'cp-maggot-lords': { 'Malicious Calculations': ['mod ignore-hit-mods'], 'Obstinate Resistance': ['oc-eng 1'], 'Enemy Spotted': ['rg-spot 18 6'] },
   'cp-vengeful-brethren': { 'Gravis Protection': ['damage-minus 1'], 'Bladeguard': ['p3-bladeguard'], 'Punishing Volley': ['wrath-shock'] },
   'cp-askars-wolfpack': { 'Heroic Last Stand': ['fight-on 2'] },
-  'cp-vow-sworn-of-vedrenn': { 'Bladeguard': ['mod rr-hit-1s melee'], 'Exploit Their Cowardice': ['exploit-cowardice'] },
+  'cp-vow-sworn-of-vedrenn': { 'Bladeguard': ['p3-bladeguard-vs'], 'Exploit Their Cowardice': ['exploit-cowardice'] },
   'cp-sanctuary-guardians': { 'Cherub': ['cherub 1'], 'Simulacrum Imperialis': ['simulacrum'], 'Divine Guidance': ['rg-once turn-army both rr-hit-all'], 'Extremis Trigger Word': ['extremis'], 'Sworn Protectors': ['dmod wound-1 if-led'] },
   'cp-tristraens-gilded-blades': { 'From Golden Light': ['reserve-end 1'] },
   'cp-ardmob': { 'Indiscriminate Detonations': ['rg-suppress'] },
@@ -14861,7 +14961,7 @@ const RG_ABFX = {
   'cp-prism-of-zadophon': { 'Prophesied Doom': ['rg-doom'], 'Bestial Prophet': ['mod hit+1 led'], 'Sacrificial Blessing': ['ts-sacrifice'], 'Spirit Snare': ['ts-snare'], 'Glamour of Tzeentch': ['ts-glamour'] },
   'cp-sudden-dawn-cadre': { 'Grav-inhibitor Drone': ['charge-penalty 2'], 'Rapid Disembark': ['rg-rapid6'] },
   'cp-drayden-s-lance': { 'Melta Mine': ['mine 3 2 veh'], 'Over There': ['rg-spot 24 3'] },
-  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['p3-mg'], 'Doctrina Imperatives': ['rg-doctrina'] },
+  'cp-purge-corps-deltic-9': { 'Rad-saturation': ['rad-sat'], 'Defend the Divine Work': ['divine-work'], 'Searing Conflagration': ['mod rr-wound-1s wn:phosphor_torch vs-objective', 'mod rr-wound-all wn:phosphor_torch vs-objective near-mech-bl6'], 'Pinning Fire': ['rg-pin'], 'Mechanical Guidance': ['p3-mg'], 'Doctrina Imperatives': ['rg-doctrina'] },
   'cp-amonhotekhs-guard': { 'Iron Will': ['fight-on 2'], 'Plasmacyte': ['plasmacyte'] },
   'cp-the-vardenghast-swarm': { 'Pouncing Leap': ['pouncing-leap'], 'Bio-stimulus': ['rg-fnp-aura 6 6'], 'Disruption Bombardment': ['rg-pin'], 'Bio-Reserves': ['rg-bioreserve'] },
   'cp-coven-of-agonies': { "Torturer's Craft": ['rg-shockhit'], 'Fear Incarnate': ['rg-ld-aura 6'] },
@@ -15629,6 +15729,14 @@ function p3Mods(u, w, t, shooting, r, N) {
   const bg = x => abIn(x, /^bladeguard/i) && rgPid(x) === 'cp-vengeful-brethren';
   if (!shooting && bg(u)) { if (!u.p3BG || u.p3BG.turn !== G.turnNo) u.p3BG = { turn: G.turnNo, opt: 'atk' }; if (u.p3BG.opt === 'atk') { r.hit += 1; N('Bladeguard'); } }
   if (bg(t) && t.side !== u.side) { if (!t.p3BG || t.p3BG.turn !== G.turnNo) t.p3BG = { turn: G.turnNo, opt: 'def' }; if (t.p3BG.opt === 'def') { r.hit -= 1; N('Bladeguard (-1 to Hit)'); } }
+  /* Bladeguard (Vow-Sworn of Vedrenn): the same once-per-turn choice, but re-roll melee Hit rolls of 1, or re-roll saving throws of 1 (see vsBladeguardSave) */
+  if (!shooting && hasFx(u, 'p3-bladeguard-vs')) { if (!u.p3BG || u.p3BG.turn !== G.turnNo) u.p3BG = { turn: G.turnNo, opt: 'atk' }; if (u.p3BG.opt === 'atk') { r.rrHit = r.rrHit === 'all' ? 'all' : '1s'; N('Bladeguard'); } }
+}
+/* Vow-Sworn Bladeguard, defensive half: decided when the unit is actually attacked (not while the AI is only weighing attacks) */
+function vsBladeguardSave(t, u) {
+  if (!G || !t || !u || t.side === u.side || !hasFx(t, 'p3-bladeguard-vs')) return '';
+  if (!t.p3BG || t.p3BG.turn !== G.turnNo) t.p3BG = { turn: G.turnNo, opt: 'def' };
+  return t.p3BG.opt === 'def' ? 'Bladeguard' : '';
 }
 { const m0 = rgMods; rgMods = function (u, w, t, shooting, r, N) { m0.apply(this, arguments); try { p3Mods(u, w, t, shooting, r, N); } catch (e) { } }; }
 /* ---- Dark Pacts: optional, and the ability is chosen for the target (Lethal Hits when wounding on 5+, otherwise Sustained Hits 1) ---- */
