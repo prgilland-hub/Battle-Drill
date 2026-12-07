@@ -2986,7 +2986,29 @@ function chargeSpot(u, t, roll) {
       break;
     }
   }
+  if (!best && mdl && moveBlock) best = chargeSpotModels(u, t, roll, lim, base, modes);
   return best;
+}
+/* models move one at a time (a charge is not a rigid slide of the whole formation): when the unit cannot fit next to the target in its current shape,
+   let each model find its own legal spot (ruin walls, other bases, coherency, every model ending closer, at least one engaged) */
+function chargeSpotModels(u, t, roll, lim, base, modes) {
+  for (const mo of modes) {
+    const pen = mo.skies ? skiesPen(u) : 0, allow = lim - pen; if (allow <= 0) continue;
+    const mode = { type: 'chargePlace', kind: 'charge', roll, allow, target: t.id, targets: [t.id], skies: !!mo.skies };
+    for (const off of [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4]) {
+      const a = base + off, Ra = fitRadius(u, t, a, 0.5), x = t.x + Math.cos(a) * Ra, y = t.y + Math.sin(a) * Ra;
+      if (Math.hypot(x - u.x, y - u.y) + 0.5 > allow + 1.5) continue;
+      const ok = withHeadless(u, mode, S => {
+        chargeAutoCore(S, u, t, { x, y, models: true });
+        if (mmCheck().length) return null;
+        for (const md of u.mods) { const sh = mmShapeOf(S, md), b = shapeBox(sh); if (wallHit(sh.x, sh.y, (b.ex + b.ey) / 2)) return null; }
+        let len = 0; for (const md of u.mods) { const o = S.origin.get(md.id), q = S.pos.get(md.id); len = Math.max(len, Math.hypot(q.x - o.x, q.y - o.y)); }
+        return len;
+      });
+      if (ok !== null && ok !== undefined) return { x, y, len: ok, cost: ok + pen, skies: !!mo.skies, models: true };
+    }
+  }
+  return null;
 }
 /* where a unit moving toward a goal ends up (no change to the unit): straight, around obstacles, or null. Progress is measured along the route when one exists. */
 function planToward(u, tx, ty, maxMove, stopDist, allowEngage, extra, opt) {
@@ -12923,6 +12945,8 @@ function mmSolveCore(movable, maxIt) {
     if (om.length) for (const n of om) { const sh = shAbs(o, n); others.push({ sh, foe }); if (isT) tShapes.push(sh); }
     else { const sh = shCirc(o.x, o.y, o.r); others.push({ sh, foe }); if (isT) tShapes.push(sh); }
   }
+  /* ruin walls are solid (13.11): a charging model is slid clear of any wall it would end on */
+  const wallPush = kind === 'charge' && !WALLS_OFF ? TERRAIN.flatMap(t => (t.wseg || []).map(w => ({ a: w.a, b: w.b, x0: Math.min(w.a[0], w.b[0]), x1: Math.max(w.a[0], w.b[0]), y0: Math.min(w.a[1], w.b[1]), y1: Math.max(w.a[1], w.b[1]) }))) : null;
   const noRuin = !passesRuins(u) && !m.skies && !TELEPORT.includes(kind), free = id => !(S.locked && S.locked.has(id)) && (!movable || movable.has(id));
   const boxClamp = (id, lo, hi, z) => { const p = P.get(id), b = shapeBox(shP(id)); p.x = Math.max(b.ex, Math.min(BW - b.ex, p.x)); p.y = Math.max(b.ey, Math.min(BH - b.ey, p.y)); };
   const clampAll = id => {
@@ -12946,6 +12970,7 @@ function mmSolveCore(movable, maxIt) {
     for (const id of ids) if (free(id)) {
       const p = P.get(id), b = shapeBox(shP(id));
       if (noRuin) for (const t of TERRAIN) if (blocksMove(t) && inRect(p, t)) { const dl = p.x - t.x, dr = t.x + t.w - p.x, dt = p.y - t.y, db = t.y + t.h - p.y, mn = Math.min(dl, dr, dt, db); if (mn === dl) mv(id, -(dl + b.ex + .1), 0); else if (mn === dr) mv(id, dr + b.ex + .1, 0); else if (mn === dt) mv(id, 0, -(dt + b.ey + .1)); else mv(id, 0, db + b.ey + .1); }
+      if (wallPush) { const sh = shP(id), bb = shapeBox(sh), rr = (bb.ex + bb.ey) / 2 + .17; for (const w of wallPush) { if (p.x < w.x0 - rr || p.x > w.x1 + rr || p.y < w.y0 - rr || p.y > w.y1 + rr) continue; const ax = w.a[0], ay = w.a[1], vx = w.b[0] - ax, vy = w.b[1] - ay, l2 = vx * vx + vy * vy || 1, k = Math.max(0, Math.min(1, ((p.x - ax) * vx + (p.y - ay) * vy) / l2)), cx = ax + k * vx, cy = ay + k * vy, d = Math.hypot(p.x - cx, p.y - cy); if (d >= rr) continue; let nx, ny; if (d > 1e-4) { nx = (p.x - cx) / d; ny = (p.y - cy) / d; } else { const o = S.origin.get(id), L = Math.sqrt(l2); nx = -vy / L; ny = vx / L; if ((o.x - cx) * nx + (o.y - cy) * ny < 0) { nx = -nx; ny = -ny; } } mv(id, nx * (rr - d), ny * (rr - d)); } }
       for (const q of others) { const sh = shP(id); if (Math.hypot(sh.x - q.sh.x, sh.y - q.sh.y) - sh.r - q.sh.r > foeDist + 1) continue; const sp = sepShapes(sh, q.sh), need = .03 + (q.foe ? foeDist : 0); if (sp.gap < need) mv(id, -sp.nx * (need - sp.gap), -sp.ny * (need - sp.gap)); }
     }
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
@@ -13094,12 +13119,20 @@ function aiSetupModels(u, kind, cands) {
   return false;
 }
 function chargeAutoCore(S, u, t, sp) {
-  const dx = sp ? sp.x - u.x : 0, dy = sp ? sp.y - u.y : 0;
-  for (const md of u.mods) { const o = S.origin.get(md.id), q = S.pos.get(md.id); q.x = o.x + dx; q.y = o.y + dy; }
-  S.moved = true; const keep = G.mode.allow; G.mode.allow = keep - 0.4; mmSolve(null); G.mode.allow = keep;
+  const go = sp => {
+    const dx = sp ? sp.x - u.x : 0, dy = sp ? sp.y - u.y : 0;
+    for (const md of u.mods) { const o = S.origin.get(md.id), q = S.pos.get(md.id); q.x = o.x + dx; q.y = o.y + dy; S.rot.set(md.id, S.rot0.get(md.id)); }
+    S.moved = true; const keep = G.mode.allow; G.mode.allow = keep - 0.4; mmSolve(null); G.mode.allow = keep;
+  };
+  go(sp);
+  /* the formation slid to that spot breaks a rule once the models settle (a base on a wall, a model left more than 1" short): try the spots models can reach one by one */
+  if (sp && !sp.models && t && mmCheck().length) {
+    const m = G.mode, alt = chargeSpotModels(u, t, m.roll, m.allow, Math.atan2(u.y - t.y, u.x - t.x), [{ skies: !!m.skies }]);
+    if (alt) go(alt);
+  }
 }
 function aiChargeModels(u, t, roll, sp) {
-  if (!aiCan(u) || !unitHasMods(t)) return false;
+  if (!(aiCan(u) || (sp && sp.models && unitHasMods(u) && !(G.mm && G.mm.uid === u.id))) || !unitHasMods(t)) return false;
   const lim = roll - chargePen(t) - (u.chargeMinus === (G.turnNo || 0) ? 1 : 0), mode = { type: 'chargePlace', kind: 'charge', roll, allow: lim, target: t.id, targets: [t.id], skies: !!(sp && sp.skies) };
   return withHeadless(u, mode, S => { chargeAutoCore(S, u, t, sp); if (mmCheck().length) return false; mmApplyPositions(u, S); return true; }) === true;
 }
