@@ -150,7 +150,10 @@ input[type=checkbox]{accent-color:var(--brass);width:17px;height:17px}
 .terr-lab{font-size:.9px;fill:var(--ruin-edge);opacity:.8;pointer-events:none}
 .wall{stroke:var(--ruin-edge);stroke-width:.55;stroke-linecap:round}
 .obj-ring{fill:none;stroke:var(--muted);stroke-width:.14;stroke-dasharray:.55 .35}
-.obj-ring.player{stroke:var(--you);stroke-width:.22}.obj-ring.ai{stroke:var(--them);stroke-width:.22}
+.obj-ring.player{stroke:var(--you);stroke-width:.28;stroke-dasharray:none}.obj-ring.ai{stroke:var(--them);stroke-width:.28;stroke-dasharray:none}
+/* a controlled objective's outline pulses in its controller's colour (steady for reduced motion) */
+@keyframes objpulse{0%,100%{stroke-opacity:1;stroke-width:.36}50%{stroke-opacity:.3;stroke-width:.2}}
+@media (prefers-reduced-motion: no-preference){.obj-ring.player,.obj-ring.ai{animation:objpulse 1.6s ease-in-out infinite}}
 .obj-dot{fill:var(--ink);opacity:.7}
 .reach{fill:var(--brass-soft);stroke:var(--brass);stroke-width:.14;stroke-dasharray:.6 .35}
 .tok{stroke:var(--field);stroke-width:.18}
@@ -850,6 +853,12 @@ html.fs-on{overflow:hidden}
 .loader-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:700px){.loader-row{grid-template-columns:1fr}}
 .loader label,.setup label{display:flex;flex-direction:column;gap:3px;font-size:.85rem;color:var(--muted)}
+/* random army opponent panel (solo setup) */
+.ra-box{border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:6px;background:var(--raised);padding:8px 10px;margin:2px 0 8px;font-size:.88rem;color:var(--ink)}
+.ra-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:6px}.ra-ctl label{flex:1 1 170px}.ra-ctl .btn{white-space:nowrap}
+.ra-sum{margin:2px 0 4px}.ra-list{margin:0 0 6px;padding-left:22px;max-height:260px;overflow:auto}.ra-list li{display:flex;justify-content:space-between;gap:8px;padding:1px 0;border-bottom:1px dotted var(--line)}.ra-list li small{color:var(--muted);white-space:nowrap}
+.ra-lead{color:var(--muted)}.ra-enh{background:var(--brass-soft);color:var(--ink);border-radius:4px;padding:0 4px;font-size:.8rem}.ra-wl{color:var(--brass);font-weight:600;font-size:.8rem}
+.ra-ok{color:var(--good);font-size:.84rem}.ra-msg{color:var(--bad);font-size:.84rem}.ra-note{color:var(--muted);font-size:.8rem;margin-top:3px}
 .loader select,.setup select{background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:6px 8px;color:var(--ink);width:100%;font-size:1rem}
 .loader p{margin:8px 0 0;font-size:.9rem}
 .army-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
@@ -1616,7 +1625,7 @@ html[data-look="cog"] .muted{color:var(--muted)}
         <summary>What's simulated and what's simplified</summary>
         <ul>
           <li>The full sequence: mission, Attacker and Defender, secondary choice, battle formations and reserves, alternating deployment, first-turn roll-off, scout moves, then five battle rounds with every phase.</li>
-          <li>Primary missions follow the 11th-edition Mission Deck 2026-27 as published online (check them against your cards; the ones that need operation markers or actions score only their objective and kill parts, and the card says what is missing). Secondary missions are still stand-ins shaped like the real deck (capped at 15 VP per turn, fixed cards at 20 VP each).</li>
+          <li>Primary missions follow the 11th-edition Mission Deck 2026-27 as published online (check them against your cards; the ones that need operation markers or actions score only their objective and kill parts, and the card says what is missing). Secondary missions are the 18 cards of the same Mission Deck (Tactical or Fixed, at most 15 VP a round and 45 a battle, Fixed cards up to 20 VP each); hover any card for how to score it. Combat Patrol has no secondaries in the official rules; a setup switch adds them as a house rule.</li>
           <li>Core stratagems work for you and some for the AI: Command Re-roll (advance, charge, hit, wound, save and damage rolls), Insane Bravery (before the roll), Fire Overwatch, Rapid Ingress, Explosives, Smokescreen, Heroic Intervention, Counter-offensive and Crushing Impact. Epic Challenge works for you but not the AI. Faction stratagems are only partly simulated.</li>
           <li>With Individual models on (Settings), every model has its own base and distances are measured from model to model; with it off, each unit is one round token. Engagement range is 2". Sight is traced centre to centre; ruins block it and give cover (-1 BS) to units inside.</li>
           <li>Pile-ins and consolidation move automatically. Transports and Firing Deck are simulated; some consolidation and pistol edge cases are left out.</li>
@@ -1636,8 +1645,10 @@ html[data-look="cog"] .muted{color:var(--muted)}
         <div id="b-hot-l" hidden><div class="muted" style="font-size:.85rem;margin-bottom:4px">Who plays the second side?</div><div class="seg" id="b-opp" style="margin-bottom:6px"><button type="button" data-opp="ai" class="on">The AI</button><button type="button" data-opp="hot">Another player, on this device</button><button type="button" data-opp="online">Another player, online</button></div><div class="row" id="b-join-row" style="margin:0 0 8px"><button type="button" class="btn" id="b-join">Join a friend's online game</button></div><input type="checkbox" id="b-hot" hidden><div class="muted" id="b-opp-note" style="font-size:.88rem;margin-bottom:8px"></div></div>
         <label id="b-army-p-l">Your army (Imperial Forces)<select id="b-army-p"></select></label>
         <label id="b-army-a-l">AI army (Hostile Cogitator)<select id="b-army-a"></select></label>
+        <div id="b-rand" class="ra-box" hidden></div>
         <label id="b-disp-p-l">Your Force Disposition<select id="b-disp-p"><option value="auto">From my army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
         <label id="b-disp-a-l">AI Force Disposition<select id="b-disp-a"><option value="auto">From the AI army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
+        <label id="b-cpsec-l" style="display:none" data-tip="The 11th-edition Combat Patrol mission has no secondary missions: each patrol scores only its own mission. Switch this on to add the 18 cards of the Mission Deck 2026-27 (Tactical or Fixed, at most 15 VP a round and 45 a battle) as a house rule.">Secondary missions<select id="b-cpsec"><option value="off">None (official Combat Patrol rules)</option><option value="deck">Mission Deck secondaries (house rule)</option></select></label>
         <label id="b-diff-l">AI difficulty<select id="b-diff"><option value="recruit">Recruit: makes frequent mistakes</option><option value="trained">Trained: the odd mistake</option><option value="standard" selected>Standard: the normal AI</option><option value="veteran">Veteran: 5 VP head start</option><option value="warlord">Warlord: 10 VP head start</option></select></label>
         <label id="b-hcap-l">Handicap (to even out a mismatch)<select id="b-hcap"><option value="none">None</option></select></label>
         <label>Battlefield layout<select id="b-deploy"><option value="random">Random (A, B or C)</option><option value="A">Layout A</option><option value="B">Layout B</option><option value="C">Layout C</option></select></label>
@@ -2640,6 +2651,7 @@ function layoutDep(L, playerRed) {
   const polyWidth = P => { let w = 1e9; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; let lo = 1e9, hi = -1e9; for (const q of P) { const d = q[0] * nx + q[1] * ny; lo = Math.min(lo, d); hi = Math.max(hi, d); } w = Math.min(w, hi - lo); } return w; };
   const polyArea0 = P => { let a = 0; for (let k = 0; k < P.length; k++) { const q = P[(k + 1) % P.length]; a += P[k][0] * q[1] - q[0] * P[k][1]; } return Math.abs(a) / 2; };
   const terr = L.t.map((P, ti) => { const b = polyBox(P), c = polyCentroid(P), wd = polyWidth(P), ar = polyArea0(P), line = wd <= 3.2, big = ar >= 50; return { wseg: line ? null : ruinWalls(P, Math.round(ar * 131 + wd * 977 + P.length * 31), big), x: b.x, y: b.y, w: b.w, h: b.h, poly: P, cx: c.x, cy: c.y, open: true, cat: line ? 'light' : 'dense', ht: line ? 1 : big ? 5 : 3, floors: !line && big ? [3] : [], fp: line ? (ar > 18 ? 'long line' : 'short line') : big ? (P.length > 4 ? 'large triangle' : 'large rectangle') : 'medium rectangle' }; });
+  mirrorWalls(terr, L.cp ? 22 : 30, L.cp ? 15 : 22);
   const homeRed = L.o.find(o => o[0] === 'home_red'), homeBlue = L.o.find(o => o[0] === 'home_blue');
   const cen = L.o.filter(o => o[0] === 'central'), exp = L.o.filter(o => o[0] === 'exp');
   const mk = (o, name, kind) => ({ x: o[1], y: o[2], name, kind, terr: o[3], poly: terr[o[3]].poly, R: Math.max(1, distEdges(o[1], o[2], terr[o[3]].poly)) });
@@ -2763,6 +2775,21 @@ function ruinWalls(P, seed, big) {
   cand.sort((x, y) => y.wl - x.wl); let i = 0; while (gaps < 2 && i < cand.length) { const k = out.indexOf(cand[i++].w); if (k >= 0) { out.splice(k, 1); gaps++; } }
   return out;
 }
+/* the official layouts are point-symmetric about the centre of the battlefield, so each ruin's walls are copied, turned 180 degrees, onto its partner footprint: both players get the same openings and low walls */
+function mirrorWalls(terr, cx, cy) {
+  const done = new Set();
+  terr.forEach((t, k) => {
+    if (!t.wseg || done.has(k)) return;
+    let m = -1, best = 2;
+    terr.forEach((q, j) => { if (j === k || !q.wseg || done.has(j)) return; const d = Math.hypot(2 * cx - t.cx - q.cx, 2 * cy - t.cy - q.cy); if (d < best && Math.abs(q.w * q.h - t.w * t.h) <= .15 * t.w * t.h + 4) { best = d; m = j; } });
+    if (m < 0) return;
+    done.add(k); done.add(m);
+    const q = terr[m], ox = t.cx + q.cx, oy = t.cy + q.cy, rot = p => [+(ox - p[0]).toFixed(2), +(oy - p[1]).toFixed(2)];
+    const ws = t.wseg.map(w => Object.assign({}, w, { a: rot(w.a), b: rot(w.b) }));
+    const inside = p => ptInPoly(p[0], p[1], q.poly) || distEdges(p[0], p[1], q.poly) <= .25;
+    if (ws.every(w => inside(w.a) && inside(w.b))) q.wseg = ws;
+  });
+}
 function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
   const o = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
   const d1 = o(ax, ay, bx, by, cx, cy), d2 = o(ax, ay, bx, by, dx, dy), d3 = o(cx, cy, dx, dy, ax, ay), d4 = o(cx, cy, dx, dy, bx, by);
@@ -2787,6 +2814,17 @@ function wallHit(x, y, r) {
   for (const t of TERRAIN) { if (!t.wseg || x < t.x - r - 1 || x > t.x + t.w + r + 1 || y < t.y - r - 1 || y > t.y + t.h + r + 1) continue; for (const w of t.wseg) if (segCircleDist(w.a[0], w.a[1], w.b[0], w.b[1], x, y) < r + .15) return true; }
   return false;
 }
+/* the same test for a model's real footprint (a vehicle hull is a long rounded rectangle, not a circle): walls are drawn as 0.3"-thick strips */
+function wallHitS(sh) {
+  if (WALLS_OFF) return false;
+  if (!sh.hw && !sh.hh) return wallHit(sh.x, sh.y, sh.rho);
+  const b = shapeBox(sh);
+  for (const t of TERRAIN) { if (!t.wseg || sh.x < t.x - b.ex - 1 || sh.x > t.x + t.w + b.ex + 1 || sh.y < t.y - b.ey - 1 || sh.y > t.y + t.h + b.ey + 1) continue;
+    for (const w of t.wseg) { const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); if (gapS(sh, { x: (w.a[0] + w.b[0]) / 2, y: (w.a[1] + w.b[1]) / 2, rot: Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]), hw: L / 2, hh: 0, rho: .15, r: L / 2 + .15 }) < 0) return true; } }
+  return false;
+}
+/* the width a unit needs to drive between walls: a single vehicle hull goes through nose first, so half its width; anything else its whole circle */
+const wallR = u => { const ms = (typeof MODELS !== 'undefined' && MODELS.on && u.mods) ? u.mods.filter(m => m.alive !== false) : null; if (ms && ms.length === 1 && (ms[0].hw || ms[0].hh)) return Math.min(ms[0].hw, ms[0].hh) + (ms[0].rho || 0); return u.r; };
 /* 11th edition terrain (13.02, 13.06): dense features block sight and, when taller than 2", block vehicles and monsters; light and exposed features block neither; only light and dense features give cover */
 const terrHt = t => t.ht != null ? t.ht : (terrCat(t) === 'dense' ? 4 : 1);
 const blocksMove = t => !t.open && terrCat(t) === 'dense' && terrHt(t) > 2;
@@ -2899,7 +2937,7 @@ function segClear(u, x1, y1, x2, y2, o) {
   if (abIn(u, /^scuttling walker/i)) return true;
   o = o || {};
   if (!o.skies && !o.models) for (const e of aliveSide(other(u.side))) { if (e === o.exclude || isAircraft(e) || (hasFx(u, 'walker-over') && !has(e, 'titanic')) || (o.thru && !isMV(e))) continue; if (segCircleDist(x1, y1, x2, y2, e.x, e.y) < e.r + u.r - 0.05) return false; }
-  if (!o.skies && !passesRuins(u)) for (const t of TERRAIN) { if (t.wseg) { if (terrFloors(t).length && wallSweep(t, u.r, x1, y1, x2, y2)) return false; continue; } if (!blocksMove(t) || inRect({ x: x1, y: y1 }, t)) continue; if (segHitsRect(x1, y1, x2, y2, t) && (hardBlock(t) || inRect({ x: x2, y: y2 }, t))) return false; }
+  if (!o.skies && !passesRuins(u)) for (const t of TERRAIN) { if (t.wseg) { if (terrFloors(t).length && wallSweep(t, wallR(u), x1, y1, x2, y2)) return false; continue; } if (!blocksMove(t) || inRect({ x: x1, y: y1 }, t)) continue; if (segHitsRect(x1, y1, x2, y2, t) && (hardBlock(t) || inRect({ x: x2, y: y2 }, t))) return false; }
   return true;
 }
 /* climbing over a tall dense feature that has no floors or ceilings costs its height up and again down (13.06) */
@@ -2923,10 +2961,10 @@ function pathTo(u, x, y, o) {
   if (!(o && o.skies) && !passesRuins(u)) for (const t of TERRAIN) {
     if (t.wseg) {
       if (!near(t.x + t.w / 2, t.y + t.h / 2, Math.hypot(t.w, t.h) / 2 + u.r)) continue;
-      const m = u.r + .3;
+      const wr = wallR(u), m = wr + .3;
       const ends = []; for (const w of t.wseg) if (w.h > 2) ends.push({ p: w.a, q: w.b, w }, { p: w.b, q: w.a, w });
       for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
-        const A = ends[i], B = ends[j]; if (A.w === B.w) continue; const gd = Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]); if (gd < 2 * u.r + .6 || gd > 8) continue;
+        const A = ends[i], B = ends[j]; if (A.w === B.w) continue; const gd = Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]); if (gd < 2 * wr + .6 || gd > 8) continue;
         const mx = (A.p[0] + B.p[0]) / 2, my = (A.p[1] + B.p[1]) / 2, ex = (B.p[0] - A.p[0]) / gd, ey = (B.p[1] - A.p[1]) / gd;
         for (const sg of [-1, 0, 1]) { const nx = mx - ey * sg * m, ny = my + ex * sg * m; if (inB(nx, ny)) nodes.push([nx, ny]); }
       }
@@ -2986,7 +3024,29 @@ function chargeSpot(u, t, roll) {
       break;
     }
   }
+  if (!best && mdl && moveBlock) best = chargeSpotModels(u, t, roll, lim, base, modes);
   return best;
+}
+/* models move one at a time (a charge is not a rigid slide of the whole formation): when the unit cannot fit next to the target in its current shape,
+   let each model find its own legal spot (ruin walls, other bases, coherency, every model ending closer, at least one engaged) */
+function chargeSpotModels(u, t, roll, lim, base, modes) {
+  for (const mo of modes) {
+    const pen = mo.skies ? skiesPen(u) : 0, allow = lim - pen; if (allow <= 0) continue;
+    const mode = { type: 'chargePlace', kind: 'charge', roll, allow, target: t.id, targets: [t.id], skies: !!mo.skies };
+    for (const off of [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4]) {
+      const a = base + off, Ra = fitRadius(u, t, a, 0.5), x = t.x + Math.cos(a) * Ra, y = t.y + Math.sin(a) * Ra;
+      if (Math.hypot(x - u.x, y - u.y) + 0.5 > allow + 1.5) continue;
+      const ok = withHeadless(u, mode, S => {
+        chargeAutoCore(S, u, t, { x, y, models: true });
+        if (mmCheck().length) return null;
+        for (const md of u.mods) { const sh = mmShapeOf(S, md), b = shapeBox(sh); if (wallHit(sh.x, sh.y, (b.ex + b.ey) / 2)) return null; }
+        let len = 0; for (const md of u.mods) { const o = S.origin.get(md.id), q = S.pos.get(md.id); len = Math.max(len, Math.hypot(q.x - o.x, q.y - o.y)); }
+        return len;
+      });
+      if (ok !== null && ok !== undefined) return { x, y, len: ok, cost: ok + pen, skies: !!mo.skies, models: true };
+    }
+  }
+  return null;
 }
 /* where a unit moving toward a goal ends up (no change to the unit): straight, around obstacles, or null. Progress is measured along the route when one exists. */
 function planToward(u, tx, ty, maxMove, stopDist, allowEngage, extra, opt) {
@@ -5730,59 +5790,61 @@ function secQuarters(side) {   /* table quarters holding a qualifying unit wholl
 const secStart = u => u.start || u.models || 1;
 const SEC_NML_OBJ = () => OBJ.filter(o => o.name !== 'Your home' && o.name !== 'AI home');
 const SECONDARIES = [
-  { id: 'noprisoners', name: 'No Prisoners', when: 'turn', text: 'End of a turn: 2 VP per enemy unit you destroyed this turn (max 5 VP).',
+  { id: 'noprisoners', name: 'No Prisoners', when: 'turn', scored: "End of either player's turn", how: "Destroy enemy units. Each one destroyed in a turn (yours or your opponent's) is 2 VP, so finishing off two or three weakened units in one turn maxes it out.", text: 'End of a turn: 2 VP per enemy unit you destroyed this turn (max 5 VP).',
     score: (s, c) => Math.min(5, 2 * c.killed.length) },
-  { id: 'overwhelming', name: 'Overwhelming Force', when: 'turn', text: 'End of a turn: 3 VP per enemy unit destroyed this turn that started the turn within range of an objective (max 5 VP).',
+  { id: 'overwhelming', name: 'Overwhelming Force', when: 'turn', scored: "End of either player's turn", how: 'Destroy enemy units that were standing on an objective when the turn began. Shoot or charge the enemy objective holders; two kills of that kind max it out.', text: 'End of a turn: 3 VP per enemy unit destroyed this turn that started the turn within range of an objective (max 5 VP).',
     score: (s, c) => Math.min(5, 3 * c.killed.filter(u => u._objStart).length) },
-  { id: 'plunder', name: 'Plunder', when: 'own', action: true, text: 'Action (Shooting phase): one of your units within a terrain area that is not in your territory plunders it (once per turn, done at once). End of your turn: 5 VP if a terrain area was plundered this turn. When drawn: if Cleanse is active for you, you may draw a replacement.',
+  { id: 'plunder', name: 'Plunder', when: 'own', action: true, scored: 'End of your turn', how: 'In your Shooting phase, move a unit (that did not Advance or Fall Back and is not in combat) into a terrain area outside your own half of the board and use its action instead of shooting. It plunders at once: 5 VP at the end of the turn.', text: 'Action (Shooting phase): one of your units within a terrain area that is not in your territory plunders it (once per turn, done at once). End of your turn: 5 VP if a terrain area was plundered this turn. When drawn: if Cleanse is active for you, you may draw a replacement.',
     onDraw: (s, S) => S.hand.some(x => x.id === 'cleanse') ? 'replace' : '', score: (s, c) => c.plundered ? 5 : 0 },
-  { id: 'might', name: 'Display of Might', when: 'turn', text: 'End of your turn: 2 VP if you have more qualifying units wholly in No Man\'s Land than your opponent. End of your opponent\'s turn: 5 VP on the same condition. (Units that are Aircraft or Battle-shocked don\'t count.)',
+  { id: 'might', name: 'Display of Might', when: 'turn', scored: "End of either player's turn", how: "Have more units than your opponent wholly in No Man's Land (the space outside both deployment zones). Pays 2 VP at the end of your turn and 5 VP at the end of theirs, so park sturdy units in the middle where they survive the enemy turn.", text: 'End of your turn: 2 VP if you have more qualifying units wholly in No Man\'s Land than your opponent. End of your opponent\'s turn: 5 VP on the same condition. (Units that are Aircraft or Battle-shocked don\'t count.)',
     score: (s, c) => { const n = aliveSide(s).filter(u => secQual(u) && secInNML(u)).length, m = aliveSide(other(s)).filter(u => secQual(u) && secInNML(u)).length; return n > m ? (c.own ? 2 : 5) : 0; } },
-  { id: 'outflank', name: 'Outflank', when: 'own', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 6" of a battlefield edge and not within your territory. 5 VP instead if two or more are within 6" of opposite edges and at least one of them is outside your territory.',
+  { id: 'outflank', name: 'Outflank', when: 'own', scored: 'End of your turn', how: 'Move a unit within 6" of a board edge outside your own half for 3 VP. Put units within 6" of two opposite edges (one of them outside your half) for 5 VP. Fast units on the flanks do this best.', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 6" of a battlefield edge and not within your territory. 5 VP instead if two or more are within 6" of opposite edges and at least one of them is outside your territory.',
     score: s => {
       const us = aliveSide(s).filter(secQual), near = us.filter(u => { const e = secEdgeD(u); return Math.min(e.w, e.e, e.n, e.s) <= 6; });
       if (!near.some(u => !secInOwnTerr(u, s))) return 0;
       const side = d => near.filter(u => secEdgeD(u)[d] <= 6);
       const opp = (side('w').length && side('e').length) || (side('n').length && side('s').length);
       return opp ? 5 : 3; } },
-  { id: 'beacon', name: 'Beacon', when: 'opp', text: 'When drawn: pick one of your units as the beacon. End of your opponent\'s turn: 3 VP if the beacon is on the battlefield outside your deployment zone, or 5 VP if it is outside your territory. If the beacon is destroyed you cannot pick another.',
-    onDraw: (s, S, c) => { c.beacon = null; const us = aliveSide(s).filter(u => secOk(u) || u.reserve); const u = us[Math.floor(Math.random() * us.length)]; if (u) { c.beacon = u.id; log(`${sideName(s)}: ${u.name} is picked as the beacon unit.`, s); } return ''; },
+  { id: 'beacon', name: 'Beacon', when: 'opp', scored: "End of your opponent's turn (or round 5)", how: 'When drawn you pick a beacon unit. Get it out of your deployment zone (3 VP) or over into the enemy half (5 VP) and keep it alive through the enemy turn. If it dies the card is dead: discard it for 1 CP.', text: 'When drawn: pick one of your units as the beacon. End of your opponent\'s turn: 3 VP if the beacon is on the battlefield outside your deployment zone, or 5 VP if it is outside your territory. If the beacon is destroyed you cannot pick another.',
+    onDraw: (s, S, c) => { c.beacon = null; const u = secBeaconPick(s); if (u) { c.beacon = u.id; log(`${sideName(s)}: ${u.name} is picked as the beacon unit${s === 'player' && !G.hot ? ' (change it on the card in your Command phase)' : ''}.`, s); } return ''; },
     score: (s, c, card) => { const u = card.beacon != null ? G.units.find(x => x.id === card.beacon) : null; if (!u || !u.alive || !secOk(u)) return 0; if (!secInOwnTerr(u, s) && !zoneHas(zoneOf(s), u.x, u.y, u.r)) return 5; return zoneHas(zoneOf(s), u.x, u.y, u.r) ? 0 : 3; } },
-  { id: 'cleanse', name: 'Cleanse', when: 'own', action: true, text: 'Action (Shooting phase): one of your units within range of an objective that is not your home objective (each unit on a different objective) starts a cleanse; it completes at the end of your turn if that unit controls the objective. End of your turn: 2 VP if one objective was cleansed, 5 VP if two or more. When drawn: if Plunder is active for you, you may draw a replacement.',
+  { id: 'cleanse', name: 'Cleanse', when: 'own', action: true, scored: 'End of your turn', how: 'In your Shooting phase, units standing on objectives other than your home objective start Cleanse actions (one unit per objective; they cannot shoot). Each completes if that unit still controls the objective at the end of your turn: one is 2 VP, two or more is 5 VP.', text: 'Action (Shooting phase): one of your units within range of an objective that is not your home objective (each unit on a different objective) starts a cleanse; it completes at the end of your turn if that unit controls the objective. End of your turn: 2 VP if one objective was cleansed, 5 VP if two or more. When drawn: if Plunder is active for you, you may draw a replacement.',
     onDraw: (s, S) => S.hand.some(x => x.id === 'plunder') ? 'replace' : '', score: (s, c) => c.cleansed >= 2 ? 5 : c.cleansed === 1 ? 2 : 0 },
-  { id: 'grievous', name: 'A Grievous Blow', when: 'turn', text: 'End of a turn: for each enemy unit with a starting strength of 13 or more that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy unit has a starting strength of 13+, you may discard it and draw a replacement.',
+  { id: 'grievous', name: 'A Grievous Blow', when: 'turn', scored: "End of either player's turn", how: 'Destroy an enemy unit that started the battle with 13 or more models: 5 VP (4 VP Fixed). Only worth keeping against hordes.', text: 'End of a turn: for each enemy unit with a starting strength of 13 or more that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy unit has a starting strength of 13+, you may discard it and draw a replacement.',
     onDraw: s => G.units.filter(u => u.side !== s && u.alive).some(u => secStart(u) >= 13) ? '' : 'replace',
     score: (s, c, card, mode) => Math.min(5, (mode === 'fixed' ? 4 : 5) * c.killed.filter(u => secStart(u) >= 13).length) },
-  { id: 'stronghold', name: 'Defend Stronghold', when: 'opp', minRound: 2, text: 'End of your opponent\'s turn, battle round 2 onward: 3 VP if you control your home objective, +2 VP (5 in all) if no enemy units are in your deployment zone. When drawn in battle round 1 you may draw a replacement.',
+  { id: 'stronghold', name: 'Defend Stronghold', when: 'opp', minRound: 2, scored: "End of your opponent's turn, round 2+ (or round 5)", how: 'Keep a unit on your home objective so you still control it after the enemy turn: 3 VP. Keep every enemy unit out of your deployment zone as well: 5 VP.', text: 'End of your opponent\'s turn, battle round 2 onward: 3 VP if you control your home objective, +2 VP (5 in all) if no enemy units are in your deployment zone. When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
     score: s => { const h = secHomes(s).mine; if (!h || controller(h) !== s) return 0; const z = zoneOf(s); return 3 + (aliveSide(other(s)).some(u => secOk(u) && zoneDist(z, u.x, u.y) <= u.r) ? 0 : 2); } },
-  { id: 'fronts', name: 'Engage on All Fronts', when: 'own', text: 'End of your turn: a qualifying unit wholly inside a table quarter and more than 6" from the centre gives you a presence there. Presence in 3 quarters: 3 VP (Fixed: 2 VP). In all 4: 5 VP (Fixed: 4 VP).',
+  { id: 'fronts', name: 'Engage on All Fronts', when: 'own', scored: 'End of your turn', how: 'Have a unit wholly inside three of the four table quarters, each more than 6" from the centre: 3 VP (2 VP Fixed). All four quarters: 5 VP (4 VP Fixed). Spread small units to the corners.', text: 'End of your turn: a qualifying unit wholly inside a table quarter and more than 6" from the centre gives you a presence there. Presence in 3 quarters: 3 VP (Fixed: 2 VP). In all 4: 5 VP (Fixed: 4 VP).',
     score: (s, c, card, mode) => { const q = secQuarters(s); return q >= 4 ? (mode === 'fixed' ? 4 : 5) : q >= 3 ? (mode === 'fixed' ? 2 : 3) : 0; } },
-  { id: 'nml', name: 'Secure No Man\'s Land', when: 'own', text: 'End of your turn: 5 VP if you control two or more objectives in No Man\'s Land (not your home objective).',
+  { id: 'nml', name: 'Secure No Man\'s Land', when: 'own', scored: 'End of your turn', how: "Control two or more objectives in No Man's Land (any objective that is not a home objective): 5 VP. Get more Objective Control than the enemy on both.", text: 'End of your turn: 5 VP if you control two or more objectives in No Man\'s Land (not your home objective).',
     score: s => SEC_NML_OBJ().filter(o => controller(o) === s).length >= 2 ? 5 : 0 },
-  { id: 'forward', name: 'Forward Position', when: 'own', text: 'End of your turn: 5 VP if you control your opponent\'s home objective and/or each expansion objective (every objective that is neither home nor the centre). When drawn in battle round 1 you may draw a replacement.',
+  { id: 'forward', name: 'Forward Position', when: 'own', scored: 'End of your turn', how: "Control your opponent's home objective, or every expansion objective at once: 5 VP. Push a unit onto the enemy home objective and clear it of enemies.", text: 'End of your turn: 5 VP if you control your opponent\'s home objective and/or each expansion objective (every objective that is neither home nor the centre). When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
     score: s => { const h = secHomes(s).opp, fl = OBJ.filter(o => o.kind !== 'central' && o.name !== 'Your home' && o.name !== 'AI home'); return (h && controller(h) === s) || (fl.length && fl.every(o => controller(o) === s)) ? 5 : 0; } },
-  { id: 'centre', name: 'Centre Ground', when: 'own', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 3" of the centre and no enemy units are within 3" of it. 5 VP if none are within 6".',
+  { id: 'centre', name: 'Centre Ground', when: 'own', scored: 'End of your turn', how: 'Put a unit within 3" of the centre of the board with no enemy within 3": 3 VP. Clear every enemy out to 6": 5 VP.', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 3" of the centre and no enemy units are within 3" of it. 5 VP if none are within 6".',
     score: s => { if (!aliveSide(s).some(u => secQual(u) && secCentreD(u) <= 3)) return 0; const e = aliveSide(other(s)).filter(secOk).map(secCentreD); return e.every(d => d > 6) ? 5 : e.every(d => d > 3) ? 3 : 0; } },
-  { id: 'assassin', name: 'Assassination', when: 'turn', text: 'End of a turn. Tactical: 5 VP if you destroyed one or more enemy Characters this turn, or if all enemy Characters have been destroyed during the battle. Fixed: 3 VP per enemy Character destroyed this turn, +1 VP for each with 4 or more wounds.',
+  { id: 'assassin', name: 'Assassination', when: 'turn', scored: "End of either player's turn", how: 'Kill enemy Characters. Tactical: 5 VP for any Character destroyed that turn (or if all are already dead). Fixed: 3 VP per Character destroyed, +1 each if it had 4+ wounds. Focus fire on leaders, even ones attached to squads.', text: 'End of a turn. Tactical: 5 VP if you destroyed one or more enemy Characters this turn, or if all enemy Characters have been destroyed during the battle. Fixed: 3 VP per enemy Character destroyed this turn, +1 VP for each with 4 or more wounds.',
     score: (s, c, card, mode) => {
       const ch = c.killed.filter(u => has(u, 'character'));
       if (mode === 'fixed') return ch.reduce((a, u) => a + 3 + (u.W >= 4 ? 1 : 0), 0);
       const all = G.units.filter(u => u.side !== s && has(u, 'character')); return ch.length || (all.length && all.every(u => !u.alive)) ? 5 : 0; } },
-  { id: 'target', name: 'A Tempting Target', when: 'own', text: 'When drawn: your opponent picks a non-home objective in No Man\'s Land as your tempting target. End of your turn: 5 VP if you control it.',
+  { id: 'target', name: 'A Tempting Target', when: 'own', scored: 'End of your turn', how: "Your opponent picked one No Man's Land objective as your tempting target when you drew this. Control it at the end of your turn: 5 VP.", text: 'When drawn: your opponent picks a non-home objective in No Man\'s Land as your tempting target. End of your turn: 5 VP if you control it.',
     onDraw: (s, S, c) => { const list = SEC_NML_OBJ(); const o = list.find(x => controller(x) === other(s)) || list[Math.floor(GR() * list.length)]; c.target = o ? o.name : null; if (o) log(`${other(s) === 'player' ? 'You pick' : 'The AI picks'} ${o.name} as ${s === 'player' ? 'your' : 'the AI\'s'} tempting target.`, s); return ''; },
     score: (s, c, card) => { const o = OBJ.find(x => x.name === card.target); return o && controller(o) === s ? 5 : 0; } },
-  { id: 'behind', name: 'Behind Enemy Lines', when: 'own', text: 'End of your turn: 3 VP per qualifying unit of yours wholly within your opponent\'s deployment zone (max 5 VP). When drawn in battle round 1 you may draw a replacement.',
+  { id: 'behind', name: 'Behind Enemy Lines', when: 'own', scored: 'End of your turn', how: 'Get units wholly inside the enemy deployment zone: 3 VP each, up to 5 VP. Deep strikers, scouts and fast units are best for this.', text: 'End of your turn: 3 VP per qualifying unit of yours wholly within your opponent\'s deployment zone (max 5 VP). When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
     score: s => Math.min(5, 3 * aliveSide(s).filter(u => secQual(u) && zoneHas(zoneOf(other(s)), u.x, u.y, u.r)).length) },
-  { id: 'bring', name: 'Bring It Down', when: 'turn', text: 'End of a turn: for each enemy model with 10 or more wounds that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy model has 10+ wounds, you may discard it and draw a replacement.',
+  { id: 'bring', name: 'Bring It Down', when: 'turn', scored: "End of either player's turn", how: 'Destroy an enemy model with 10 or more wounds (vehicles and monsters): 5 VP (4 VP Fixed). Point your anti-tank weapons at it.', text: 'End of a turn: for each enemy model with 10 or more wounds that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy model has 10+ wounds, you may discard it and draw a replacement.',
     onDraw: (s) => G.units.filter(u => u.side !== s && u.alive).some(u => u.W >= 10) ? '' : 'replace',
     score: (s, c, card, mode) => Math.min(5, (mode === 'fixed' ? 4 : 5) * c.killed.filter(u => u.W >= 10).reduce((a, u) => a + secStart(u), 0)) },
-  { id: 'burden', name: 'Burden of Trust', when: 'opp', text: 'At the start of each of your turns, assign one unit to guard each objective (one within range of it). End of your opponent\'s turn: 2 VP per objective still guarded by that unit (max 5 VP).',
-    score: (s, c, card) => { let n = 0; for (const [nm, id] of Object.entries(card.guard || {})) { const u = G.units.find(x => x.id === id), o = OBJ.find(x => x.name === nm); if (u && o && u.alive && secOk(u) && objIn(u, o)) n++; } return Math.min(5, 2 * n); } }
+  { id: 'burden', name: 'Burden of Trust', when: 'opp', scored: "End of your opponent's turn (or round 5)", how: 'At the start of your turn each objective you control gets one of your units in range as its guard. Keep each guard on its objective and keep control through the enemy turn: 2 VP per guarded objective, up to 5 VP.', text: 'At the start of each of your turns, assign one unit to guard each objective (one within range of it). End of your opponent\'s turn: 2 VP per objective still guarded by that unit (max 5 VP).',
+    score: (s, c, card) => { let n = 0; for (const [i, id] of Object.entries(card.guard || {})) { const u = G.units.find(x => x.id === id), o = OBJ[+i]; if (u && o && u.alive && secOk(u) && objIn(u, o) && controller(o) === s) n++; } return Math.min(5, 2 * n); } }
 ];
 const secById = id => SECONDARIES.find(c => c.id === id);
+/* hover text for a card: when it scores, the card text, and how to achieve it */
+function secTip(c, mode) { const d = typeof c === 'string' ? secById(c) : secById(c.id) || c; return `${d.name}\nScored: ${d.scored || 'see the card'}.\n${d.text}\nHow to achieve it: ${d.how || ''}${mode === 'fixed' ? '\nFixed: stays active all battle and scores every time its conditions are met, up to 20 VP.' : mode === 'tactical' ? '\nTactical: discarded once scored; a card you cannot achieve can be discarded at the end of your turn for 1 CP.' : ''}`; }
 const secCardText = (c, mode) => c.text;
 function newSec() { return { mode: null, deck: shuffle(SECONDARIES.map(c => c.id)), hand: [], fixed: [], fixedPts: {}, pick: [], swapped: false, init: false }; }
 const secCards = S => S.mode === 'fixed' ? S.fixed : S.hand;
@@ -5917,7 +5979,7 @@ function secTurnStart(side) {   /* Burden of Trust guards are assigned at the st
   const S = G.sec[side];
   for (const c of S.hand.concat(S.mode === 'fixed' ? S.fixed : [])) if (c.id === 'burden') {
     c.guard = {};
-    for (const o of OBJ) { const us = aliveSide(side).filter(u => secQual(u) && objIn(u, o)).sort((a, b) => (b.OC || 0) - (a.OC || 0)); if (us[0]) c.guard[o.name] = us[0].id; }
+    OBJ.forEach((o, i) => { if (controller(o) !== side) return; const us = aliveSide(side).filter(u => secQual(u) && objIn(u, o)).sort((a, b) => (b.OC || 0) - (a.OC || 0)); if (us[0]) c.guard[i] = us[0].id; });
   }
 }
 function priBattleStart() {   /* start of the battle, before the first turn: Locate and Deny markers go down for both sides */
@@ -5952,7 +6014,7 @@ function aiActions() {   /* the AI starts the actions its cards and mission ask 
     const opts = actionsFor(u).filter(a => { const o = a.obj ? OBJ.find(x => x.name === a.obj) : null; return !o || controller(o) !== 'player'; });
     if (!opts.length) continue;
     const sc = dgSimulAction(u), keep = !!(sc && canShoot(u) && shootTargets(u).length && G.cp.ai >= sc.cost + dgCpKeep('ai') && canStrat('ai', sc.slug, sc.cost, u));
-    if (!keep && canShoot(u) && shootTargets(u).length && Math.random() > .25) continue;   /* a unit that starts an action cannot shoot */
+    if (!keep && canShoot(u) && shootTargets(u).length && !(G.secAI && opts.some(a => a.kind === 'plunder' || a.kind === 'cleanse')) && Math.random() > .25) continue;   /* a unit that starts an action cannot shoot */
     if (keep && useStrat('ai', sc.slug, sc.cost, u)) { SNAME[sc.slug] = sc.name; log(`The AI uses ${sc.name}: ${u.name} starts its action and can still shoot.`, 'ai'); startAction(u, opts[Math.floor(Math.random() * opts.length)], true); continue; }
     startAction(u, opts[Math.floor(Math.random() * opts.length)]);
   }
@@ -5966,18 +6028,143 @@ function scoreSecondaries(side) {
   G.secRound = G.secRound || { player: {}, ai: {} }; let total = 0;
   for (const card of secCards(S).slice()) {
     const def = secById(card.id);
-    if (def.when === 'own' && !own || def.when === 'opp' && own || (def.minRound && R < def.minRound)) continue;
+    const lastTurn = R >= 5 && own && G.first && G.active !== G.first;   /* the last turn of the battle: "end of your opponent's turn or the end of the fifth battle round" */
+    if (def.when === 'own' && !own || def.when === 'opp' && own && !lastTurn || (def.minRound && R < def.minRound)) continue;
+    if (def.when === 'opp' && card.oppR === R) continue;
     let pts = Math.max(0, Math.floor(def.score(side, ctx, card, S.mode) || 0)); if (!pts) continue;
     if (S.mode === 'fixed') pts = Math.min(pts, 20 - (S.fixedPts[card.id] || 0));
     const room = Math.min(15 - (G.secRound[side][R] || 0), 45 - G.vp[side].sec);
     if (pts > room) { log(`${def.name}: ${pts} VP would go over the secondary cap (15 a round, 45 a battle), so only ${Math.max(0, room)} count.`, side); pts = Math.max(0, room); }
     if (pts <= 0) continue;
-    G.secRound[side][R] = (G.secRound[side][R] || 0) + pts; G.vp[side].sec += pts; total += pts;
+    G.secRound[side][R] = (G.secRound[side][R] || 0) + pts; G.vp[side].sec += pts; total += pts; if (def.when === 'opp') card.oppR = R;
     if (S.mode === 'fixed') S.fixedPts[card.id] = (S.fixedPts[card.id] || 0) + pts; else S.hand = S.hand.filter(x => x !== card);
     log(`${who} <b>${def.name}</b> for ${pts} VP.`, side); GREC.ev(side, 'secondary', { n: def.name, vp: pts });
   }
   GREC.actions(side, done);
   if (!total && own) log(`${who} no secondary points this turn.`, side);
+}
+/* ---- secondary missions: AI play (pick a beacon, move units to score the active cards, favour kill-card targets, discard dead cards for CP, swap once) ---- */
+function secBeaconPick(s) {   /* a fast, sturdy unit that is not a Character and is not needed on the home objective */
+  const home = secHomes(s).mine, us = aliveSide(s).filter(u => secOk(u) && !isAircraft(u));
+  const sc = u => moveOf(u) + (unitFrac(u) * (+u.W || 1) * (u.start || u.models || 1)) / 4 - (has(u, 'character') ? 4 : 0) - (home && objIn(u, home) ? 3 : 0) - (secInOwnTerr(u, s) ? 0 : -3);
+  return us.sort((a, b) => sc(b) - sc(a))[0] || null;
+}
+const secBeaconUnit = (s, card) => { const u = card.beacon != null ? G.units.find(x => x.id === card.beacon) : null; if (!u || !u.alive) return null; if (u.embarkedIn != null) { const t = G.units.find(x => x.id === u.embarkedIn); return t && t.alive && secOk(t) ? t : null; } return secOk(u) ? u : null; };
+/* VP a kill of this enemy unit would be worth to the side's active secondary cards */
+function secKillVP(side, e) {
+  const S = G.sec && G.sec[side]; if (!S || !S.mode) return 0;
+  let v = 0;
+  for (const c of secCards(S)) {
+    const id = c.id, fx = S.mode === 'fixed';
+    if (id === 'noprisoners') v += 2;
+    else if (id === 'overwhelming' && OBJ.some(o => objIn(e, o))) v += 3;
+    else if (id === 'grievous' && secStart(e) >= 13) v += fx ? 4 : 5;
+    else if (id === 'bring' && (+e.W || 0) >= 10) v += fx ? 4 : 5;
+    else if (id === 'assassin' && (has(e, 'character') || (leaderUp(e) && liveLeaders(e).some(l => (l.kw || []).includes('character'))))) v += fx ? 3 + ((+e.W || 0) >= 4 ? 1 : 0) : 5;
+  }
+  return Math.min(10, v);
+}
+/* a point on a grid that passes the test, nearest to the unit */
+function secSpot(u, ok) {
+  let best = null;
+  for (let x = 1; x < BW; x += 1.5) for (let y = 1; y < BH; y += 1.5) {
+    if (!ok(x, y, u.r)) continue;
+    const d = Math.hypot(x - u.x, y - u.y); if (!best || d < best.d) best = { x, y, d };
+  }
+  return best;
+}
+const secNML = (x, y, r) => ['player', 'ai'].every(s => zoneDist(zoneOf(s), x, y) >= r);
+const secEdgeOk = (x, y, r) => Math.min(x - r, BW - x - r, y - r, BH - y - r) <= 5.5;
+const secQuarterOf = (x, y, r) => { if (Math.hypot(x - BW / 2, y - BH / 2) - r < 6.5) return -1; const xs = x + r <= BW / 2 - .3 ? 0 : x - r >= BW / 2 + .3 ? 1 : -1, ys = y + r <= BH / 2 - .3 ? 0 : y - r >= BH / 2 + .3 ? 1 : -1; return xs >= 0 && ys >= 0 ? xs + ys * 2 : -1; };
+/* the errands for this turn: { uid: { x, y, stop, label, adv, stay } } */
+function secErrands(side) {
+  const S = G.sec && G.sec[side]; if (!S || !S.mode || !G.secAI) return {};
+  const key = side + ':' + G.turnNo; if (G.secErr && G.secErr.key === key) return G.secErr.map;
+  const map = {}; G.secErr = { key, map };
+  const opp = other(side), cards = secCards(S).map(c => ({ c, d: secById(c.id) }));
+  if (!cards.length) return map;
+  const free = aliveSide(side).filter(u => secQual(u) && !isEngaged(u) && !tcfg(u) && !(typeof aiCentreGoal === 'function' && aiCentreGoal(u)) && !(typeof aiPostKeep === 'function' && aiPostKeep(u)) && !(typeof sanctHold === 'function' && sanctHold(u)) && u.lessonAi !== 'still' && u.lessonAi !== 'hold');
+  const cap = Math.max(1, Math.ceil(free.length / 2)); let used = 0;
+  const loneHold = u => OBJ.some(o => objIn(u, o) && controller(o) === side && !aliveSide(side).some(v => v !== u && !v.shocked && objIn(v, o)));
+  const reachOf = (u, adv) => moveOf(u) + (adv ? 3.5 : 0);
+  const take = (u, e) => { map[u.id] = e; used++; };
+  /* the cheapest free unit for a spot test; turns = how many turns away is still worth it */
+  const assign = (ok, label, o) => {
+    o = o || {}; if (used >= cap) return null; let best = null;
+    for (const u of free) {
+      if (map[u.id] || (o.not && o.not(u))) continue;
+      if (ok(u.x, u.y, u.r)) { if (!best || best.cost > -1) best = { u, sp: { x: u.x, y: u.y, d: 0 }, cost: -1 }; continue; }
+      const sp = secSpot(u, ok); if (!sp) continue;
+      const turns = sp.d / Math.max(1, reachOf(u, !o.noAdv)); if (turns > (o.turns || 1.05)) continue;
+      const cost = turns + (loneHold(u) ? 1.2 : 0) + (u.role === 'assault' && aliveSide(opp).some(e => edge(u, e) <= moveOf(u) + 8) ? .6 : 0) + (has(u, 'character') ? .4 : 0) + (typeof aiHomeUnit === 'function' && aiHomeUnit(u) ? .8 : 0);
+      if (!best || cost < best.cost) best = { u, sp, cost };
+    }
+    if (!best) return null;
+    take(best.u, best.cost < 0 ? { stay: true, label } : { x: best.sp.x, y: best.sp.y, stop: .3, label, adv: !o.noAdv });
+    return best.u;
+  };
+  const toObj = (o, label, noAdv) => {
+    if (used >= cap || aliveSide(side).some(v => !v.shocked && objIn(v, o) && !map[v.id] && controller(o) === side)) { const h = aliveSide(side).find(v => !v.shocked && objIn(v, o) && free.includes(v) && !map[v.id]); if (h) take(h, { stay: true, label }); return; }
+    let best = null;
+    for (const u of free) { if (map[u.id]) continue; const d = Math.max(0, Math.hypot(u.x - o.x, u.y - o.y) - OBJ_R - u.r), t = d / Math.max(1, reachOf(u, !noAdv)); if (t > 1.6) continue; const c = t + (loneHold(u) ? 1.5 : 0) + ((ocOf(u, u.OC) || 0) < 1 ? 1 : 0); if (!best || c < best.c) best = { u, c }; }
+    if (best) take(best.u, objIn(best.u, o) ? { stay: true, label } : { x: o.x, y: o.y, stop: Math.max(.2, (o.poly ? Math.min(o.R, 1.2) : OBJ_R) + best.u.r - .8), label, adv: !noAdv, obj: o });
+  };
+  const ownTerr = (x, y) => secInOwnTerr({ x, y }, side);
+  for (const { c, d } of cards) {
+    const id = c.id;
+    if (id === 'centre') assign((x, y, r) => Math.hypot(x - BW / 2, y - BH / 2) - r <= 2.6, 'toward the centre (Centre Ground)');
+    else if (id === 'behind') { const z = zoneOf(opp); for (let k = 0; k < 2; k++) if (!assign((x, y, r) => zoneHas(z, x, y, r + .3), 'into the enemy deployment zone (Behind Enemy Lines)', { turns: 1.05 })) break; }
+    else if (id === 'outflank') { if (!aliveSide(side).some(u => secQual(u) && map[u.id] === undefined && secEdgeOk(u.x, u.y, u.r) && !secInOwnTerr(u, side))) assign((x, y, r) => secEdgeOk(x, y, r) && !ownTerr(x, y), 'toward a battlefield edge (Outflank)'); }
+    else if (id === 'might') { const n = aliveSide(side).filter(u => secQual(u) && secInNML(u)).length, m = aliveSide(opp).filter(u => secQual(u) && secInNML(u)).length; for (let k = n; k <= m && k < n + 2; k++) if (!assign((x, y, r) => secNML(x, y, r + .3), "into No Man's Land (Display of Might)", { not: u => secInNML(u) })) break; }
+    else if (id === 'fronts') { const have = new Set(aliveSide(side).filter(secQual).map(u => secQuarterOf(u.x, u.y, u.r)).filter(q => q >= 0)); const need = (have.size >= 3 ? 4 : 3) - have.size; if (need <= 2) for (let q = 0; q < 4 && used < cap; q++) if (!have.has(q)) { if (assign((x, y, r) => secQuarterOf(x, y, r + .2) === q, 'toward an empty table quarter (Engage on All Fronts)', { not: u => { const qq = secQuarterOf(u.x, u.y, u.r); return qq >= 0 && [...have].filter(z => z === qq).length && aliveSide(side).filter(v => secQual(v) && secQuarterOf(v.x, v.y, v.r) === qq).length <= 1; } })) have.add(q); if (have.size >= 4) break; } }
+    else if (id === 'beacon') { const u = secBeaconUnit(side, c); if (u && free.includes(u) && !map[u.id]) { const okB = (x, y, r) => !ownTerr(x, y) && !zoneHas(zoneOf(side), x, y, 0); if (okB(u.x, u.y, u.r)) take(u, { stay: true, label: 'as the beacon (Beacon)' }); else { const sp = secSpot(u, okB); if (sp) take(u, { x: sp.x, y: sp.y, stop: .3, label: 'out of its own half as the beacon (Beacon)', adv: true }); } } }
+    else if (id === 'stronghold') { const h = secHomes(side).mine; if (h) toObj(h, 'onto its home objective (Defend Stronghold)'); }
+    else if (id === 'forward') { const h = secHomes(side).opp; if (h) toObj(h, 'toward the enemy home objective (Forward Position)'); }
+    else if (id === 'target') { const o = OBJ.find(x => x.name === c.target); if (o) toObj(o, 'toward the tempting target (A Tempting Target)'); }
+    else if (id === 'nml') { const os = SEC_NML_OBJ().sort((a, b) => (controller(b) === side) - (controller(a) === side)).slice(0, 2); for (const o of os) toObj(o, "toward a No Man's Land objective (Secure No Man's Land)"); }
+    else if (id === 'cleanse') { const os = nonHomeObjs(side).filter(o => controller(o) !== opp).sort((a, b) => (controller(b) === side) - (controller(a) === side)).slice(0, 2); for (const o of os) toObj(o, 'toward an objective to cleanse (Cleanse)', true); }
+    else if (id === 'plunder') { const ti = TERRAIN.map((t, i) => i).filter(i => !terrInTerr(i, side)); if (ti.length) assign((x, y, r) => ti.some(i => distPointRect(x, y, TERRAIN[i]) <= r - .2), 'into a terrain area to plunder (Plunder)', { noAdv: true }); }
+    else if (id === 'burden') { for (const [i, uid] of Object.entries(c.guard || {})) { const u = free.find(v => v.id === uid); if (u && !map[u.id]) take(u, { stay: true, label: 'guarding ' + (OBJ[+i] ? OBJ[+i].name : 'an objective') + ' (Burden of Trust)' }); } }
+  }
+  return map;
+}
+/* move one unit on its errand; returns true if it handled the unit's move */
+function aiSecMove(u, allowIn) {
+  if (!G.secAI || u.side !== 'ai') return false;
+  const e = secErrands('ai')[u.id]; if (!e) return false;
+  if (e.stay) { u.stayed = true; log(`${u.name} holds position (${(e.label.match(/\(([^)]+)\)/) || [0, 'secondary mission'])[1]}).`, 'ai'); return true; }
+  return { gx: e.x, gy: e.y, stop: e.stop, label: e.label, adv: e.adv, obj: e.obj || null };
+}
+/* the AI's dead cards: ones it cannot score now or soon */
+function secDeadCard(side, c) {
+  const opp = other(side), foes = aliveSide(opp).filter(u => u.alive);
+  switch (c.id) {
+    case 'grievous': return !foes.some(u => secStart(u) >= 13);
+    case 'bring': return !foes.some(u => (+u.W || 0) >= 10);
+    case 'beacon': return !secBeaconUnit(side, c) && !(c.beacon != null && G.units.find(x => x.id === c.beacon && x.alive));
+    case 'behind': return G.round >= 5 || !aliveSide(side).some(u => secQual(u) && zoneDist(zoneOf(opp), u.x, u.y) <= moveOf(u) + 4);
+    case 'stronghold': { const h = secHomes(side).mine; return !h || !aliveSide(side).some(u => secQual(u) && Math.hypot(u.x - h.x, u.y - h.y) <= moveOf(u) + 6); }
+    case 'forward': { const h = secHomes(side).opp; return !h || !aliveSide(side).some(u => secQual(u) && Math.hypot(u.x - h.x, u.y - h.y) <= moveOf(u) + 6); }
+    case 'fronts': return aliveSide(side).filter(secQual).length < 3;
+    case 'assassin': return false;
+    default: return false;
+  }
+}
+/* end of the AI's Command phase: once per battle, pay 1 CP to swap a dead card */
+function aiSecRedraw() {
+  const S = G.sec.ai; if (!G.secAI || S.mode !== 'tactical' || S.swapped || G.cp.ai < 2 || !S.deck.length) return;
+  const c = S.hand.find(x => secDeadCard('ai', x)); if (!c) return;
+  G.cp.ai--; S.swapped = true; S.hand = S.hand.filter(x => x !== c); S.deck.push(c.id);
+  log(`The AI spends 1 CP to discard <b>${c.name}</b> and draw a replacement.`, 'ai'); secDrawOne('ai');
+}
+/* end of the AI's turn, after scoring: discard its dead cards (and any beyond four in hand) for 1 CP */
+function aiSecDiscard() {
+  const S = G.sec.ai; if (!G.secAI || S.mode !== 'tactical' || !S.hand.length || G.round >= 5) return;
+  let drop = S.hand.filter(c => secDeadCard('ai', c));
+  if (S.hand.length - drop.length > 4) drop = drop.concat(S.hand.filter(c => !drop.includes(c)).slice(0, S.hand.length - drop.length - 4));
+  if (!drop.length) return;
+  S.hand = S.hand.filter(c => !drop.includes(c)); G.cp.ai++;
+  log(`The AI discards ${drop.map(c => '<b>' + c.name + '</b>').join(', ')} and gains 1 CP.`, 'ai');
 }
 /* ---- primary missions: Force Dispositions pick each side's Primary Mission (11th-edition Mission Deck 2026-27) ---- */
 const FD_ORDER = ['take and hold', 'purge the foe', 'disruption', 'reconnaissance', 'priority assets'];
@@ -6053,7 +6240,7 @@ async function beginGame() {
   ONL.on = false; ONL.started = false;
   if (cpMenu) {
     const pb = findBuild($('#b-army-p').value) || CP_BUILDS[0], av = $('#b-army-a').value, ab = av === 'cp-random' ? CP_BUILDS[Math.floor(Math.random() * CP_BUILDS.length)] : (findBuild(av) || CP_BUILDS[0]);
-    NEXT_B = { p: pb, a: ab }; NEXT_CP = {}; NEXT_FD = null;
+    NEXT_B = { p: pb, a: ab }; NEXT_CP = { sec: !!($('#b-cpsec') && $('#b-cpsec').value === 'deck') }; NEXT_FD = null;
     try { newGame(); } finally { NEXT_B = null; NEXT_CP = null; }
     return;
   }
@@ -6166,6 +6353,7 @@ function newGame() {
   for (const b of [pb, ab]) normDets(b);
   const mk = (side, tpl) => {
     const u = JSON.parse(JSON.stringify(tpl));
+    markAltProfiles(u);
     if (u.leaders && u.leaders.length > 1) u.leader = u.leaders[0]; else delete u.leaders;
     leadersOf(u).forEach((l, i) => { l.lid = i; });
     { let w = +u.W || 1; for (const a of (u.abilities || [])) { const fx = autoMods(a.name, a.text || ''); if (fx.includes('wound+1')) w += 1; const m = fx.find(x => /^wound-set /.test(x)); if (m) w = +m.split(' ')[1]; } if (w !== u.W) { u.W = w; } }
@@ -6185,7 +6373,7 @@ function newGame() {
     asEnhSetup(u);
     for (const LD of leadersOf(u)) for (const a of u.abilities) for (const f of (a.fx || [])) { const m = /^leader-fnp (\d)/.exec(f); if (m) LD.fnp = LD.fnp && LD.fnp < +m[1] ? LD.fnp : +m[1]; }
     if (fxAll(u).some(x => x.t[0] === 'starts-reserve') || has(u, 'aircraft') || u.cpRes) u.reserve = true;
-    u.faction = side === 'player' ? pb.faction : ab.faction; u.scheme = (side === 'player' ? pb : ab).scheme || null;
+    u.faction = side === 'player' ? pb.faction : ab.faction; u.scheme = armyScheme(side === 'player' ? pb : ab) || null;
     if (u.abilities.some(a => /^lord of the death guard/i.test(a.name))) for (const [mn, mt] of MORT_ABILITIES) if (!u.abilities.some(a => a.name.toLowerCase().startsWith(mn.toLowerCase()))) u.abilities.push({ name: mn, text: mt, fx: [] });
     u.warlord = u.kw.includes('warlord') || u.abilities.some(a => /^warlord$/i.test(a.name)) || leadersOf(u).some(LD => (LD.kw || []).includes('warlord') || (LD.abilities || []).some(a => /^warlord$/i.test(a.name)));
     const detM = side === 'player' ? pb.detachment : ab.detachment;
@@ -6234,7 +6422,7 @@ function newGame() {
     claims: new Set(), pri: null, fd: null, priRound: { player: {}, ai: {} }, lostLast: { player: 0, ai: 0 }, ctrl0: {}, gen: (G ? G.gen + 1 : 1), prompt: null, turnKilled: [], shockFails: [], deployTurn: null, pb, ab, roll: null, lastCharge: null,
     rules: { player: impliedRules(pb), ai: impliedRules(ab) }, oath: { player: null, ai: null }, waaagh: { player: { used: false, until: 0 }, ai: { used: false, until: 0 } }, orkRound: 0, miracle: { player: [], ai: [] }, righteous: { player: [], ai: [] }, vows: { player: null, ai: null }, quarry: { player: null, ai: null }, judged: { player: null, ai: null }, asKilledBy: { player: [], ai: [] }, asHold: false, righteousPending: false, hyper: { player: null, ai: null }, imp: { player: null, ai: null }, impUsed: { player: [], ai: [] }, marks: { player: null, ai: null }, stalk: { player: null, ai: null }, vow: { player: null, ai: null }, singular: { player: null, ai: null }, protean: { player: false, ai: false }, btQ: [], btRevive: [], doctrine: { player: null, ai: null }, docUsed: { player: [], ai: [] }, discount: { player: 0, ai: 0 }, revenants: [], offers: [], declined: new Set() };
   G.hotFormDone = 0; G.hot = ((NEXT_HOT === true) || ($('#b-hot') && $('#b-hot').checked)) ? { names: pb.name === ab.name ? [pb.name + ' (P1)', ab.name + ' (P2)'] : [pb.name, ab.name], flip: false } : null;
-  G.mkUnit = mk; G.cpMode = cpOn; G.cpL = cpOn ? lay.L : null; dgSetup(); smSetup(); diffSetup();
+  G.mkUnit = mk; G.cpMode = cpOn; G.cpSec = cpOn && !!((NEXT_CP && NEXT_CP.sec) || window.CP_SEC_FORCE); G.secAI = !window.SEC_AI_OFF; G.cpL = cpOn ? lay.L : null; dgSetup(); smSetup(); diffSetup();
   if (cpOn) { G.fd = { player: 'combat patrol', ai: 'combat patrol' }; G.pri = { player: pb.primary, ai: ab.primary }; log(`Combat Patrol: your <b>${pb.name}</b> against the AI's <b>${ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI's is <b>${G.pri.ai}</b>.`, 'sys'); }
   else { const fp = fdP, fa = fdA; G.fd = { player: fp, ai: fa }; G.pri = { player: PRI_MATRIX[FD_ORDER.indexOf(fp)][FD_ORDER.indexOf(fa)], ai: PRI_MATRIX[FD_ORDER.indexOf(fa)][FD_ORDER.indexOf(fp)] };
     log(`Force Dispositions: you play <b>${fdName(fp)}</b>, the AI plays <b>${fdName(fa)}</b>. Your Primary Mission is <b>${G.pri.player}</b>; the AI's is <b>${G.pri.ai}</b>.`, 'sys'); }
@@ -6266,7 +6454,7 @@ function impliedRules(b) {
 function nextStep() {
   const i = PRE_STEPS.indexOf(G.step);
   G.sel = null; G.mode = null; G.msg = ''; G.roll = null;
-  const nx = i + 1 + (G.cpMode && PRE_STEPS[i + 1] === 'secondaries' ? 1 : 0);
+  const nx = i + 1 + (G.cpMode && !G.cpSec && PRE_STEPS[i + 1] === 'secondaries' ? 1 : 0);   /* Combat Patrol has no secondaries unless the house-rule switch is on */
   if (nx < PRE_STEPS.length) { G.step = PRE_STEPS[nx]; enterStep(); }
   else startBattle();
 }
@@ -6945,7 +7133,7 @@ function doCommand(side) {
   asCommand(side); tsCommand(side); ncCommand(side); ncCommand2(side);
   for (const u of aliveSide(side)) for (const x of fxGet(u, 'cp-command')) if (u.placed && !u.reserve) { G.cp[side] += +x.t[1] || 1; log(`${x.a.name}: ${side === 'player' ? 'you gain' : 'the AI gains'} 1 CP.`, side); }
   if (typeof btSingularStart === 'function') btSingularStart(side);
-  drawSecondaries(side); secTurnStart(side); priTurnStart(side);
+  drawSecondaries(side); if (side === 'ai' && !G.hot) aiSecRedraw(); secTurnStart(side); priTurnStart(side);
   asSimulacrum(side); asClaimed(side); asOmni(side); asCult(side); asDemagogue(side); asUnshock(side); asVoice(side); asServo(side);
   if (armyRule(side, 'oath of moment')) {
     const t = pickOath(side); G.oath[side] = t ? t.id : null;
@@ -7121,6 +7309,7 @@ function endTurn0() {
   scoreSecondaries(G.active); scoreSecondaries(other(G.active));
   G.lostLast[other(G.active)] = G.turnKilled.length;
   if (checkEnd()) return;
+  if (G.active === 'ai' && !G.hot) aiSecDiscard();
   const S = G.sec.player;   /* after scoring you may discard your active Tactical cards for 1 CP */
   if (G.active === 'player' && S.mode === 'tactical' && S.hand.length && !G.prompt) {
     askPlayer({ kind: 'yesno', strat: 'discardcp', text: `End of your turn, scoring is done. Discard your ${plural(S.hand.length, 'active Tactical mission')} (${S.hand.map(c => c.name).join(', ')}) to gain 1 CP?`, yes: 'Discard them for 1 CP', no: 'Keep them' })
@@ -7243,7 +7432,9 @@ function shootState(u) {
   if (!G.shoot || G.shoot.uid !== u.id) G.shoot = { uid: u.id, fired: [], chosen: defaultChosen(u).map(w => u.ranged.indexOf(w)) };
   return G.shoot;
 }
-const unfiredChosen = u => { const S = shootState(u); return S.chosen.filter(i => !S.fired.includes(i)).map(i => u.ranged[i]).filter(w => usableRanged(u).includes(w)); };
+/* one profile per weapon: once a profile of an alt group has fired, the other profiles of that weapon cannot fire this phase */
+const altSpent = (u, S, w) => !!w.alt && S.fired.some(i => u.ranged[i] !== w && u.ranged[i].alt === w.alt);
+const unfiredChosen = u => { const S = shootState(u); return firstAlt(S.chosen.filter(i => !S.fired.includes(i)).map(i => u.ranged[i]).filter(w => usableRanged(u).includes(w) && !altSpent(u, S, w))); };
 const pickTargets = u => targetsForWeapons(u, unfiredChosen(u));
 function finishShooting(u) { fdClear(u); u.shot = true; if (G.sel === u) G.sel = null; G.shoot = null; }
 async function fireAt(u, t) {
@@ -7255,9 +7446,9 @@ async function fireAt(u, t) {
   ws.forEach(w => S.fired.push(u.ranged.indexOf(w)));
   G.busy = false;
   if (G.stage !== 'battle') return;
-  const left = usableRanged(u).filter(w => !S.fired.includes(u.ranged.indexOf(w))).filter(w => !cqExcl(u) || S.fired.every(i => !!u.ranged[i].leader !== !!w.leader || wIsCQ(u.ranged[i]) === wIsCQ(w)));
+  const left = usableRanged(u).filter(w => !S.fired.includes(u.ranged.indexOf(w)) && !altSpent(u, S, w)).filter(w => !cqExcl(u) || S.fired.every(i => !!u.ranged[i].leader !== !!w.leader || wIsCQ(u.ranged[i]) === wIsCQ(w)));
   if (!left.length || !u.alive || !targetsForWeapons(u, left).length) finishShooting(u);
-  else S.chosen = left.map(w => u.ranged.indexOf(w));
+  else S.chosen = firstAlt(left).map(w => u.ranged.indexOf(w));
   checkEnd(); render();
   if (u.shot && u.alive && G.stage === 'battle') { await afterShootMove(u); render(); }
 }
@@ -7271,11 +7462,11 @@ function renderWeapons() {
     const rows = u.ranged.map((w, i) => {
       if (w.leader && !wLeadUp(u, w)) return '';
       if (!w.leader && u.models <= 0) return '';
-      const usable = usableRanged(u).includes(w), fired = S.fired.includes(i);
+      const usable = usableRanged(u).includes(w), fired = S.fired.includes(i), sib = !fired && altSpent(u, S, w);
       const n = w.leader ? (w.count || 1) * (w.per || 1) : w.count ? (u.models > 1 ? Math.min(w.count, u.models * (w.per || 1)) : w.count * (w.per || 1)) : u.models * (w.per || 1);
       const reach = targetsForWeapons(u, [w]).length;
-      const note = fired ? 'fired' : !usable ? `can't fire (${u.spent && u.spent[w.name] ? 'spent' : isEngaged(u) ? 'in combat: only Close-Quarters weapons' : 'advanced'})` : reach ? `${plural(reach, 'target')} in range` : 'nothing in range';
-      return `<label class="wl-row${fired || !usable ? ' fired' : ''}"><input type="checkbox" data-wi="${i}" ${S.chosen.includes(i) && !fired && usable ? 'checked' : ''} ${fired || !usable ? 'disabled' : ''}><span><b>${escH(w.name)}</b> ×${n}${w.leader ? ` <span class="ds-who">(${escH(u.leader.name)})</span>` : ''} <span class="muted">${note}</span><span class="st">${escH(wStats(w, true))}</span></span></label>`;
+      const note = fired ? 'fired' : sib ? 'another profile of this weapon fired' : !usable ? `can't fire (${u.spent && u.spent[w.name] ? 'spent' : isEngaged(u) ? 'in combat: only Close-Quarters weapons' : 'advanced'})` : reach ? `${plural(reach, 'target')} in range` : 'nothing in range';
+      return `<label class="wl-row${fired || sib || !usable ? ' fired' : ''}"><input type="checkbox" data-wi="${i}" ${S.chosen.includes(i) && !fired && !sib && usable ? 'checked' : ''} ${fired || sib || !usable ? 'disabled' : ''}><span><b>${escH(w.name)}</b> ×${n}${w.leader ? ` <span class="ds-who">(${escH(u.leader.name)})</span>` : ''} <span class="muted">${note}</span><span class="st">${escH(wStats(w, true))}</span></span></label>`;
     }).join('');
     const seedBtn = (seedUsers(u) && !u.shot && u.seedTurn !== G.turnNo && !isEngaged(u)) ? `<div class="wl-row"><button class="btn primary" id="b-seed">Seed Spore Mines instead of shooting</button><span class="muted" style="font-size:.8rem">Adds ${plural(Math.max(1, u.models), 'Spore Mine')} anywhere within 48" and more than 8" from enemies.</span></div>` : '';
     html = (fdPending(u) && !S.fired.length ? fdPanel(u) : '') + `<div class="wlist"><div class="wl-h">Weapons firing at your next target</div>${rows}${seedBtn}</div>`;
@@ -7984,9 +8175,15 @@ function aiMove(u) {
   const byModels = aiCan(u);
   const LK = SL ? null : ai2(u) && AI2.look ? aiLookGoal(u, foes) : null;
   if (LK && LK.stay && !LK.t) { u.stayed = true; log(`${u.name} holds position.`, 'ai'); return; }
-  const CG = aiCentreGoal(u) ? { x: BW / 2, y: BH / 2 } : null;   /* Inexorable Conquest: a non-Transport unit within 3" of the centre scores */
+  const SE = SL || (LK && !LK.o && !LK.t) ? null : aiSecMove(u);   /* a secondary-mission errand (Centre Ground, Behind Enemy Lines, ...) */
+  if (SE === true) return;
+  const CG = !SE && aiCentreGoal(u) ? { x: BW / 2, y: BH / 2 } : null;   /* Inexorable Conquest: a non-Transport unit within 3" of the centre scores */
   if (CG && Math.hypot(u.x - CG.x, u.y - CG.y) <= 2.4) { u.stayed = true; log(`${u.name} holds the centre of the battlefield.`, 'ai'); return; }
-  if (CG) {
+  if (SE) {
+    gx = SE.gx; gy = SE.gy; stop = SE.stop; label = SE.label; goalObj = SE.obj;
+    if (SE.adv && Math.hypot(gx - u.x, gy - u.y) - stop > allow + 0.5 && !stinkNear(u) && !minefieldNear(u)) { const r = advRoll(u); allow += r; u.advanced = true; log(`${u.name} advances (rolled ${r}).`, 'ai'); }
+  }
+  else if (CG) {
     gx = CG.x; gy = CG.y; stop = 1.2; label = 'toward the centre of the battlefield';
     if (!SL && Math.hypot(gx - u.x, gy - u.y) - stop > allow + 0.5 && !stinkNear(u) && !minefieldNear(u)) { const r = advRoll(u); allow += r; u.advanced = true; log(`${u.name} advances (rolled ${r}).`, 'ai'); }   /* far from the centre: run to get there a turn sooner */
   }
@@ -8261,7 +8458,7 @@ async function aiShoot0(u) {
     let best = null;
     if (focus && !(edge(u, focus.t) > w.range || (w.blast && isEngaged(focus.t)) || (!visible(u, focus.t) && !wIsIndirect(w) && !engagedWith(u).includes(focus.t)))) { const v = expDmg(u, [w], focus.t, true, coverFor(focus.t), true); best = { t: focus.t, v }; }
     else
-    for (const t of ts) { if (edge(u, t) > w.range || (w.blast && isEngaged(t)) || (!visible(u, t) && !wIsIndirect(w) && !engagedWith(u).includes(t))) continue; const v = expDmg(u, [w], t, true, coverFor(t), true); if (!best || v > best.v) best = { t, v }; }
+    for (const t of ts) { if (edge(u, t) > w.range || (w.blast && isEngaged(t)) || (!visible(u, t) && !wIsIndirect(w) && !engagedWith(u).includes(t))) continue; const v = expDmg(u, [w], t, true, coverFor(t), true), sv = G.secAI ? v * (1 + .1 * secKillVP(u.side, t) * Math.min(1, 3 * v / wLeft(t))) : v; if (!best || sv > best.sv) best = { t, v, sv }; }   /* secondary kill cards (Assassination, Bring It Down, ...) favour their targets */
     if (!best) continue;
     if (w.alt) { if (!altBest[w.alt] || best.v > altBest[w.alt].v) altBest[w.alt] = { w, t: best.t, v: best.v }; }
     else picks.push({ w, t: best.t, v: best.v });
@@ -8729,10 +8926,11 @@ function renderBoard() {
       s.push(`<line class="wall" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
     }
   }
+  const objPh = c => c ? ` style="animation-delay:-${((performance.now() % 1600) / 1000).toFixed(2)}s"` : '';   // keep the pulse in step across re-renders
   for (const o of OBJ) {
     const c = G.stage === 'battle' || G.stage === 'over' ? controller(o) : null;
-    if (o.poly) s.push(`<polygon class="obj-ring ${c || ''}" points="${o.poly.map(p => p[0] + ',' + p[1]).join(' ')}" fill="none" stroke-linejoin="round"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
-    else s.push(`<circle class="obj-ring ${c || ''}" cx="${o.x}" cy="${o.y}" r="${OBJ_R}"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
+    if (o.poly) s.push(`<polygon class="obj-ring ${c || ''}"${objPh(c)} points="${o.poly.map(p => p[0] + ',' + p[1]).join(' ')}" fill="none" stroke-linejoin="round"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
+    else s.push(`<circle class="obj-ring ${c || ''}"${objPh(c)} cx="${o.x}" cy="${o.y}" r="${OBJ_R}"/><circle class="obj-dot" cx="${o.x}" cy="${o.y}" r=".8"/>`);
   }
   for (const m of (G.mk || [])) s.push(`<path d="M${m.x} ${m.y - .8}L${m.x + .8} ${m.y}L${m.x} ${m.y + .8}L${m.x - .8} ${m.y}Z" fill="${hotBlue(m.side) ? '#6aa7ff' : '#ff7a6a'}" stroke="#fff" stroke-width=".12"><title>${m.side === 'player' ? 'Your' : 'AI'} operation marker (${m.kind})</title></path>`);
   const sel = G.sel && G.sel.placed ? G.sel : null;
@@ -8839,7 +9037,7 @@ function guideFor() {
     const B = {
       mission: 'Each player picks a Force Disposition (it comes from your detachment unless you change it in the new-game form). Your disposition and your opponent\'s together decide each side\'s Primary Mission from a table of 25. Home is the objective in your own deployment zone; non-home objectives are all the others. Most primaries score from round 2 at the end of your Command phase, and some also at the end of your turn or the end of the battle. A unit is on an objective when it is within 3" of the marker; the side with more total OC there controls it. Battle-shocked units have no OC. Deployment card and Twist are not drawn here.',
       roles: 'Roll off. The winner decides who is the Attacker and who is the Defender. The Defender sets up the first unit. The shaded areas on the board are the deployment zones.',
-      secondaries: 'Each player secretly chooses Tactical or Fixed secondary missions, then both reveal. Tactical: you draw cards in your Command phase and score each one when you achieve it. Fixed: you pick two cards that stay all game and can each earn up to 20 VP. Either way, secondaries give at most 15 VP per turn. The cards here are stand-ins with the same shape as the real deck.',
+      secondaries: 'Each player secretly chooses Tactical or Fixed secondary missions, then both reveal. Tactical: you draw cards in your Command phase and score each one when you achieve it. Fixed: you pick two cards that stay all game and can each earn up to 20 VP. Either way, secondaries give at most 15 VP a round and 45 a battle. These are the 18 cards of the Mission Deck 2026-27; hover a card to see when it scores and how to achieve it.',
       formations: 'Secretly note which units start in Strategic Reserves (and which ride in transports, not simulated here), then reveal. Reserves arrive in your Movement phase from round 2, more than 8" from enemies: Deep Strike units anywhere, others wholly within 6" of a board edge (and not in the enemy zone in round 2). Units that haven\'t arrived by the end of round 3 count as destroyed.',
       deploy: 'Take turns setting up one unit at a time, Defender first, wholly within your deployment zone. Infiltrators can set up outside it, more than 8" from the enemy zone and enemy units. When one player runs out, the other sets up the rest.',
       first: 'Roll off. The winner decides who takes the first turn. Going first lets you move and score earlier; going second means you score last in the final round.',
@@ -8902,7 +9100,7 @@ function renderSide() {
     if (P.kind === 'pickunit') acts.push(btn('Skip', () => P.resolve(null)));
     if (P.kind === 'pickspot') acts.push(btn('Stay put', () => P.resolve(null)));
   } else if (pre) {
-    if (G.step === 'mission' && G.cpMode) { prompt = `Combat Patrol: your <b>${G.pb.name}</b> against the AI's <b>${G.ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI plays <b>${G.pri.ai}</b>. The deployment map was rolled on a D6: <b>${G.map.name}</b> (${TERRAIN.length} terrain areas, ${OBJ.length} objectives, shown on the map). 44" by 30" board, five battle rounds, and at most half of each patrol's units can start in Strategic Reserves. Details are in the side panel.`; acts.push(btn('Continue', nextStep, true)); }
+    if (G.step === 'mission' && G.cpMode) { prompt = `Combat Patrol: your <b>${G.pb.name}</b> against the AI's <b>${G.ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI plays <b>${G.pri.ai}</b>. The deployment map was rolled on a D6: <b>${G.map.name}</b> (${TERRAIN.length} terrain areas, ${OBJ.length} objectives, shown on the map). 44" by 30" board, five battle rounds, and at most half of each patrol's units can start in Strategic Reserves.${G.cpSec ? ' House rule on: both sides also play Mission Deck secondary missions (up to 15 VP a round, 45 a battle).' : ''} Details are in the side panel.`; acts.push(btn('Continue', nextStep, true)); }
     else if (G.step === 'mission') { prompt = `Force Dispositions: you play <b>${fdName(G.fd.player)}</b>, the AI plays <b>${fdName(G.fd.ai)}</b>. Your Primary Mission is <b>${G.pri.player}</b>; the AI plays <b>${G.pri.ai}</b>. Battlefield: <b>${G.map.name}</b>${G.map.layout ? ` (the official layout for that pairing: ${TERRAIN.length} terrain areas, ${OBJ.length} terrain objectives, shown on the map)` : ` (${G.map.desc}), ${OBJ.length} objectives and ${TERRAIN.length} ruins, laid out fresh every game`}. 60" by 44" board. Details are under Secondaries in the side panel.`; acts.push(btn('Continue', nextStep, true)); }
     if (G.step === 'roles') {
       if (!G.roll) { prompt = 'Roll off to decide who chooses Attacker and Defender.'; acts.push(btn('Roll off', rollOffRoles, true)); }
@@ -8911,7 +9109,7 @@ function renderSide() {
     }
     if (G.step === 'secondaries') {
       const S = G.sec.player;
-      const deck = (list, title) => `<details class="deck"${window.__deckOpen ? ' open' : ''} ontoggle="window.__deckOpen=this.open"><summary>${title}</summary><div class="chips">${list.map(c => `<span class="chip" tabindex="0" title="${String(c.text).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${c.name}</span>`).join('')}</div></details>`;
+      const deck = (list, title) => `<details class="deck"${window.__deckOpen ? ' open' : ''} ontoggle="window.__deckOpen=this.open"><summary>${title}</summary><div class="chips">${list.map(c => `<span class="chip" tabindex="0" data-tip="${escH(secTip(c))}">${c.name}</span>`).join('')}</div></details>`;
       if (!S.mode) {
         prompt = 'Choose how you will play secondary missions. Hover a button for details.' + deck(SECONDARIES, 'All secondary mission cards');
         acts.push(btn('Tactical', () => chooseSecMode('tactical'), true, false, 'Tactical: draw two cards at the start of each of your Command phases. A card scores when its condition is met at the end of a turn and is then discarded. Once per battle you can pay 1 CP to swap a card.'));
@@ -8919,7 +9117,7 @@ function renderSide() {
       }
       else if (S.mode === 'fixed') {
         prompt = `Pick two fixed missions (${S.pick.length} of 2 chosen). Hover a mission to see what it asks for.`;
-        for (const c of SECONDARIES) acts.push(btn(`${S.pick.includes(c.id) ? '✓ ' : ''}${c.name}`, () => { S.pick = S.pick.includes(c.id) ? S.pick.filter(x => x !== c.id) : S.pick.concat(c.id).slice(-2); render(); }, false, false, `${c.name}\n${c.text}\nFixed: stays active all battle and is scored whenever its conditions are met, up to 20 VP.`));
+        for (const c of SECONDARIES) acts.push(btn(`${S.pick.includes(c.id) ? '✓ ' : ''}${c.name}`, () => { S.pick = S.pick.includes(c.id) ? S.pick.filter(x => x !== c.id) : S.pick.concat(c.id).slice(-2); render(); }, false, false, secTip(c, 'fixed')));
         acts.push(btn(G.hot && !G.hotSecDone ? 'Lock in choices' : 'Reveal choices', confirmSecondaries, true, S.pick.length !== 2)); acts.push(btn('Back', () => chooseSecMode(null)));
       } else { prompt = 'Tactical: you draw two cards at the start of each of your Command phases. Any of these can come up:' + deck(SECONDARIES, 'Tactical deck'); acts.push(btn(G.hot && !G.hotSecDone ? 'Lock in choices' : 'Reveal choices', confirmSecondaries, true)); acts.push(btn('Back', () => chooseSecMode(null))); }
     }
@@ -9078,12 +9276,12 @@ function renderCards() {
   const canSwap = S.mode === 'tactical' && G.stage === 'battle' && G.active === 'player' && G.phase === 'command' && !S.swapped && G.cp.player >= 1 && S.deck.length;
   const canDiscard = S.mode === 'tactical' && G.stage === 'battle' && G.active === 'player' && G.phase === 'fight' && !G.discardCp && S.hand.length;
   const extra = (c, mine) => {
-    if (c.id === 'beacon') { const u = c.beacon != null ? G.units.find(x => x.id === c.beacon) : null; if (mine && G.phase === 'command' && G.active === 'player') return `<label class="muted">Beacon unit <select data-beacon>${aliveSide('player').filter(x => secOk(x) || x.reserve).map(x => `<option value="${x.id}"${x.id === c.beacon ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select></label>`; return `<p class="muted">Beacon: ${u ? escH(u.name) + (u.alive ? '' : ' (destroyed)') : 'none'}</p>`; }
+    if (c.id === 'beacon') { const u = c.beacon != null ? G.units.find(x => x.id === c.beacon) : null; if (mine && G.phase === 'command' && G.active === 'player') return `<label class="muted">Beacon unit <select data-beacon>${aliveSide('player').filter(x => secOk(x) || x.embarkedIn != null).map(x => `<option value="${x.id}"${x.id === c.beacon ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select></label>`; return `<p class="muted">Beacon: ${u ? escH(u.name) + (u.alive ? '' : ' (destroyed)') : 'none'}</p>`; }
     if (c.id === 'target') return `<p class="muted">Tempting target: ${escH(c.target || 'not picked')}</p>`;
-    if (c.id === 'burden') return `<p class="muted">Guarding: ${Object.keys(c.guard || {}).map(escH).join(', ') || 'nothing yet'}</p>`;
+    if (c.id === 'burden') return `<p class="muted">Guarding: ${Object.keys(c.guard || {}).map(i => OBJ[+i] ? escH(OBJ[+i].name) : '').filter(Boolean).join(', ') || 'nothing yet'}</p>`;
     return '';
   };
-  const card = (c, mine) => { const d = secById(c.id); return `<div class="card" data-tip="${escH(d.name + '\n' + d.text)}"><b>${d.name}</b>${S.mode === 'fixed' && mine ? ` <span class="muted">${S.fixedPts[c.id] || 0}/20 VP</span>` : ''}<p>${d.text}</p>${extra(c, mine)}${mine && canSwap ? `<button class="btn" data-swap="${c.id}">Swap (1 CP, once)</button>` : ''}</div>`; };
+  const card = (c, mine) => { const d = secById(c.id), md = mine ? S.mode : A2.mode; return `<div class="card" data-tip="${escH(secTip(c, md))}"><b>${d.name}</b> <span class="muted">(${escH(d.scored || '')})</span>${S.mode === 'fixed' && mine ? ` <span class="muted">${S.fixedPts[c.id] || 0}/20 VP</span>` : ''}<p>${d.text}</p><p class="muted" style="margin-top:2px"><i>How:</i> ${escH(d.how || '')}</p>${extra(c, mine)}${mine && canSwap ? `<button class="btn" data-swap="${c.id}">Swap (1 CP, once)</button>` : ''}</div>`; };
   const acts = (G.acts || []).filter(a => a.side === 'player').map(a => { const u = G.units.find(x => x.id === a.uid); return `<li>${escH(u ? u.name : 'A unit')}: ${escH(actLabel(a))}</li>`; }).join('');
   $('#b-cards').innerHTML = `${priBlock}<h3>Your secondaries <span class="muted">(${S.mode}, ${G.vp.player.sec} VP)</span></h3>${myCards.length ? myCards.map(c => card(c, true)).join('') : '<p class="muted">No cards in hand yet.</p>'}
     ${acts ? `<h4>Actions in progress</h4><ul style="margin:2px 0 6px 16px;padding:0">${acts}</ul>` : ''}
@@ -9570,7 +9768,7 @@ async function vengefulStars(s, att, dead) {
   if (cands.length > 1) { const pick = await askPlayer({ kind: 'pickunit', strat: s.slug, candidates: cands.map(c => c.id), text: 'Click the Character who shoots back, or skip.' }); if (!pick) return; ch = pick; }
   if (!useDetStrat(s, ch)) return;
   log(`${ch.name} shoots back at ${att.name}.`, 'player');
-  await doShoot(ch, att, wsOf(ch));
+  await doShoot(ch, att, firstAlt(wsOf(ch)));
 }
 async function insanitysIre(s, t) {
   if (!await askStrat(s, `Your ${t.name} was shot at. Use Insanity's Ire (${s.cost} CP)? It can surge up to D6".`)) return;
@@ -11900,7 +12098,7 @@ async function asBlazingIre(att, t) {
   if (!useDetStrat(s, t)) return;
   const c = pick.c; doDisembark(t, c, 'tactical', pick.spot); c.moved = true;
   log(`Blazing Ire: ${c.name} bursts out of ${t.name} and fires at ${att.name}.`, 'player'); render();
-  const ws = usableRanged(c).filter(w => edge(c, att) <= w.range);
+  const ws = firstAlt(usableRanged(c).filter(w => edge(c, att) <= w.range));
   if (c.alive && att.alive && ws.length && visible(c, att)) { c.shot = true; await doShoot(c, att, ws); } else log(`${att.name} is not an eligible target for ${c.name}, so it only disembarks.`, 'player');
 }
 /* Final Redemption: a destroyed Penitent unit's objective stays yours until the enemy takes it */
@@ -12515,7 +12713,7 @@ function fitRadius(u, t, ang, gap) {
 }
 function posOkModels(u, x, y, allowEngage) {
   const ms = u.mods, dx = x - u.x, dy = y - u.y, SM = ms.map(m => shAbs(u, m, dx, dy));
-  for (const sm of SM) { const b = shapeBox(sm); if (sm.x < b.ex || sm.x > BW - b.ex || sm.y < b.ey || sm.y > BH - b.ey) return false; if (wallHit(sm.x, sm.y, (b.ex + b.ey) / 2)) return false; }
+  for (const sm of SM) { const b = shapeBox(sm); if (sm.x < b.ex || sm.x > BW - b.ex || sm.y < b.ey || sm.y > BH - b.ey) return false; if (wallHitS(sm)) return false; }
   for (const o of alive()) {
     if (o === u) continue;
     if (Math.hypot(o.x - x, o.y - y) - o.r - u.r > ENG + 0.5) continue;
@@ -12923,6 +13121,8 @@ function mmSolveCore(movable, maxIt) {
     if (om.length) for (const n of om) { const sh = shAbs(o, n); others.push({ sh, foe }); if (isT) tShapes.push(sh); }
     else { const sh = shCirc(o.x, o.y, o.r); others.push({ sh, foe }); if (isT) tShapes.push(sh); }
   }
+  /* ruin walls are solid (13.11): a charging model is slid clear of any wall it would end on */
+  const wallPush = kind === 'charge' && !WALLS_OFF ? TERRAIN.flatMap(t => (t.wseg || []).map(w => ({ a: w.a, b: w.b, x0: Math.min(w.a[0], w.b[0]), x1: Math.max(w.a[0], w.b[0]), y0: Math.min(w.a[1], w.b[1]), y1: Math.max(w.a[1], w.b[1]) }))) : null;
   const noRuin = !passesRuins(u) && !m.skies && !TELEPORT.includes(kind), free = id => !(S.locked && S.locked.has(id)) && (!movable || movable.has(id));
   const boxClamp = (id, lo, hi, z) => { const p = P.get(id), b = shapeBox(shP(id)); p.x = Math.max(b.ex, Math.min(BW - b.ex, p.x)); p.y = Math.max(b.ey, Math.min(BH - b.ey, p.y)); };
   const clampAll = id => {
@@ -12946,6 +13146,7 @@ function mmSolveCore(movable, maxIt) {
     for (const id of ids) if (free(id)) {
       const p = P.get(id), b = shapeBox(shP(id));
       if (noRuin) for (const t of TERRAIN) if (blocksMove(t) && inRect(p, t)) { const dl = p.x - t.x, dr = t.x + t.w - p.x, dt = p.y - t.y, db = t.y + t.h - p.y, mn = Math.min(dl, dr, dt, db); if (mn === dl) mv(id, -(dl + b.ex + .1), 0); else if (mn === dr) mv(id, dr + b.ex + .1, 0); else if (mn === dt) mv(id, 0, -(dt + b.ey + .1)); else mv(id, 0, db + b.ey + .1); }
+      if (wallPush) { const sh = shP(id), bb = shapeBox(sh), rr = (bb.ex + bb.ey) / 2 + .17; for (const w of wallPush) { if (p.x < w.x0 - rr || p.x > w.x1 + rr || p.y < w.y0 - rr || p.y > w.y1 + rr) continue; const ax = w.a[0], ay = w.a[1], vx = w.b[0] - ax, vy = w.b[1] - ay, l2 = vx * vx + vy * vy || 1, k = Math.max(0, Math.min(1, ((p.x - ax) * vx + (p.y - ay) * vy) / l2)), cx = ax + k * vx, cy = ay + k * vy, d = Math.hypot(p.x - cx, p.y - cy); if (d >= rr) continue; let nx, ny; if (d > 1e-4) { nx = (p.x - cx) / d; ny = (p.y - cy) / d; } else { const o = S.origin.get(id), L = Math.sqrt(l2); nx = -vy / L; ny = vx / L; if ((o.x - cx) * nx + (o.y - cy) * ny < 0) { nx = -nx; ny = -ny; } } mv(id, nx * (rr - d), ny * (rr - d)); } }
       for (const q of others) { const sh = shP(id); if (Math.hypot(sh.x - q.sh.x, sh.y - q.sh.y) - sh.r - q.sh.r > foeDist + 1) continue; const sp = sepShapes(sh, q.sh), need = .03 + (q.foe ? foeDist : 0); if (sp.gap < need) mv(id, -sp.nx * (need - sp.gap), -sp.ny * (need - sp.gap)); }
     }
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
@@ -13094,12 +13295,20 @@ function aiSetupModels(u, kind, cands) {
   return false;
 }
 function chargeAutoCore(S, u, t, sp) {
-  const dx = sp ? sp.x - u.x : 0, dy = sp ? sp.y - u.y : 0;
-  for (const md of u.mods) { const o = S.origin.get(md.id), q = S.pos.get(md.id); q.x = o.x + dx; q.y = o.y + dy; }
-  S.moved = true; const keep = G.mode.allow; G.mode.allow = keep - 0.4; mmSolve(null); G.mode.allow = keep;
+  const go = sp => {
+    const dx = sp ? sp.x - u.x : 0, dy = sp ? sp.y - u.y : 0;
+    for (const md of u.mods) { const o = S.origin.get(md.id), q = S.pos.get(md.id); q.x = o.x + dx; q.y = o.y + dy; S.rot.set(md.id, S.rot0.get(md.id)); }
+    S.moved = true; const keep = G.mode.allow; G.mode.allow = keep - 0.4; mmSolve(null); G.mode.allow = keep;
+  };
+  go(sp);
+  /* the formation slid to that spot breaks a rule once the models settle (a base on a wall, a model left more than 1" short): try the spots models can reach one by one */
+  if (sp && !sp.models && t && mmCheck().length) {
+    const m = G.mode, alt = chargeSpotModels(u, t, m.roll, m.allow, Math.atan2(u.y - t.y, u.x - t.x), [{ skies: !!m.skies }]);
+    if (alt) go(alt);
+  }
 }
 function aiChargeModels(u, t, roll, sp) {
-  if (!aiCan(u) || !unitHasMods(t)) return false;
+  if (!(aiCan(u) || (sp && sp.models && unitHasMods(u) && !(G.mm && G.mm.uid === u.id))) || !unitHasMods(t)) return false;
   const lim = roll - chargePen(t) - (u.chargeMinus === (G.turnNo || 0) ? 1 : 0), mode = { type: 'chargePlace', kind: 'charge', roll, allow: lim, target: t.id, targets: [t.id], skies: !!(sp && sp.skies) };
   return withHeadless(u, mode, S => { chargeAutoCore(S, u, t, sp); if (mmCheck().length) return false; mmApplyPositions(u, S); return true; }) === true;
 }
@@ -13678,7 +13887,7 @@ function fillHcap(hot) {
 })();
 $$('#b-opp button').forEach(b => b.addEventListener('click', () => { $('#b-hot').checked = b.dataset.opp === 'hot' || b.dataset.opp === 'online'; ONL.want = b.dataset.opp === 'online'; oppRefresh(); }));
 $('#b-join').addEventListener('click', () => onlGuestStart());
-$('#b-army-p').addEventListener('change', () => { renderBattleLegal(); renderArmyLines(); fillDispSelects(); }); $('#b-army-a').addEventListener('change', () => { renderBattleLegal(); renderArmyLines(); fillDispSelects(); });
+$('#b-army-p').addEventListener('change', () => { raPanel(); renderBattleLegal(); renderArmyLines(); fillDispSelects(); }); $('#b-army-a').addEventListener('change', () => { raPanel(); renderBattleLegal(); renderArmyLines(); fillDispSelects(); });
 $('#b-guide').addEventListener('click', () => $('#b-guide').classList.toggle('open'));
 { const tr = $('#dice-tray'), mpp = $('#b-map'); if (tr && mpp) { const ph = $('#b-fs'); mpp.appendChild(tr); }
   if (tr && typeof MutationObserver !== 'undefined') new MutationObserver(() => {
@@ -14560,6 +14769,19 @@ function cpPatrolFx(p, c) {
   const en = (p.enh || []).filter(e => e.who && (c.name.includes(e.who) || (c.leader && c.leader.name && c.leader.name.includes(e.who)))).map(e => e.name);
   if (en.length) c.cpEnh = en;
 }
+/* Profiles of one weapon ("Plague Wind – witchfire" / "– focused witchfire", "Plasma gun - standard" / "- supercharge") share an alt group:
+   each time the unit attacks it uses one profile only. Library datasheets name profiles with an en dash and carry no alt, so mark them here.
+   Groups are per bearer: a leader's profiles never share a group with the unit's own copy of the same weapon. */
+const ALT_SPLIT = /\s+[-\u2013\u2014]\s+/;
+function markAltProfiles(u) {
+  for (const key of ['ranged', 'melee']) {
+    const ws = u[key] || [], who = w => w.leader ? 'L' + (w.lid || 0) : 'U', bases = {};
+    for (const w of ws) { const b = String(w.name).split(ALT_SPLIT); if (b.length > 1) { const k = who(w) + '|' + b[0]; bases[k] = (bases[k] || 0) + 1; } }
+    for (const w of ws) { if (w.alt) continue; const b = String(w.name).split(ALT_SPLIT)[0]; if (bases[who(w) + '|' + b] > 1) w.alt = b; }
+    for (const w of ws) if (w.leader && w.alt && ws.some(x => !x.leader && x.alt === w.alt)) w.alt += ' #L' + (w.lid || 0);
+  }
+  return u;
+}
 /* weapon profiles of one weapon ("Plasma incinerator - Standard" / "- Supercharge") share an alt group so a model fires only one of them, as imported units already do */
 const cpMarkAlt = c => { for (const key of ['ranged', 'melee']) { const ws = (c[key] || []).concat(c.leaderWeapons ? c.leaderWeapons[key] || [] : []), bases = {}; ws.forEach(w => { if (w.name.includes(' - ')) { const b = w.name.split(' - ')[0]; bases[b] = (bases[b] || 0) + 1; } }); ws.forEach(w => { const b = w.name.split(' - ')[0]; if (bases[b] > 1 && !w.alt) w.alt = b; }); } };
 const CP_BUILDS = CP_PATROLS.map(p => {
@@ -14572,7 +14794,7 @@ const cpBuildOptions = (selected, withRandom) => {
   const groups = {}; for (const b of CP_BUILDS) (groups[b.faction] = groups[b.faction] || []).push(b);
   return (withRandom ? `<option value="cp-random"${selected === 'cp-random' ? ' selected' : ''}>Random patrol</option>` : '') + Object.keys(groups).map(f => `<optgroup label="${escH(f)}">${groups[f].map(b => `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${escH(b.name)}</option>`).join('')}</optgroup>`).join('');
 };
-const findBuild = id => allBuilds().find(b => b.id === id) || CP_BUILDS.find(b => b.id === id) || (allBuilds().length ? null : SAMPLES.find(b => b.id === id));
+const findBuild = id => (id === RA_ID ? raGet() : null) || allBuilds().find(b => b.id === id) || CP_BUILDS.find(b => b.id === id) || (allBuilds().length ? null : SAMPLES.find(b => b.id === id));
 /* ============ COMBAT PATROL RULES GAPS (coverage pass, Nov 2026) ============
    Closes gaps found by the rules coverage audit (claude/rules-coverage.md):
    - patrol abilities whose paraphrased text the parser missed, mapped onto engine effects that already exist (RG_ABFX)
@@ -15652,8 +15874,30 @@ function miniFactionOf(u) {
 /* the colour scheme of a Space Marine army can be any chapter; every other faction has one scheme */
 function miniSchemeOf(u) {
   if (!u) return null; if (u.scheme) return u.scheme;
-  try { const bs = (typeof allBuilds === 'function' ? allBuilds() : []), b = bs.find(x => (x.units || []).includes(u)) || bs.find(x => (x.units || []).some(v => v.name === u.name && v.faction)); if (b && b.scheme) return b.scheme; } catch (e) { }
+  try { const bs = (typeof allBuilds === 'function' ? allBuilds() : []), b = bs.find(x => (x.units || []).includes(u)) || bs.find(x => (x.units || []).some(v => v.name === u.name && v.faction)); const sc = b && armyScheme(b); if (sc) return sc; } catch (e) { }
   return null;
+}
+/* ---- Chapter colours: a Space Marine army wears its Chapter's armour ----
+   Chapter comes from, in order: the army's Chapter (builder picker, random army), a faction that is itself a Chapter (Salamanders, Black Templars, Dark Angels imports...),
+   the detachment's Chapter lock, then the Chapter-only units in the roster (only when they all agree). A colour scheme picked by hand in the army editor wins over all of these. */
+function armyChapter(b) {
+  if (!b) return '';
+  try {
+    if (b.chapter) return b.chapter;
+    if (b.faction && b.faction !== 'Space Marines' && SM_FAM.includes(b.faction)) return b.faction;
+    if (!SM_FAM.includes(b.faction)) return '';
+    const ds = b.detachments && b.detachments.length ? b.detachments : b.detachment ? [b.detachment] : [];
+    for (const d of ds) { const c = d && d.name ? detChap(d) : ''; if (c) return c; }
+    const cs = new Set(); for (const u of b.units || []) for (const n of [u.ds, u.name, u.leader && (u.leader.ds || u.leader.name)]) { const c = n && SM_CHAP_OF[smKey(n)]; if (c) cs.add(c); }
+    return cs.size === 1 ? [...cs][0] : '';
+  } catch (e) { return ''; }
+}
+function armyScheme(b) {
+  if (!b) return null;
+  if (!SM_FAM.includes(b.faction)) return b.scheme || null;
+  if (b.scheme && (b.schemePicked || !SM_SCHEMES[b.scheme])) return b.scheme;
+  const c = armyChapter(b); if (c && SM_SCHEMES[c]) return c;
+  return b.scheme || null;
 }
 /* paint overrides: choose your own armour and trim colours for an army; they replace the scheme's plate and trim on the figures and the 2D tokens */
 const PAINT = { map: {}, cache: new Map() };
@@ -15672,8 +15916,8 @@ function paintOver(u, base) {
   } catch (e) { return base; }
 }
 const miniPalOf = u => paintOver(u, miniPalBase(u));
-const miniPalBase = u => { const f = miniFactionOf(u); if (f === 'Space Marines') { const sc = miniSchemeOf(u); if (sc && SM_SCHEMES[sc]) return SM_SCHEMES[sc]; } else if (f === 'Tyranids') { const sc = miniSchemeOf(u); if (sc && NID_SCHEMES[sc]) return NID_SCHEMES[sc]; } else if (XN_SCHEMES[f]) { const sc = miniSchemeOf(u); if (sc && XN_SCHEMES[f][sc]) return XN_SCHEMES[f][sc]; } return MINI_PAL[f] || null; };
-const schemesOf = fac => fac === 'Space Marines' ? SM_SCHEMES : fac === 'Tyranids' ? NID_SCHEMES : XN_SCHEMES[fac] || null;
+const miniPalBase = u => { const f = miniFactionOf(u); if (SM_FAM.includes(f)) { const sc = miniSchemeOf(u); if (sc && SM_SCHEMES[sc]) return SM_SCHEMES[sc]; if (SM_SCHEMES[f]) return SM_SCHEMES[f]; if (!MINI_PAL[f]) return SM_SCHEMES['Ultramarines']; } else if (f === 'Tyranids') { const sc = miniSchemeOf(u); if (sc && NID_SCHEMES[sc]) return NID_SCHEMES[sc]; } else if (XN_SCHEMES[f]) { const sc = miniSchemeOf(u); if (sc && XN_SCHEMES[f][sc]) return XN_SCHEMES[f][sc]; } return MINI_PAL[f] || null; };
+const schemesOf = fac => SM_FAM.includes(fac) ? SM_SCHEMES : fac === 'Tyranids' ? NID_SCHEMES : XN_SCHEMES[fac] || null;
 const MINI_MID = {}, MINI_TAB = { t: null, c: null, m: null, r: null, w: null, e: null };
 (() => {
   const keys = Object.keys(MINI_MATS), n = keys.length + 1;
@@ -16742,13 +16986,16 @@ const SM_SCHEMES = {
   'Raven Guard': smScheme('Raven Guard', { plate: [28, 28, 32], plate2: [16, 16, 20], trim: [226, 222, 210], bronze: [190, 150, 60], cloth: [226, 222, 210], lens: [216, 52, 42], face: [214, 170, 140], accent: [226, 222, 210], wear: { plate: [70, 72, 80], plate2: [48, 50, 58] } }),
   'Iron Hands': smScheme('Iron Hands', { plate: [38, 38, 42], plate2: [24, 24, 28], trim: [172, 176, 180], bronze: [190, 150, 60], cloth: [30, 30, 32], lens: [216, 52, 42], face: [214, 170, 140], accent: [190, 40, 36], wear: { plate: [84, 86, 94], plate2: [58, 60, 68] } }),
   'Space Wolves': smScheme('Space Wolves', { plate: [92, 108, 122], plate2: [58, 72, 84], trim: [214, 204, 178], bronze: [190, 150, 58], cloth: [168, 158, 134], lens: [255, 200, 70], face: [214, 170, 140], accent: [172, 60, 30], wear: { plate: [120, 136, 148], plate2: [88, 102, 114] } }),
-  'Crimson Fists': smScheme('Crimson Fists', { plate: [48, 98, 176], plate2: [30, 66, 128], trim: [172, 28, 30], bronze: [208, 166, 66], cloth: [226, 224, 214], lens: [216, 52, 42], face: [214, 170, 140], accent: [172, 28, 30], wear: { plate: [88, 138, 206], plate2: [60, 104, 164] } })
+  'Crimson Fists': smScheme('Crimson Fists', { plate: [48, 98, 176], plate2: [30, 66, 128], trim: [172, 28, 30], bronze: [208, 166, 66], cloth: [226, 224, 214], lens: [216, 52, 42], face: [214, 170, 140], accent: [172, 28, 30], wear: { plate: [88, 138, 206], plate2: [60, 104, 164] } }),
+  /* Deathwatch: black armour, silver left shoulder (the Inquisitorial pad), silver trim */
+  'Deathwatch': smScheme('Deathwatch', { padL: [196, 200, 204], plate: [34, 34, 40], plate2: [20, 20, 26], trim: [196, 200, 204], bronze: [196, 200, 204], cloth: [30, 30, 34], lens: [216, 52, 42], face: [214, 170, 140], accent: [196, 200, 204], wear: { plate: [78, 80, 90], plate2: [54, 56, 66], padL: [226, 230, 234] } })
 };
 Object.assign(MINI_PAL, {
   'Space Marines': SM_SCHEMES['Ultramarines'],
   'Salamanders': smScheme('Salamanders', { padL: [26, 26, 28], plate: [44, 130, 70], plate2: [26, 88, 48], trim: [26, 26, 28], bronze: [206, 164, 64], cloth: [172, 74, 28], lens: [255, 122, 40], face: [60, 48, 44], accent: [214, 92, 30], wear: { plate: [92, 164, 104], plate2: [58, 124, 74] } }),
   'Black Templars': smScheme('Black Templars', { plate: [66, 68, 80], plate2: [44, 46, 58], trim: [228, 224, 212], bronze: [192, 152, 62], cloth: [230, 226, 214], lens: [216, 52, 42], face: [214, 170, 140], accent: [164, 30, 30], wear: { plate: [104, 106, 118], plate2: [76, 78, 90] } })
 });
+SM_SCHEMES['Salamanders'] = MINI_PAL['Salamanders']; SM_SCHEMES['Black Templars'] = MINI_PAL['Black Templars'];
 Object.assign(MINI_KW, { 'salamanders': 'Salamanders', 'black templars': 'Black Templars', 'adeptus astartes': 'Space Marines' });
 
 /* ---- the Space Marine in power armour ---- */
@@ -18132,6 +18379,152 @@ function buildOptions(selected) {
   for (const b of allBuilds()) (groups[b.faction || 'Unsorted'] = groups[b.faction || 'Unsorted'] || []).push(b);
   return Object.keys(groups).map(f => `<optgroup label="${escH(f)}">${groups[f].map(b => `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${escH(b.name)}${!b.builtin && armyLegality(b).issues.length ? ' ⛔ illegal' : ''}</option>`).join('')}</optgroup>`).join('');
 }
+/* ============ RANDOM ARMY OPPONENT (solo setup) ============
+   "Random army" in the AI army list: a random legal army at the chosen battle size, made with the army builder's own state (B)
+   and checks (capFor, canAttach, enhEligible, armyLegality), so it is a list the builder would let you save. Ported from the
+   self-play generator in tools/incursion/gen-page.js, with the points limit taken from the battle size.
+   B is borrowed while generating and put back afterwards, so an army half-built in the builder is left as it was. */
+var RA_ID = 'rand-army';
+var RA = { b: null, g: null, size: 'match', fac: '', seed: 0, err: '', key: '' };
+function raLimit() {
+  if (RA.size !== 'match') return +RA.size || 2000;
+  const pv = $('#b-army-p') && $('#b-army-p').value, pb = pv && pv !== RA_ID ? findBuild(pv) : null;
+  return sizeFor((pb && (pb.limit || pb.points)) || 2000).pts;
+}
+function raGen(seed, limit, fac) {
+  let s = seed >>> 0; const R = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pk = a => a[Math.floor(R() * a.length)];
+  const dOk = w => { try { return !!(parseDice(w.A == null ? '1' : w.A) && parseDice(w.D == null ? '1' : w.D)); } catch (e) { return false; } };
+  const wpnOk = u => [...(u.ranged || []), ...(u.melee || []), ...(u.wgOpts || []).flatMap(r => (r.choices || []).flatMap(c => (c.add || []).map(a => a.w)))].every(w => !w || dOk(w));
+  const okUnit = u => u && !u.legends && +u.pts > 0 && u.role !== 'Fortification' && !(u.kw || []).some(k => k === 'titanic' || k === 'summoned' || k === 'plague legions') && +u.pts <= limit - 40 && wpnOk(u);
+  const MAXU = 12;   /* the battle uses the first 12 units */
+  const ptsOf = (u, m) => m === u.models ? +u.pts : estPts(u, m);
+  const unitsCount = () => B.roster.filter(e => !e.leadTo).length;
+  const pool = (f, ch) => {
+    B.faction = f; B.chapter = ch || '';
+    const units = LIB.filter(u => u.faction === f && okUnit(u) && chapterOk(u));
+    return { units, chars: units.filter(isChar), troops: units.filter(u => !isChar(u)), dets: detsFor(f).filter(d => (+d.dp || 0) <= 3 ) };
+  };
+  const optHasW = (u, r, models) => { if (!(r.take || []).length) return Infinity; const ws = [...(u.ranged || []), ...(u.melee || [])]; return Math.min(...r.take.map(t => { const w = ws.find(x => optHas(x, t)); return w ? (w.count != null ? +w.count : models) : models; })); };
+  const randW = (u, models) => {
+    const sel = {}, used = {};
+    for (const r of (u.wgOpts || [])) {
+      if (R() < .5 || !optGate(r, models)) continue;
+      if (r.perN) { const key = r.grp || r.id, cap = Math.min(optMax(r, models, u), optHasW(u, r, models)) - (used[key] || 0); const n = Math.floor(R() * (Math.max(0, cap) + 1)); if (n) { sel[r.id] = n; used[key] = (used[key] || 0) + n; } }
+      else sel[r.id] = Math.floor(R() * r.choices.length);
+    }
+    return Object.keys(sel).length ? { opt: sel } : null;
+  };
+  const addUnit = (u, m) => { const e = { key: B.seq++, id: u.id, models: m, pts: ptsOf(u, m), leadTo: null, wpn: randW(u, m) }; B.roster.push(e); return e; };
+  const drop = k => { B.roster = B.roster.filter(e => e.key !== k); B.roster.forEach(e => { if (e.leadTo === k) e.leadTo = null; }); if (B.warlord === k) B.warlord = null; for (const n in B.enh) if (B.enh[n] === k) delete B.enh[n]; };
+  /* faction (and Space Marine Chapter), then detachments that fit the Detachment Point budget */
+  const facs = libFactions().filter(f => !fac || f === fac);
+  const usable = facs.filter(f => { const p = pool(f, ''); return p.dets.length && p.chars.length && p.troops.length >= 2; });
+  if (!usable.length) return null;
+  const f = pk(usable), ch = f === 'Space Marines' ? pk(['', ...SM_CHAPS.map(c => c[0]).filter(c => !['Black Templars', 'Salamanders'].includes(c))]) : '';
+  Object.assign(B, { faction: f, chapter: ch, limit: limit, legends: false, roster: [], dets: [], det: null, enh: {}, warlord: null, seq: 1 });
+  const p = pool(f, ch); if (!p.dets.length || !p.chars.length || !p.troops.length) return null;
+  const size = curSize();
+  { const fits = p.dets.filter(d => !dpOver(d, size)), one = pk(fits.length ? fits : p.dets); B.dets = [one.id];
+    const two = p.dets.filter(d => d !== one && !(d.unique && d.unique === one.unique) && !dpOver(mergeDets([one, d], f), size));
+    if (two.length && R() < .35) B.dets.push(pk(two).id);
+    syncDet(); }
+  /* a Warlord, then units until the points run out */
+  const cheapC = p.chars.filter(u => +u.pts <= limit * .3), c0 = pk(cheapC.length ? cheapC : p.chars); B.warlord = addUnit(c0, c0.models).key;
+  const wantChars = Math.max(2, Math.round(limit / 700)), bigP = Math.min(.75, .25 + limit / 6000);
+  const fillUp = () => { for (let tries = 0; tries < 300; tries++) {
+    const left = limit - rosterPts(); if (left < 40 || unitsCount() >= MAXU) break;
+    const det = curDet(), wantChar = B.roster.filter(e => isChar(libOf(e))).length < wantChars && R() < .35;
+    const cands = (wantChar ? p.chars : p.troops).filter(u => B.roster.filter(e => e.id === u.id).length < capFor(u, size, det) && +u.pts <= left);
+    if (!cands.length) { if (wantChar) continue; break; }
+    const u = pk(cands), mx = maxModelsOf(u), m = (u.models > 1 && mx > u.models && R() < bigP && ptsOf(u, mx) <= left) ? mx : u.models;
+    addUnit(u, m);
+  } };
+  fillUp();
+  /* Leaders join units they can lead, which frees unit slots: fill again, then grow units to full size with what is left */
+  const leadUp = () => { for (const l of B.roster) { if (!isChar(libOf(l)) || l.leadTo || l.noLead || B.roster.some(x => x.leadTo === l.key)) continue; if (R() < .15) { l.noLead = true; continue; } const bg = B.roster.filter(o => o !== l && !o.leadTo && !isChar(libOf(o)) && canAttach(l, o) && !B.roster.some(x => x.leadTo === o.key)); if (bg.length) l.leadTo = pk(bg).key; } };
+  leadUp(); fillUp(); leadUp();
+  for (const e of B.roster.slice().sort(() => R() - .5)) { const u = libOf(e), mx = maxModelsOf(u); if (e.models < mx && ptsOf(u, mx) - e.pts <= limit - rosterPts()) { e.models = mx; e.pts = ptsOf(u, mx); e.wpn = randW(u, mx); } }
+  B.roster.forEach(e => { delete e.noLead; });
+  /* enhancements on eligible characters (not Epic Heroes), within the size's limit */
+  { const d = curDet(); if (d && (d.enh || []).length) { let room = size.enh;
+    for (const e of B.roster.filter(e => { const u = libOf(e); return isChar(u) && u.role !== 'Epic Hero' && !(u.kw || []).includes('epic hero'); }).sort(() => R() - .5)) {
+      if (room <= 0) break; if (R() < .25) continue;
+      const ok = d.enh.filter(x => !(x.name in B.enh) && !enhIsUpgrade(x) && enhEligible(x.text, libOf(e)) && rosterPts() + (+x.pts || 0) <= limit);
+      if (ok.length) { B.enh[pk(ok).name] = e.key; room--; } } } }
+  /* repair: points, unit count, a character Warlord */
+  for (let g = 0; g < 60 && (rosterPts() > limit || unitsCount() > MAXU); g++) { const c = B.roster.filter(e => e.key !== B.warlord); if (!c.length) break; drop(pk(c).key); }
+  if (!B.warlord || !B.roster.some(e => e.key === B.warlord)) { const c = B.roster.filter(e => isChar(libOf(e))); B.warlord = c.length ? pk(c).key : null; }
+  /* to a saved-army object, the shape saveRoster() writes */
+  const d = curDet(), units = rosterToUnits();
+  const dName = d ? (d.names || [d.name]).join(' + ') : 'no detachment';
+  const b = { id: RA_ID, faction: f, chapter: ch || undefined, name: `Random ${ch || f} (${dName})`, rules: [], units, points: rosterPts(), limit, updated: 0, random: true,
+    detachment: d ? snapDet(d) : null, detachments: curDets().length > 1 ? curDets().map(snapDet) : undefined };
+  const fds = b.detachment ? availDisps(b) : []; if (b.detachment) b.detachment.dispositions = [pk(fds.length ? fds : FD_ORDER)];   /* detachments with no recorded disposition get a random one */
+  const issues = armyLegality(b).issues.slice(); if (!B.warlord) issues.push('No Warlord.'); if (!units.length) issues.push('No units.');
+  /* a readable list for the preview: "10 Plague Marines {plague spewer} + Malignant Plaguecaster [enhancement] (Warlord)" */
+  const enhOf = k => Object.entries(B.enh).filter(([, kk]) => kk === k).map(([n]) => n);
+  const lines = B.roster.filter(e => !e.leadTo).map(e => { const u = libOf(e), Ls = B.roster.filter(x => x.leadTo === e.key), pts = (+e.pts || 0) + Ls.reduce((a, x) => a + (+x.pts || 0), 0);
+    return { name: `${e.models > 1 ? e.models + ' ' : ''}${u.name}`, lead: Ls.map(x => libOf(x).name), enh: [...enhOf(e.key), ...Ls.flatMap(x => enhOf(x.key))], warlord: B.warlord === e.key || Ls.some(x => x.key === B.warlord), pts, role: u.role }; });
+  return { b, issues, lines };
+}
+/* make (or remake) the random army; B is put back afterwards */
+function raRoll(newSeed) {
+  if (newSeed || !RA.seed) RA.seed = (Math.random() * 4294967296) >>> 0;
+  RA.err = ''; RA.b = null; RA.g = null;
+  if (!LIB.length) { RA.err = 'The datasheet library is not loaded yet, so there is nothing to build a random army from. Open the Library tab (or wait for it to load) and press Re-roll.'; return null; }
+  const keep = {}; for (const k of ['faction', 'chapter', 'limit', 'legends', 'roster', 'dets', 'det', 'enh', 'warlord', 'seq']) keep[k] = B[k];
+  const limit = raLimit();
+  try {
+    for (let i = 0; i < 12 && !RA.b; i++) {
+      const r = raGen(RA.seed + i * 7919, limit, RA.fac);
+      if (!r) break;
+      if (!r.issues.length || i === 11) { RA.b = r.b; RA.g = r; }
+    }
+    if (!RA.b) RA.err = RA.fac ? `No random ${RA.fac} army could be made at ${limit} pts from the library: it needs a detachment, a character and two other units.` : 'No random army could be made from the library.';
+  } catch (e) { console.error(e); RA.err = 'The random army could not be made: ' + (e && e.message || e); RA.b = null; }
+  finally { Object.assign(B, keep); }
+  RA.key = RA.size + '|' + RA.fac + '|' + limit;
+  return RA.b;
+}
+/* factions the generator can build from (a detachment, a character and two other units); the Library may hold others */
+function raFactions() {
+  const k = LIB.length + '|' + DETS.length; if (RA.facs && RA.facsKey === k) return RA.facs;
+  const keep = {}; for (const x of ['faction', 'chapter']) keep[x] = B[x];
+  try { RA.facs = libFactions().filter(f => { B.faction = f; B.chapter = ''; const us = LIB.filter(u => u.faction === f && !u.legends && +u.pts > 0); return detsFor(f).length && us.some(isChar) && us.filter(u => !isChar(u)).length >= 2; }); }
+  finally { Object.assign(B, keep); }
+  RA.facsKey = k; return RA.facs;
+}
+function raGet() { if (!RA.b && !RA.err) raRoll(false); return RA.b; }
+const raOption = sel => `<option value="${RA_ID}"${sel ? ' selected' : ''}>🎲 Random army (generated for you)</option>`;
+/* the panel under the AI army list: battle size, faction, Re-roll and the generated list */
+function raPanel() {
+  const box = $('#b-rand'); if (!box) return;
+  const on = !cpMenu && $('#b-army-a') && $('#b-army-a').value === RA_ID && !(ONL.want && $('#b-hot') && $('#b-hot').checked);
+  box.hidden = !on; if (!on) { box.innerHTML = ''; return; }
+  if (RA.key && RA.key !== RA.size + '|' + RA.fac + '|' + raLimit()) raRoll(true);
+  const b = raGet(), lim = raLimit(), pv = $('#b-army-p').value, pb = pv ? findBuild(pv) : null;
+  const sizes = [['match', `Match my army (${sizeFor((pb && (pb.limit || pb.points)) || 2000).name})`]].concat(BATTLE_SIZES.map(s => [String(s.pts), `${s.name}, ${s.pts} pts`]));
+  const facs = raFactions();
+  const head = `<div class="ra-ctl"><label>Battle size<select id="ra-size">${sizes.map(([v, t]) => `<option value="${v}"${RA.size === v ? ' selected' : ''}>${escH(t)}</option>`).join('')}</select></label>`
+    + `<label>Faction<select id="ra-fac"><option value="">Any faction</option>${facs.map(f => `<option${RA.fac === f ? ' selected' : ''}>${escH(f)}</option>`).join('')}</select></label>`
+    + `<button type="button" class="btn primary" id="ra-roll">🎲 Re-roll</button></div>`;
+  let body = '';
+  if (RA.err || !b) body = `<div class="ra-msg">${escH(RA.err || 'No random army yet.')}</div>`;
+  else {
+    const g = RA.g, d = b.detachment, fd = dispOf(b);
+    body = `<div class="ra-sum"><b>${escH(b.chapter ? b.chapter + ' (' + b.faction + ')' : b.faction)}</b> · ${b.points} / ${lim} pts · ${plural(b.units.length, 'unit')}${d ? ` · <span>${escH((d.names || [d.name]).join(' + '))}</span>` : ''}${fd ? ' · ' + dispChip(fd) : ''}</div>`
+      + `<ol class="ra-list">${g.lines.map(l => `<li><span>${escH(l.name)}${l.lead.length ? ` <span class="ra-lead">+ ${escH(l.lead.join(' + '))}</span>` : ''}${l.enh.map(n => ` <span class="ra-enh">${escH(n)}</span>`).join('')}${l.warlord ? ' <span class="ra-wl">Warlord</span>' : ''}</span><small>${l.pts} pts</small></li>`).join('')}</ol>`
+      + (g.issues.length ? `<div class="ra-msg">⛔ ${escH(g.issues.join(' '))}</div>` : `<div class="ra-ok">✓ Passes the army builder's ${escH(sizeFor(lim).name)} muster check: points, Detachment Points, datasheet limits, Leaders and enhancements.</div>`)
+      + (b.points < lim * .85 ? `<div class="ra-note">${b.points} of ${lim} pts: a battle fields at most 12 units, so a big random army can come in under the limit.</div>` : '')
+      + `<div class="ra-note">You see the AI's list before you start. Re-roll for a new one; the army is not saved to your armies.</div>`;
+  }
+  box.innerHTML = head + body;
+  const after = () => { raPanel(); renderBattleLegal(); renderArmyLines(); fillDispSelects(); if (typeof paintUI === 'function') paintUI(); };
+  $('#ra-size').addEventListener('change', e => { RA.size = e.target.value; raRoll(true); after(); });
+  $('#ra-fac').addEventListener('change', e => { RA.fac = e.target.value; raRoll(true); after(); });
+  $('#ra-roll').addEventListener('click', () => { raRoll(true); after(); });
+}
 const detDp = (d, faction) => { if (!d) return 0; if (d.names && d.names.length > 1) return +d.dp || 0; const l = (typeof findDet === 'function' && faction) ? findDet(faction, d.name) : null; return +((l && l.dp) || d.dp) || 0; };
 const detName = b => { const d = b && b.detachment; const dp = d ? detDp(d, b.faction) : 0; return d && d.name ? `${(d.names || [d.name]).join(' + ')}${dp ? ` (${dp} DP)` : ''}` : (b && b.builtin ? '' : 'No detachment'); };
 /* ---- force dispositions ---- */
@@ -18194,6 +18587,7 @@ function oppRefresh() {
   const onl = !!(ONL.want && $('#b-hot') && $('#b-hot').checked), hot = !!($('#b-hot') && $('#b-hot').checked);
   $$('#b-opp button').forEach(b => b.classList.toggle('on', b.dataset.opp === 'online' ? onl : b.dataset.opp === 'hot' ? hot && !onl : !hot));
   { const la = $('#b-army-a-l'); if (la) la.style.display = onl ? 'none' : ''; const ld = $('#b-disp-a-l'); if (ld) ld.style.display = (onl || cpMenu) ? 'none' : ''; }
+  { const cs = $('#b-cpsec-l'); if (cs) cs.style.display = cpMenu && !onl ? '' : 'none'; }
   { const df = $('#b-diff-l'); if (df) df.style.display = hot ? 'none' : ''; const hc = $('#b-hcap-l'); if (hc) hc.style.display = onl ? 'none' : ''; fillHcap(hot); }
   const setLbl = (l, t) => { if (l && l.firstChild && l.firstChild.nodeType === 3) l.firstChild.nodeValue = t; };
   setLbl($('#b-army-p-l'), hot ? (cpMenu ? "Player 1's patrol" : "Player 1's army") : cpMenu ? 'Your patrol' : 'Your army (Imperial Forces)');
@@ -18202,6 +18596,7 @@ function oppRefresh() {
   const it = $('#b-intro'); if (it) it.textContent = onl ? 'Pick your ' + (cpMenu ? 'patrol' : 'army') + ', choose how you want to roll dice, then make an invitation code for your friend. They join from their own device.' : hot ? 'Pick ' + (cpMenu ? 'a patrol' : 'an army') + ' for each player, choose how you want to roll dice, then start. Player 1 sets up first; the app tells you when to pass the device.' : "Pick your army and the AI's, choose how you want to roll dice, then start. A step-by-step walkthrough of the battle setup follows.";
   setLbl($('#b-disp-p-l'), hot ? "Player 1's Force Disposition" : 'Your Force Disposition'); setLbl($('#b-disp-a-l'), hot ? "Player 2's Force Disposition" : 'AI Force Disposition');
   const nw = $('#b-new .sub'); if (nw) nw.textContent = onl ? 'Make an invitation code for your friend' : hot ? 'Start a two-player game on this device' : 'Start a new game with these armies';
+  try { raPanel(); } catch (e) { }
 }
 function refreshArmyUI() {
   $('#a-store').textContent = storeNote() + (Store.recovered ? ` Recovered ${plural(Store.recovered, 'army')} saved in this browser.`.replace('armys', 'armies') : '');
@@ -18236,7 +18631,7 @@ function refreshArmyUI() {
     $('#b-army-a').innerHTML = cpBuildOptions(CP_BUILDS.some(b => b.id === av) || av === 'cp-random' ? av : 'cp-random', true);
   } else {
     $('#b-army-p').innerHTML = buildOptions(findBuild(pv) && !CP_BUILDS.some(b => b.id === pv) ? pv : defaultBuildId(0));
-    $('#b-army-a').innerHTML = buildOptions(findBuild(av) && !CP_BUILDS.some(b => b.id === av) ? av : defaultBuildId(1));
+    $('#b-army-a').innerHTML = raOption(av === RA_ID) + buildOptions(av === RA_ID ? '' : findBuild(av) && !CP_BUILDS.some(b => b.id === av) ? av : defaultBuildId(1));
   }
   for (const id of ['#b-disp-p', '#b-disp-a']) { const l = $(id) && $(id).closest('label'); if (l) { l.hidden = cpMenu; l.style.display = cpMenu ? 'none' : ''; } }
   { const hl = $('#b-hot-l'); if (hl) hl.hidden = false; oppRefresh(); }
@@ -18245,6 +18640,7 @@ function refreshArmyUI() {
   fillDispSelects();
   fillLoaders();
   renderUnitCards();
+  try { raPanel(); } catch (e) { console.error(e); }
   renderLegal(); renderBattleLegal(); renderLibOverview(); renderArmyLines(); renderLibStatus(); try { renderAdvice(); } catch (e) { }
 }
 function selectBuild(id) {
@@ -18282,7 +18678,7 @@ function openRename(b) {
 function updateEditorHead() {
   const b = findBuild(A.editing);
   $('#a-title').textContent = b ? b.name : 'New army';
-  { const rb = $('#a-rename'); if (rb) rb.hidden = !b; const sc = $('#a-scheme'); if (sc) { const sch = b ? schemesOf(b.faction) : null, on = !!sch; sc.hidden = !on; if (on) { sc.innerHTML = Object.keys(sch).map(k => `<option value="${k}">${k}</option>`).join(''); sc.value = (b.scheme && sch[b.scheme]) ? b.scheme : Object.keys(sch)[0]; } } }
+  { const rb = $('#a-rename'); if (rb) rb.hidden = !b; const sc = $('#a-scheme'); if (sc) { const sch = b ? schemesOf(b.faction) : null, on = !!sch; sc.hidden = !on; if (on) { sc.innerHTML = Object.keys(sch).map(k => `<option value="${k}">${k}</option>`).join(''); { const cur = armyScheme(b); sc.value = (cur && sch[cur]) ? cur : Object.keys(sch)[0]; } } } }
   $('#a-sub').textContent = b ? (b.faction || '') : 'not saved yet';
   $('#a-det').innerHTML = detLineHtml(b);
   const adv = $('#a-adv'); if (adv) adv.open = !b;
@@ -20157,6 +20553,17 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(235,222,190,.35)'; ctx.fillText(text.toUpperCase(), p[0] + .6, p[1] - 1.4 + .8); ctx.fillStyle = '#231c12'; ctx.fillText(text.toUpperCase(), p[0], p[1] - 1.4); ctx.globalAlpha = 1; };
     const labels = [];
     const sel = G.sel && G.sel.placed ? G.sel : null;
+    /* objectives: the outline pulses in the colour of whoever controls it; contested or empty ones keep only the gold ring */
+    try {
+      if (BF3D.opt.objs && (G.stage === 'battle' || G.stage === 'over')) {
+        const k = objPulseStill() ? 1 : .5 + .5 * Math.cos(performance.now() / 1600 * 6.2832);
+        for (const o of OBJ) {
+          const c = controller(o); if (!c) continue;
+          const col = hotBlue(c) ? '#5b9bff' : '#ff5a4d', w = 2 + 1.6 * k, a = .35 + .6 * k;
+          if (o.poly) { path(o.poly.concat([o.poly[0]]).map(p => P(p[0], p[1], .14))); stroke(col, w, [], a); } else ring(o.x, o.y, OBJ_R, col, w, [], a, .14);
+        }
+      }
+    } catch (e) { }
     /* faction auras */
     try {
       for (const sd of ['player', 'ai']) if (dgFaction(sd) && G.stage === 'battle') for (const d of dgSources(sd)) ring(d.x, d.y, d.r + contRange(d), '#9acd50', 1.4, [7, 5], .55);
@@ -20354,7 +20761,16 @@ function gfxStatsText(Rn) {
   const q = Rn.q, fr = q.fr || [], avg = fr.length ? fr.reduce((a, b) => a + b, 0) / fr.length : 0, mx = fr.length ? Math.max(...fr) : 0;
   return (avg ? Math.round(1000 / avg) + ' fps \u00b7 ' + avg.toFixed(1) + ' ms (worst ' + mx.toFixed(0) + ')' : 'move the view to measure') + '\n' + Rn.cv.width + '\u00d7' + Rn.cv.height + ' \u00b7 scale ' + q.dpr.toFixed(2) + ' \u00b7 shadow ' + q.shadow + (q.ao ? ' \u00b7 AO' : '') + (q.bloom ? ' \u00b7 bloom' : '') + '\n' + ['low', 'standard', 'high'][q.level] + (q.auto ? ' (auto)' : '');
 }
-function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationFrame(() => { BF3D.raf = 0; if (!BF3D.on || !BF3D.map || !BF3D.dirty) return; BF3D.dirty = false; place(); try { BF3D.R.fades = bfFades(); } catch (e) { BF3D.R.fades = []; } try { BF3D.pulseOn = gfxPulse(BF3D.R); } catch (e) { BF3D.pulseOn = false; } BF3D.R.draw(BF3D.cam, BF3D.map.th.env); try { gfxSample(BF3D.R, performance.now()); gfxStatsEl(); } catch (e) { } try { overlay(); } catch (e) { console.error(e); } try { if (BF3D.pulseOn) { BF3D.dirty = true; kick(); } } catch (e) { } }); }
+const objPulseStill = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.hidden;
+/* redraws only the 2D overlay (about 30 times a second) while a controlled objective pulses in the 3D view */
+function objPulseTick() {
+  if (BF3D.objRaf) return;
+  const live = () => BF3D.on && BF3D.opt.objs && G && (G.stage === 'battle' || G.stage === 'over') && !objPulseStill() && OBJ.some(o => controller(o));
+  let last = 0;
+  const step = t => { if (!live()) { BF3D.objRaf = 0; return; } BF3D.objRaf = requestAnimationFrame(step); if (t - last < 33 || BF3D.raf) return; last = t; try { overlay(); } catch (e) { } };
+  if (live()) BF3D.objRaf = requestAnimationFrame(step);
+}
+function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationFrame(() => { BF3D.raf = 0; if (!BF3D.on || !BF3D.map || !BF3D.dirty) return; BF3D.dirty = false; place(); try { BF3D.R.fades = bfFades(); } catch (e) { BF3D.R.fades = []; } try { BF3D.pulseOn = gfxPulse(BF3D.R); } catch (e) { BF3D.pulseOn = false; } BF3D.R.draw(BF3D.cam, BF3D.map.th.env); try { gfxSample(BF3D.R, performance.now()); gfxStatsEl(); } catch (e) { } try { overlay(); } catch (e) { console.error(e); } try { if (BF3D.pulseOn) { BF3D.dirty = true; kick(); } } catch (e) { } try { objPulseTick(); } catch (e) { } }); }
   /* ---- dice trays and rolling: the game decides every result, the table only shows it ---- */
   const TW = 18, TD = 6.4, TOFF = 5.6;
   const TRAY = { get player() { return { x: BW / 2, z: BF3D.trayFlip ? -TOFF : BH + TOFF, w: TW, d: TD }; }, get ai() { return { x: BW / 2, z: BF3D.trayFlip ? BH + TOFF : -TOFF, w: TW, d: TD }; } };
@@ -24249,7 +24665,7 @@ const blobToDataUrl = blob => new Promise((res, rej) => { const r = new FileRead
 
 $('#a-save').addEventListener('click', () => saveArmy(false));
 $('#a-rename').addEventListener('click', () => { const b = findBuild(A.editing); if (b) openRename(b); });
-$('#a-scheme').addEventListener('change', async e => { const b = findBuild(A.editing); if (!b) return; b.scheme = e.target.value; try { await persistBuild(b); } catch (x) { } MODELS.sprDone = {}; $('#a-msgs').innerHTML = `<div class="ok">Tokens for ${escH(b.name)} will use the ${escH(b.scheme)} colours.</div>`; });
+$('#a-scheme').addEventListener('change', async e => { const b = findBuild(A.editing); if (!b) return; b.scheme = e.target.value; b.schemePicked = SM_FAM.includes(b.faction) ? e.target.value !== armyChapter(b) : undefined; try { await persistBuild(b); } catch (x) { } MODELS.sprDone = {}; $('#a-msgs').innerHTML = `<div class="ok">Tokens for ${escH(b.name)} will use the ${escH(b.scheme)} colours.</div>`; });
 $('#a-title').addEventListener('dblclick', () => { const b = findBuild(A.editing); if (b) openRename(b); });
 $('#a-copy').addEventListener('click', () => saveArmy(true));
 $('#a-del').addEventListener('click', () => deleteArmy());
@@ -26467,6 +26883,7 @@ async function saveRoster() {
   const b = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), faction: B.faction, chapter: B.chapter || undefined, name: (B.name || 'New army').trim(), rules: [], units, points: rosterPts(), limit: B.limit, updated: Date.now(),
     detachment: d ? snapDet(d) : null, detachments: curDets().length > 1 ? curDets().map(snapDet) : undefined };
   const prev = B.editId ? findBuild(B.editId) : null;
+  if (prev && prev.scheme && (prev.chapter || '') === (b.chapter || '')) { b.scheme = prev.scheme; if (prev.schemePicked) b.schemePicked = true; }
   if (prev) { b.id = prev.id; for (const nu of b.units) { const ou = (prev.units || []).find(x => x.ds === nu.ds && (x.leader ? x.leader.name : '') === (nu.leader ? nu.leader.name : '') && (x.imgId || x.imgData)); if (ou) { if (ou.imgId) nu.imgId = ou.imgId; if (ou.imgData) nu.imgData = ou.imgData; } } const ix = userBuilds.findIndex(x => x.id === prev.id); if (ix >= 0) userBuilds[ix] = b; else userBuilds.push(b); } else userBuilds.push(b);
   try { await persistBuild(b); } catch (e) { $('#a-msgs').innerHTML = '<div class="e">The army couldn\'t be saved right now.</div>'; }
   closeBuilder(); selectBuild(b.id);
@@ -27020,7 +27437,7 @@ const isSimAbility = a => !!(/^(one shot|fortification|firing deck\b.*|hover|ord
 const CORE_GAPS = [
   ['Battlefield and movement', [
     'Models are placed and measured one by one (range, engagement, objective control, cover and line of sight all go model to model), and a unit that ends its turn out of coherency loses the models that are out of it. Models are drawn at an estimated base size, because the datasheets do not list base sizes.',
-    'Official layouts: each of the 45 Event Companion layouts has the standard 16 footprints (4 large rectangles, 2 large triangles, 4 medium rectangles, 2 long lines, 4 short lines). The layout data gives only the outlines, so this app treats the long and short lines as light terrain (barricades, 1" high) and the rectangles and triangles as dense ruins (5" for large, 3" for medium, with a floor at 3" in the large ones). That split is an assumption based on the published footprint sizes; the app adds no random craters, rubble or crates. Each dense footprint is given wall sections with gaps (made once per layout, the same in 2D and 3D; the heights and gap positions are assumptions, with at least two vehicle-sized openings per ruin). Models other than INFANTRY, BEASTS, SWARM and MOBILE cross a wall only where it is 2\" or lower: they use a gap that fits their base or go around, and in a ruin without floors they may instead climb a wall at twice its height in movement. Walls are solid, so no base can end on one. Terrain follows the 11th edition categories: dense features (ruins) block sight and give cover, light features (barricades) give cover but block neither sight nor movement, and exposed features block nothing and give no cover. Each feature has a height. Battlefields you generate mix all three; the fixed mission layouts use dense ruins only. Infantry, Beasts, Swarm and Mobile units walk through dense features, other units pass only those 2" high or lower; taller ones without floors can be climbed over (their height up and down counts against the move) and ones with floors and ceilings must be gone around. Infantry, Beasts, Swarm, Fly and Monster units can climb to a floor at the end of a move (the climb counts against the move; the AI does it too) and get Plunging Fire from a floor of 3" or more. Terrain areas holding light or dense features are obscuring and give cover and Hidden. Not modelled: each feature has one height and one set of floors over its whole footprint, a unit has one floor for all its models, climbing during a charge or pile-in, and the exact rule for cover between models on different floors (it was not found in the published rules; the area rule applies on every floor). Right-click a terrain feature to read its rules, or a unit to see its datasheet and current state.',
+    'Official layouts: each of the 45 Event Companion layouts has the standard 16 footprints (4 large rectangles, 2 large triangles, 4 medium rectangles, 2 long lines, 4 short lines). The layout data gives only the outlines, so this app treats the long and short lines as light terrain (barricades, 1" high) and the rectangles and triangles as dense ruins (5" for large, 3" for medium, with a floor at 3" in the large ones). That split is an assumption based on the published footprint sizes; the app adds no random craters, rubble or crates. Each dense footprint is given wall sections with gaps (made once per layout, the same in 2D and 3D; the heights and gap positions are assumptions, with at least two vehicle-sized openings per ruin). Models other than INFANTRY, BEASTS, SWARM and MOBILE cross a wall only where it is 2\" or lower: they use a gap that fits their base or go around, and in a ruin without floors they may instead climb a wall at twice its height in movement. Walls are solid, so no base can end on one. Terrain follows the 11th edition categories: dense features (ruins) block movement for vehicles and monsters where taller than 2" and give cover, light features (barricades) give cover and do not block movement, and exposed features block nothing and give no cover. A terrain area holding a light or dense feature is obscuring: a sight line that crosses it is blocked unless one of the two models is in it, whatever the height of the walls or barricades (so the 1" barricade lines block sight across their footprint too). Each feature has a height. Battlefields you generate mix all three; the fixed mission layouts use dense ruins and light barricade lines. The ruin walls are mirrored between each pair of matching footprints, so both sides get the same openings. Infantry, Beasts, Swarm and Mobile units walk through dense features, other units pass only those 2" high or lower; taller ones without floors can be climbed over (their height up and down counts against the move) and ones with floors and ceilings must be gone around. Infantry, Beasts, Swarm, Fly and Monster units can climb to a floor at the end of a move (the climb counts against the move; the AI does it too) and get Plunging Fire from a floor of 3" or more. Terrain areas holding light or dense features are obscuring and give cover and Hidden. Not modelled: each feature has one height and one set of floors over its whole footprint, a unit has one floor for all its models, climbing during a charge or pile-in, and the exact rule for cover between models on different floors (it was not found in the published rules; the area rule applies on every floor). Right-click a terrain feature to read its rules, or a unit to see its datasheet and current state.',
     'Movement is blocked by enemy units and by tall dense terrain; units moving through friendly units, and moving up and down the surface of terrain, are not tracked.',
     'Line of sight is traced from token centre to token centre.',
     'Pile-in and consolidation: you move the models yourself, while the AI moves its units automatically. Overrun fights, engaging consolidation and objective consolidation are simulated.',
@@ -27056,11 +27473,11 @@ const CORE_GAPS = [
     'Command Re-roll covers advance and charge rolls (buttons) and hit, wound, save and damage rolls (a per-phase selector in the Stratagems panel that re-rolls the first failed die of the chosen kind and spends 1 CP). Hazard and number-of-attacks re-rolls are still not offered.',
     'Reaction-move stratagems are simulated for you (the AI does not use them; it does use its own unit-targeted detachment stratagems such as Tyranid protocols, and Fall Back, Heroic Intervention, Rapid Ingress, Explosives, Crushing Impact, Overwatch and Epic Challenge): Squad Tactics, Wind-Swift Evasion, Reactive Repositioning and Reactive Evasion after an AI unit ends a move; Evasive Repositioning after your unit is shot; Calculated Feint when the AI declares a charge; Purge by Sectors and Rigid Discipline at the end of the Fight phase; and Guerrilla Tactics, Anti-grav Surge and Orbital Teleportarium into Strategic Reserves after the AI\'s Fight phase. Rapid Gunnery, Heresy Undone and Adaptive Operations let a unit shoot or charge after falling back or advancing, or after starting an action. Heresy Undone\'s "auspex scanned targets only" limit is not enforced. Squad Tactics always uses D6 (the Tactical Doctrine 6" bonus is not applied).',
     'Epic Challenge is simulated: select a unit with an attached Character in Engagement Range during the Fight phase; the whole unit\'s melee gains Precision for the phase (the Character\'s attacks are not separated from the bodyguard\'s). The AI uses it on its own Characters.',
-    'Overwatch is limited to targets within 24" and cannot be fired by Titanic units; cover now applies to Infantry, Beasts and Swarm in a terrain area or not fully visible because of terrain, and units that stay in terrain without shooting can become Hidden (seen only within 15"). Smokescreen is offered at the start of the opponent\'s Shooting phase. Plunging Fire and Super-Heavy Walker movement are not simulated, and the fixed mission layouts only contain dense ruins.',
+    'Overwatch is limited to targets within 24" and cannot be fired by Titanic units; cover now applies to Infantry, Beasts and Swarm in a terrain area or not fully visible because of terrain, and units that stay in terrain without shooting can become Hidden (seen only within 15"). Smokescreen is offered at the start of the opponent\'s Shooting phase. Super-Heavy Walker movement is not simulated.',
     'Charge and Advance debuffs from abilities (Pinned, Shaken, Disrupted, Gravitational Field) are not simulated, and the AI does not use "shoot then move" abilities.'
   ]],
   ['Missions', [
-    'Primary missions follow the 11th-edition Mission Deck 2026-27 as published online; missions that need operation markers or actions score only their objective and kill parts, and the mission panel says what each one leaves out. Secondary mission cards are stand-ins with the same timing and caps as the real deck, not the real cards.',
+    'Primary missions follow the 11th-edition Mission Deck 2026-27 as published online; missions that need operation markers or actions score only their objective and kill parts, and the mission panel says what each one leaves out. Secondary missions are the 18 cards of the Mission Deck 2026-27, with its timing and caps; in Combat Patrol they are an optional house rule (off by default), since the official Combat Patrol mission has none.',
     'Deployment uses the Event Companion layout for each pairing of Force Dispositions where one exists (otherwise one of three built-in layouts). Mission twists and mission-specific rules are not used.',
     'Battles are fixed at five rounds on a 60" by 44" board.'
   ]],
