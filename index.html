@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.07-0039';
+  const VERSION = '2026.12.07-0110';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -486,7 +486,7 @@ const BDModels = (function () {
     [/poxbringer/, ANY, /^poxbringer/], [/sloppity|bilepiper/, ANY, /piper/], [/spoilpox/, ANY, /spoilpox/], [/slimux/, ANY, /slimux/], [/gnarlmaw/, ANY, /gnarlmaw/],
   ];
   /* every other faction: match the datasheet's words against the model names */
-  const ALIAS = [[[/^kairos/, ['lord of change', 'daemon prince of tzeentch']], /^angron/, ['daemon prince of khorne with wings', 'daemon prince of khorne', 'bloodthirster', 'daemon prince']], [/^skarbrand/, ['bloodthirster', 'daemon prince of khorne']], [/wolf guard terminator|wolf guard \w* ?terminator/, ['terminator']], [/battle leader|wolf lord|wolf guard|wolf priest|rune priest|njal|ragnar|logan|arjac|bjorn/, ['captain', 'lieutenant', 'primaris captain', 'chaplain']], [/sword brethren/, ['bladeguard veteran', 'crusader', 'primaris crusader', 'intercessor']], [/execrator|grimaldus|castellan|marshal|champion/, ['chaplain', 'captain']], [/terminator assault|assault terminator/, ['terminator']]];
+  const ALIAS = [[/^kairos/, ['lord of change', 'daemon prince of tzeentch']], [/^angron/, ['daemon prince of khorne with wings', 'daemon prince of khorne', 'bloodthirster', 'daemon prince']], [/^skarbrand/, ['bloodthirster', 'daemon prince of khorne']], [/wolf guard terminator|wolf guard \w* ?terminator/, ['terminator']], [/battle leader|wolf lord|wolf guard|wolf priest|rune priest|njal|ragnar|logan|arjac|bjorn/, ['captain', 'lieutenant', 'primaris captain', 'chaplain']], [/sword brethren/, ['bladeguard veteran', 'crusader', 'primaris crusader', 'intercessor']], [/execrator|grimaldus|castellan|marshal|champion/, ['chaplain', 'captain']], [/terminator assault|assault terminator/, ['terminator']]];
   const WEAKHEAD = new Set(['sword', 'assault', 'heavy', 'storm', 'death', 'great', 'grand', 'high', 'lord', 'chaos', 'plague', 'imperial']);
   const STOP = new Set(['squad', 'unit', 'the', 'of', 'with', 'w', 'and', 'model', 'models', 'a', 'in', 'on']);
   const toks = s => String(s || '').toLowerCase().replace(/armour/g, 'armor').replace(/\bwargear\b/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(w => w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
@@ -526,11 +526,94 @@ const BDModels = (function () {
     if (idx > 0 && idx % 4 === 3 && spec.length) return spec;
     return plain.length ? plain : p;
   }
-  function pick(ds, faction, key, idx, n, hi) { if (!index.length || get('on', '1') !== '1') return null; let p = pool(ds, faction); if (!p) return null; p = roleFilter(p, idx | 0, n | 0); const m = p[hash(String(key)) % p.length];
+  /* ---- Chapter paint: imported Space Marine kits come painted in whatever Chapter their maker chose (an Ultramarine here, a Blood Angel there).
+     A Space Marine army asks for its own Chapter: pick() prefers models named for that Chapter and skips ones named for another, and add() repaints
+     the armour of the rest. The armour is the model's main colour: the biggest band of one hue, or, on a model with no strong hue, a large black or
+     white area. Every pixel in that band takes the Chapter's plate colour at its own brightness, so shading and highlights stay. Gold trim, weapons,
+     skin and bases keep their paint. A model with no clear armour colour (bare metal, grey plastic) is left as it is. ---- */
+  const CHAP_RE = { 'Ultramarines': /ultramarine/, 'Imperial Fists': /imperial fist/, 'Blood Angels': /blood angel|sanguin|death company/, 'Dark Angels': /dark angel|deathwing|ravenwing/,
+    'White Scars': /white scar/, 'Raven Guard': /raven ?guard/, 'Iron Hands': /iron hand/, 'Space Wolves': /space wol|wulfen|fenris|blood claw|grey hunter|wolf guard/, 'Crimson Fists': /crimson fist/,
+    'Deathwatch': /deathwatch/, 'Salamanders': /salamander/, 'Black Templars': /black templar|crusader squad/ };
+  const chapOfName = s => { s = String(s || '').toLowerCase(); for (const c in CHAP_RE) if (CHAP_RE[c].test(s)) return c; return ''; };
+  const hueOf = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d <= 0) return 0; let h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
+  const hDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  /* each(cb) walks the model's colours (0..1); returns the armour band or null */
+  function armOf(each) {
+    const H = new Float64Array(36); let all = 0, dark = 0, light = 0;
+    each((r, g, b) => { all++; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx > 0 ? (mx - mn) / mx : 0; if (mx < .06) { dark++; return; }
+      if (s > .3 && mx > .12) H[Math.floor(hueOf(r, g, b) / 10) % 36]++; else if (s < .2) { if (mx < .24) dark++; else if (mx > .55) light++; } });
+    if (!all) return null; let bi = 0, bc = -1; for (let i = 0; i < 36; i++) { const c = H[(i + 35) % 36] + H[i] + H[(i + 1) % 36]; if (c > bc) { bc = c; bi = i; } }
+    let arm = null; const hs = bc / all, ds = dark / all, ls = light / all;
+    if (hs > .18 && hs >= ds && hs >= ls) { const a = H[(bi + 35) % 36], m = H[bi], c = H[(bi + 1) % 36]; arm = { kind: 'hue', h: (bi * 10 + 5 + (c - a) / Math.max(1, a + m + c) * 10 + 360) % 360 }; }
+    else if (ds > .3 && ds >= ls) arm = { kind: 'dark' }; else if (ls > .3) arm = { kind: 'light' }; else return null;
+    const vs = []; each((r, g, b) => { if (wOf(arm, r, g, b) > .9 && vs.length < 20000) vs.push(Math.max(r, g, b)); });
+    if (vs.length < 8) return null; vs.sort((x, y) => x - y); arm.v = Math.max(.04, vs[vs.length >> 1]); return arm;
+  }
+  /* how much a colour belongs to the armour band: 1 inside, fading to 0 at its edge */
+  function wOf(arm, r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx > 0 ? (mx - mn) / mx : 0, ramp = (x, a, z) => x <= a ? 0 : x >= z ? 1 : (x - a) / (z - a);
+    if (arm.kind === 'hue') { if (mx < .04) return 0; const dh = hDist(hueOf(r, g, b), arm.h); return (1 - ramp(dh, 18, 32)) * ramp(s, .16, .3); }
+    if (arm.kind === 'dark') return (1 - ramp(mx, .26, .38)) * (1 - ramp(s, .22, .34));
+    return ramp(mx, .45, .57) * (1 - ramp(s, .18, .3));
+  }
+  /* paint = { key, chap, plate:[r,g,b] 0..255 }: is this model's armour already that colour? */
+  function sameAsPaint(arm, t) {
+    const mx = Math.max(...t), mn = Math.min(...t), s = mx > 0 ? (mx - mn) / mx : 0;
+    if (arm.kind === 'hue') return s > .3 && mx > .15 && hDist(hueOf(t[0], t[1], t[2]), arm.h) < 20 && Math.abs(mx - arm.v) < .35;
+    if (arm.kind === 'dark') return mx < .3 && s < .3; return mx > .6 && s < .2;
+  }
+  function repaint(arm, t, r, g, b, out) {
+    const w = wOf(arm, r, g, b); if (w <= 0) { out[0] = r; out[1] = g; out[2] = b; return; }
+    const k = Math.min(2.2, Math.max(.2, Math.max(r, g, b) / arm.v)), lift = k > 1 ? (k - 1) * .35 : 0;
+    for (let c = 0; c < 3; c++) { const n = Math.min(1, t[c] * Math.min(k, 1.25) + lift * (1 - t[c]) * .6); out[c] = (c === 0 ? r : c === 1 ? g : b) * (1 - w) + n * w; }
+  }
+  const paintOn = () => get('chappaint', '1') === '1';
+  const tgt = p => p.plate.map(v => Math.max(0, Math.min(255, v)) / 255);
+  /* vertex-colour figures: analyse once, keep one repainted copy per paint */
+  function figArm(fig) {
+    if (fig._arm !== undefined) return fig._arm;
+    const vparts = fig.parts.filter(g => g.C), tparts = fig.parts.filter(g => g.img);
+    if (vparts.length) return (fig._arm = armOf(cb => { for (const g of vparts) { const C = g.C, st = Math.max(1, Math.floor(C.length / 3 / 6000)) * 3; for (let i = 0; i < C.length; i += st) cb(C[i], C[i + 1], C[i + 2]); } }));
+    const px = []; for (const im of new Set(tparts.map(g => g.img))) { try { const S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, S, S); px.push(x.getImageData(0, 0, S, S).data); } catch (e) { } }
+    return (fig._arm = px.length ? armOf(cb => { for (const d of px) for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 8) cb(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255); }) : null);
+  }
+  const TXP = new WeakMap();
+  function paintImg(img, arm, t, key) {
+    let m = TXP.get(img); if (!m) TXP.set(img, m = new Map()); if (m.has(key)) return m.get(key);
+    let res = img; try {
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+      const id = x.getImageData(0, 0, cv.width, cv.height), d = id.data, o = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) { repaint(arm, t, d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, o); d[i] = o[0] * 255; d[i + 1] = o[1] * 255; d[i + 2] = o[2] * 255; }
+      x.putImageData(id, 0, 0); res = cv;
+    } catch (e) { }
+    if (m.size > 12) m.delete(m.keys().next().value); m.set(key, res); return res;
+  }
+  /* the figure as it should be drawn for this paint (the same object when nothing changes) */
+  function painted(fig, paint) {
+    if (!paint || !paint.plate || !paintOn() || !fig) return fig;
+    const own = chapOfName(fig.name); if (own && own === paint.chap && !paint.custom) return fig;
+    const arm = figArm(fig), t = tgt(paint); if (!arm || sameAsPaint(arm, t)) return fig;
+    const key = paint.key || t.join(','); fig._pc = fig._pc || new Map(); let f = fig._pc.get(key); if (f) return f;
+    const o = [0, 0, 0];
+    f = { name: fig.name, parts: fig.parts.map(g => {
+      if (g.img) return Object.assign({}, g, { img: paintImg(g.img, arm, t, key) });
+      const C = new Float32Array(g.C.length); for (let i = 0; i < C.length; i += 3) { repaint(arm, t, g.C[i], g.C[i + 1], g.C[i + 2], o); C[i] = o[0]; C[i + 1] = o[1]; C[i + 2] = o[2]; }
+      return Object.assign({}, g, { C, CL: null, CLg: 0 });
+    }) };
+    if (fig._pc.size > 6) fig._pc.delete(fig._pc.keys().next().value); fig._pc.set(key, f); return f;
+  }
+  /* a Chapter army: models named for that Chapter first; never ones named for another Chapter while any others fit */
+  function chapFilter(p, chap) {
+    if (!chap || !CHAP_RE[chap] || !p || p.length < 2) return p;
+    const of = f => chapOfName(f.name) || chapOfName(f.faction), mine = p.filter(f => of(f) === chap); if (mine.length) return mine;
+    const neutral = p.filter(f => !of(f)); return neutral.length ? neutral : p;
+  }
+  function pick(ds, faction, key, idx, n, hi, paint) { if (!index.length || get('on', '1') !== '1') return null; let p = pool(ds, faction); if (!p) return null; if (paint && paint.chap && paintOn()) p = chapFilter(p, paint.chap); p = roleFilter(p, idx | 0, n | 0); const m = p[hash(String(key)) % p.length];
     /* battle: use the richer copy while the scene stays within a triangle budget (so a big army never stalls the redraw); the standard copy fills in until it has loaded */
     if (hi && m.hi && hiLeft >= m.hi) { const f = fetchFig(m, true); if (f) { hiLeft -= m.hi; return f; } }
     const f0 = fetchFig(m) || cache.get(m.key) || null; if (f0 && !figOf.has(f0)) figOf.set(f0, m); return f0; }
-  function add(mb, fig, x, y, z, yaw) {
+  function add(mb, fig, x, y, z, yaw, paint) {
+    fig = painted(fig, paint);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     /* the texture colours are screen (sRGB) values but the renderer lights in linear light, like the built-in figures: convert once and keep both copies, so the models keep their painted colours instead of washing out pale */
     const gm = typeof BF_LIN !== 'undefined' && BF_LIN.on ? (BF_LIN.g || 2.2) : 1;
@@ -586,7 +669,7 @@ const BDModels = (function () {
   }
   async function clearAll() { const d = await idbOpen(); const t = tx(d, ['figs', 'index'], 'readwrite'); t.objectStore('figs').clear(); t.objectStore('index').clear(); await done(t); d.close(); index = []; cache.clear(); poolCache.clear(); ping(); }
   const factions = () => { const c = {}; for (const m of index) c[m.faction] = (c[m.faction] || 0) + 1; return c; };
-  return { search: q => { q = String(q || '').toLowerCase().trim(); if (!q) return []; return index.filter(f => (String(f.name) + ' ' + String(f.faction)).toLowerCase().includes(q)).slice(0, 40).map(f => ({ faction: f.faction, name: f.name, np: f.np || 0, tris: f.tris, hi: f.hi || 0, tx: !!f.htx, skip: f.skip || 0, h: f.h })); }, debug: (ds, fac) => { const t = toks(ds).filter(w => w.length > 3)[0] || toks(ds)[0] || '', hits = index.filter(f => toks(f.name).some(w => w === t || w.includes(t))); const mine = index.filter(f => String(f.faction).toLowerCase() === String(fac).toLowerCase()); return 'faction has ' + mine.length + ' models' + (mine.length ? ' (tallest ' + Math.max(...mine.map(f => f.h)).toFixed(2) + ')' : '') + '; name hits for "' + t + '": ' + (hits.length ? hits.slice(0, 3).map(f => f.faction + ': ' + f.name + ' h=' + f.h.toFixed(2)).join(' | ') : 'none'); }, variants: (ds, fac) => pool(ds, fac) || [], fig: m => fetchFig(m) || cache.get(m.key) || null, why: (ds, fac) => { const p = pool(ds, fac); return p ? p.map(f => f.faction + ': ' + f.name) : 'no match among ' + index.length + ' models'; }, load, pick, add, scan, importFactions, clearAll, factions, on: () => index.length > 0 && get('on', '1') === '1', count: () => index.length, get, set, reprep: async () => { cache.clear(); hiOrder.length = 0; poolCache.clear(); ping(); }, upgrade, frame, hiCount: () => index.filter(m => m.hi).length, texCount: () => index.filter(m => m.htx).length, hiTris: () => index.reduce((n, m) => n + (m.hi || 0), 0) };
+  return { search: q => { q = String(q || '').toLowerCase().trim(); if (!q) return []; return index.filter(f => (String(f.name) + ' ' + String(f.faction)).toLowerCase().includes(q)).slice(0, 40).map(f => ({ faction: f.faction, name: f.name, np: f.np || 0, tris: f.tris, hi: f.hi || 0, tx: !!f.htx, skip: f.skip || 0, h: f.h })); }, debug: (ds, fac) => { const t = toks(ds).filter(w => w.length > 3)[0] || toks(ds)[0] || '', hits = index.filter(f => toks(f.name).some(w => w === t || w.includes(t))); const mine = index.filter(f => String(f.faction).toLowerCase() === String(fac).toLowerCase()); return 'faction has ' + mine.length + ' models' + (mine.length ? ' (tallest ' + Math.max(...mine.map(f => f.h)).toFixed(2) + ')' : '') + '; name hits for "' + t + '": ' + (hits.length ? hits.slice(0, 3).map(f => f.faction + ': ' + f.name + ' h=' + f.h.toFixed(2)).join(' | ') : 'none'); }, variants: (ds, fac) => pool(ds, fac) || [], fig: m => fetchFig(m) || cache.get(m.key) || null, why: (ds, fac) => { const p = pool(ds, fac); return p ? p.map(f => f.faction + ': ' + f.name) : 'no match among ' + index.length + ' models'; }, load, pick, add, painted, chapOfName, scan, importFactions, clearAll, factions, on: () => index.length > 0 && get('on', '1') === '1', count: () => index.length, get, set, reprep: async () => { cache.clear(); hiOrder.length = 0; poolCache.clear(); ping(); }, upgrade, frame, hiCount: () => index.filter(m => m.hi).length, texCount: () => index.filter(m => m.htx).length, hiTris: () => index.reduce((n, m) => n + (m.hi || 0), 0) };
 })();
 window.BDModels = BDModels; window.MODELIMP = MODELIMP;
 
@@ -2583,6 +2666,7 @@ Unit: Big Walker | models 1 | M 8 | T 10 | Sv 2 | Inv 5 | W 12 | Ld 6 | OC 4 | s
       <div class="set-row"><div><b>Cogitator interface</b><span class="muted">The green-phosphor data-slate look across the whole app. Turn it off to go back to the classic light and dark look.</span></div><button type="button" class="chip-btn" id="look-toggle" aria-pressed="true" data-tip="Cogitator interface on or off."><span class="ico" aria-hidden="true">🖥️</span><span class="lbl">Cogitator</span></button></div>
       <div class="set-row"><div><b>Atmosphere</b><span class="muted">Grimdark look: grain, vignette, riveted panels and a scarred battlefield.</span></div><button type="button" class="chip-btn" id="atmo-toggle" aria-pressed="true" data-tip="Grimdark look: grain, vignette, riveted panels and a scarred battlefield."><span class="ico" aria-hidden="true">🌫️</span><span class="lbl">Atmosphere</span></button></div>
       <div class="set-row"><div><b>Imported 3D model colour</b><span class="muted">If your imported models look washed out or pale, turn this up. It changes how their texture colours are lit, in the 3D battle, the datasheet preview and the army builder.</span></div><select id="set-modelcol"><option value="off">Off (original)</option><option value="medium">Medium</option><option value="full">Full</option></select></div>
+      <div class="set-row"><div><b>Imported Space Marines wear their Chapter colours</b><span class="muted">Imported 3D Space Marines come painted in whatever Chapter their maker chose. On: a Space Marine army uses models named for its own Chapter where it has them, and repaints the armour of the rest in its Chapter colour (or the colours you picked in the army editor). Trim, weapons and bases keep their paint. Off: every model keeps its original paint.</span></div><label class="set-check"><input type="checkbox" id="set-chappaint" checked> <span>On</span></label></div>
       <div class="set-row"><div><b>3D true-colour lighting</b><span class="muted">Neutral lighting on the 3D table so painted colours read true. Off gives the moody tinted lighting of each map theme.</span></div><label class="set-check"><input type="checkbox" id="set-truecol" checked> <span>On</span></label></div>
     </div>
     <div class="set-sec" id="set-board">
@@ -16713,6 +16797,15 @@ function paintOver(u, base) {
   } catch (e) { return base; }
 }
 const miniPalOf = u => paintOver(u, miniPalBase(u));
+/* imported 3D models (tools/bd-models.js) are painted by their maker; a Space Marine army asks them for its Chapter's armour, and any army with its own paint (army editor) asks for that plate colour */
+function bdPaintOf(u) {
+  try {
+    if (!u) return null; const f = miniFactionOf(u), pal = miniPalOf(u); if (!pal || !pal.plate) return null;
+    const custom = /^custom/.test(pal.name || '');
+    if (SM_FAM.includes(f)) { const sc = miniSchemeOf(u), chap = sc && SM_SCHEMES[sc] ? sc : SM_SCHEMES[f] && f !== 'Space Marines' ? f : u.side ? 'Ultramarines' : ''; if (!chap) return custom ? { chap: '', plate: pal.plate, custom, key: 'custom|' + pal.plate.join(',') } : null; return { chap: chap === 'Space Marines' ? '' : chap, plate: pal.plate, custom, key: chap + '|' + pal.plate.join(',') }; }
+    return custom ? { chap: '', plate: pal.plate, custom, key: 'custom|' + pal.plate.join(',') } : null;
+  } catch (e) { return null; }
+}
 const miniPalBase = u => { const f = miniFactionOf(u); if (SM_FAM.includes(f)) { const sc = miniSchemeOf(u); if (sc && SM_SCHEMES[sc]) return SM_SCHEMES[sc]; if (SM_SCHEMES[f]) return SM_SCHEMES[f]; if (!MINI_PAL[f]) return SM_SCHEMES['Ultramarines']; } else if (f === 'Tyranids') { const sc = miniSchemeOf(u); if (sc && NID_SCHEMES[sc]) return NID_SCHEMES[sc]; } else if (XN_SCHEMES[f]) { const sc = miniSchemeOf(u); if (sc && XN_SCHEMES[f][sc]) return XN_SCHEMES[f][sc]; } return MINI_PAL[f] || null; };
 const schemesOf = fac => SM_FAM.includes(fac) ? SM_SCHEMES : fac === 'Tyranids' ? NID_SCHEMES : XN_SCHEMES[fac] || null;
 const MINI_MID = {}, MINI_TAB = { t: null, c: null, m: null, r: null, w: null, e: null };
@@ -21147,8 +21240,8 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
       let drawn = 0;
       if (u.mods && u.mods.length) for (const m of u.mods) {
         const sp = (S && mu === u && !S.fresh) ? S.pos.get(m.id) : null, p = sp ? { x: sp.x, y: sp.y, e: elevOf(u) } : { x: u.x + m.dx, y: u.y + m.dy, e: elevOf(u) }, rv = sp ? (S.rot.get(m.id) || 0) : (m.rot || 0), sh = shAt(m, p, sp ? rv : undefined), a = m.leader ? lArchOf(u, m, larch) : arch; occ.push({ x: p.x, y: p.y, r: ((sh.hw || sh.hh) ? Math.max(sh.hw, sh.hh || 0) + (sh.rho || 0) : m.r) + .12 });
-        const _rf = (window.BDModels && BDModels.on()) ? BDModels.pick(m.leader && u.leader ? ((leadersOf(u)[m.lid || 0] || u.leader).ds || (leadersOf(u)[m.lid || 0] || u.leader).name) : (u.ds || u.name), miniFactionOf(u), u.id + ':' + m.id, m.leader ? 0 : u.mods.indexOf(m) , m.leader ? 1 : u.mods.length, true) : null;
-        if (_rf) { const hull0 = !!(sh.hw || sh.hh), gy0 = (H(p.x, p.y) + (p.e || 0)), fa0 = (m.face !== undefined ? m.face : (u.face !== undefined ? u.face : face)) + rv; BDModels.add(mb, _rf, p.x, gy0, p.y, hull0 ? 1.5708 - (sh.rot || 0) : 1.5708 - fa0); if (!hull0 && BF3D.rot && BF3D.rot.has(m)) arrow(mb, p.x, gy0, p.y, fa0, m.r);
+        const _rf = (window.BDModels && BDModels.on()) ? BDModels.pick(m.leader && u.leader ? ((leadersOf(u)[m.lid || 0] || u.leader).ds || (leadersOf(u)[m.lid || 0] || u.leader).name) : (u.ds || u.name), miniFactionOf(u), u.id + ':' + m.id, m.leader ? 0 : u.mods.indexOf(m) , m.leader ? 1 : u.mods.length, true, bdPaintOf(u)) : null;
+        if (_rf) { const hull0 = !!(sh.hw || sh.hh), gy0 = (H(p.x, p.y) + (p.e || 0)), fa0 = (m.face !== undefined ? m.face : (u.face !== undefined ? u.face : face)) + rv; BDModels.add(mb, _rf, p.x, gy0, p.y, hull0 ? 1.5708 - (sh.rot || 0) : 1.5708 - fa0, bdPaintOf(u)); if (!hull0 && BF3D.rot && BF3D.rot.has(m)) arrow(mb, p.x, gy0, p.y, fa0, m.r);
           const rc = (S && mu === u && bad.has(m.id)) ? [1, .25, .2] : (S && mu === u && S.sel.has(m.id)) ? [1, .82, .3] : (SIDEC[side] || [1, 1, 1]);
           if (!hull0) ringB(mb, p.x, gy0 + .13, p.y, m.r, rc, 24); else ring(mb, p.x, gy0 + .13, p.y, Math.max(sh.hw, sh.hh || 0) + sh.rho - .05, Math.max(sh.hw, sh.hh || 0) + sh.rho + .06, SIDEC[side] || [1, 1, 1], 32); drawn++; continue; }
         if (!a) { generic(p, m, sh, side, S && mu === u && S.sel.has(m.id)); drawn++; continue; }
@@ -21183,7 +21276,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
         const u = sl.u, mm = u.mods && u.mods.length ? (u.mods.find(q => !q.leader) || u.mods[0]) : null, pal = miniPalOf(u), cols = palColours(pal), sc0 = SIDEC[side] || [1, 1, 1], r = mm ? Math.min(1.2, mm.r || .6) : .6;
         let sh = null; try { sh = mm ? shAt(mm, { x: sl.x, y: sl.z }, 0) : null; } catch (e) { }
         const hull = !!(sh && (sh.hw || sh.hh)); let done = false;
-        if (!hull && window.BDModels && BDModels.on && BDModels.on() && mm) { try { const rf = BDModels.pick(u.ds || u.name, miniFactionOf(u), u.id + ':' + mm.id, 0, 1, true); if (rf) { BDModels.add(mb, rf, sl.x, y0, sl.z, 1.5708 - face); done = true; } } catch (e) { } }
+        if (!hull && window.BDModels && BDModels.on && BDModels.on() && mm) { try { const bp = bdPaintOf(u), rf = BDModels.pick(u.ds || u.name, miniFactionOf(u), u.id + ':' + mm.id, 0, 1, true, bp); if (rf) { BDModels.add(mb, rf, sl.x, y0, sl.z, 1.5708 - face, bp); done = true; } } catch (e) { } }
         if (!done && !hull && MINI.on) {
           let k = miniArchOf(u.ds || u.name, miniFactionOf(u)); if (k && (k === 'blightlord' || POSE_FAMILIES[k])) { try { k = miniPoses(k, 2)[0]; } catch (e) { } }
           if (k && MINI_ARCH[k]) { try { addFig(mb, figOf(k, true), cols, sl.x, y0, sl.z, r / .98, 1.5708 - face); done = true; } catch (e) { } }
@@ -21214,8 +21307,8 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
     let ext = 0, any = 0;
     list.forEach((m, i) => {
       const x = spots[i][0] * k, z = spots[i][1] * k, yaw = ((i * 47) % 31 - 15) * Math.PI / 180; ext = Math.max(ext, Math.hypot(x, z) + r);
-      const rf = (window.BDModels && BDModels.on()) ? BDModels.pick(m.ds, fac, key + ':' + i, m.lead ? 0 : i, total, false) : null;
-      if (rf) { BDModels.add(mb, rf, x, 0, z, yaw); any++; return; }
+      const bp = typeof bdPaintOf === 'function' ? bdPaintOf(u) : null, rf = (window.BDModels && BDModels.on()) ? BDModels.pick(m.ds, fac, key + ':' + i, m.lead ? 0 : i, total, false, bp) : null;
+      if (rf) { BDModels.add(mb, rf, x, 0, z, yaw, bp); any++; return; }
       let a = m.lead ? (MINI.on ? miniArchOf(m.ds, fac) : null) : arch; if (!a) return;
       const kk = m.lead ? a : (poses ? poses[(m.bi || 0) % poses.length] : a); if (!MINI_ARCH[kk]) return;
       let fig; try { fig = figOf(kk, lo); } catch (e) { return; } addFig(mb, fig, cols, x, 0, z, r / .98, yaw); any++;
@@ -28650,6 +28743,7 @@ async function keepAwake() {
   const a = $('#set-modelcol'), c = $('#set-truecol');
   if (a) { a.value = bfModelColourVal(); a.addEventListener('change', e => bfSetModelColour(e.target.value)); }
   if (c) { c.checked = BF_NEU.on; c.addEventListener('change', e => bfSetTrueColour(e.target.checked)); }
+  const cp = $('#set-chappaint'); if (cp) { const get = () => !window.BDModels || BDModels.get('chappaint', '1') === '1'; cp.checked = get(); cp.addEventListener('change', e => { if (window.BDModels) BDModels.set('chappaint', e.target.checked ? '1' : '0'); try { if (typeof BF3D !== 'undefined') BF3D.dirty = true; window.dispatchEvent(new Event('bd-models-changed')); } catch (x) { } }); }
   window.addEventListener('bd-colour-changed', () => { if (a) a.value = bfModelColourVal(); if (c) c.checked = BF_NEU.on; });
 })();
 (function initModelSettings() { const c = $('#set-models'), sn = $('#set-snap'); if (c) { c.checked = MODELS.on; c.addEventListener('change', e => setModelsOn(e.target.checked)); } if (sn) { sn.value = MODELS.snap ? 'snap' : 'flag'; sn.addEventListener('change', e => setSnapMode(e.target.value === 'snap')); } const am = $('#set-aimodels'); if (am) { am.checked = MODELS.aiModels; am.addEventListener('change', e => { MODELS.aiModels = e.target.checked; try { localStorage.setItem('battleDrill.aiModels', e.target.checked ? 'on' : 'off'); } catch (x) { } }); } const cl = $('#set-close'); if (cl) { cl.value = MODELS.manualClose ? 'manual' : 'auto'; cl.addEventListener('change', e => { MODELS.manualClose = e.target.value === 'manual'; try { localStorage.setItem('battleDrill.manualClose', e.target.value); } catch (x) { } }); } })();
