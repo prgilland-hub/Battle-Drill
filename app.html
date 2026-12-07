@@ -1622,7 +1622,7 @@ html[data-look="cog"] .muted{color:var(--muted)}
         <summary>What's simulated and what's simplified</summary>
         <ul>
           <li>The full sequence: mission, Attacker and Defender, secondary choice, battle formations and reserves, alternating deployment, first-turn roll-off, scout moves, then five battle rounds with every phase.</li>
-          <li>Primary missions follow the 11th-edition Mission Deck 2026-27 as published online (check them against your cards; the ones that need operation markers or actions score only their objective and kill parts, and the card says what is missing). Secondary missions are still stand-ins shaped like the real deck (capped at 15 VP per turn, fixed cards at 20 VP each).</li>
+          <li>Primary missions follow the 11th-edition Mission Deck 2026-27 as published online (check them against your cards; the ones that need operation markers or actions score only their objective and kill parts, and the card says what is missing). Secondary missions are the 18 cards of the same Mission Deck (Tactical or Fixed, at most 15 VP a round and 45 a battle, Fixed cards up to 20 VP each); hover any card for how to score it. Combat Patrol has no secondaries in the official rules; a setup switch adds them as a house rule.</li>
           <li>Core stratagems work for you and some for the AI: Command Re-roll (advance, charge, hit, wound, save and damage rolls), Insane Bravery (before the roll), Fire Overwatch, Rapid Ingress, Explosives, Smokescreen, Heroic Intervention, Counter-offensive and Crushing Impact. Epic Challenge works for you but not the AI. Faction stratagems are only partly simulated.</li>
           <li>With Individual models on (Settings), every model has its own base and distances are measured from model to model; with it off, each unit is one round token. Engagement range is 2". Sight is traced centre to centre; ruins block it and give cover (-1 BS) to units inside.</li>
           <li>Pile-ins and consolidation move automatically. Transports and Firing Deck are simulated; some consolidation and pistol edge cases are left out.</li>
@@ -1645,6 +1645,7 @@ html[data-look="cog"] .muted{color:var(--muted)}
         <div id="b-rand" class="ra-box" hidden></div>
         <label id="b-disp-p-l">Your Force Disposition<select id="b-disp-p"><option value="auto">From my army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
         <label id="b-disp-a-l">AI Force Disposition<select id="b-disp-a"><option value="auto">From the AI army's detachment</option><option value="take and hold">Take and Hold</option><option value="purge the foe">Purge the Foe</option><option value="disruption">Disruption</option><option value="reconnaissance">Reconnaissance</option><option value="priority assets">Priority Assets</option></select></label>
+        <label id="b-cpsec-l" style="display:none" data-tip="The 11th-edition Combat Patrol mission has no secondary missions: each patrol scores only its own mission. Switch this on to add the 18 cards of the Mission Deck 2026-27 (Tactical or Fixed, at most 15 VP a round and 45 a battle) as a house rule.">Secondary missions<select id="b-cpsec"><option value="off">None (official Combat Patrol rules)</option><option value="deck">Mission Deck secondaries (house rule)</option></select></label>
         <label id="b-diff-l">AI difficulty<select id="b-diff"><option value="recruit">Recruit: makes frequent mistakes</option><option value="trained">Trained: the odd mistake</option><option value="standard" selected>Standard: the normal AI</option><option value="veteran">Veteran: 5 VP head start</option><option value="warlord">Warlord: 10 VP head start</option></select></label>
         <label id="b-hcap-l">Handicap (to even out a mismatch)<select id="b-hcap"><option value="none">None</option></select></label>
         <label>Battlefield layout<select id="b-deploy"><option value="random">Random (A, B or C)</option><option value="A">Layout A</option><option value="B">Layout B</option><option value="C">Layout C</option></select></label>
@@ -5764,59 +5765,61 @@ function secQuarters(side) {   /* table quarters holding a qualifying unit wholl
 const secStart = u => u.start || u.models || 1;
 const SEC_NML_OBJ = () => OBJ.filter(o => o.name !== 'Your home' && o.name !== 'AI home');
 const SECONDARIES = [
-  { id: 'noprisoners', name: 'No Prisoners', when: 'turn', text: 'End of a turn: 2 VP per enemy unit you destroyed this turn (max 5 VP).',
+  { id: 'noprisoners', name: 'No Prisoners', when: 'turn', scored: "End of either player's turn", how: "Destroy enemy units. Each one destroyed in a turn (yours or your opponent's) is 2 VP, so finishing off two or three weakened units in one turn maxes it out.", text: 'End of a turn: 2 VP per enemy unit you destroyed this turn (max 5 VP).',
     score: (s, c) => Math.min(5, 2 * c.killed.length) },
-  { id: 'overwhelming', name: 'Overwhelming Force', when: 'turn', text: 'End of a turn: 3 VP per enemy unit destroyed this turn that started the turn within range of an objective (max 5 VP).',
+  { id: 'overwhelming', name: 'Overwhelming Force', when: 'turn', scored: "End of either player's turn", how: 'Destroy enemy units that were standing on an objective when the turn began. Shoot or charge the enemy objective holders; two kills of that kind max it out.', text: 'End of a turn: 3 VP per enemy unit destroyed this turn that started the turn within range of an objective (max 5 VP).',
     score: (s, c) => Math.min(5, 3 * c.killed.filter(u => u._objStart).length) },
-  { id: 'plunder', name: 'Plunder', when: 'own', action: true, text: 'Action (Shooting phase): one of your units within a terrain area that is not in your territory plunders it (once per turn, done at once). End of your turn: 5 VP if a terrain area was plundered this turn. When drawn: if Cleanse is active for you, you may draw a replacement.',
+  { id: 'plunder', name: 'Plunder', when: 'own', action: true, scored: 'End of your turn', how: 'In your Shooting phase, move a unit (that did not Advance or Fall Back and is not in combat) into a terrain area outside your own half of the board and use its action instead of shooting. It plunders at once: 5 VP at the end of the turn.', text: 'Action (Shooting phase): one of your units within a terrain area that is not in your territory plunders it (once per turn, done at once). End of your turn: 5 VP if a terrain area was plundered this turn. When drawn: if Cleanse is active for you, you may draw a replacement.',
     onDraw: (s, S) => S.hand.some(x => x.id === 'cleanse') ? 'replace' : '', score: (s, c) => c.plundered ? 5 : 0 },
-  { id: 'might', name: 'Display of Might', when: 'turn', text: 'End of your turn: 2 VP if you have more qualifying units wholly in No Man\'s Land than your opponent. End of your opponent\'s turn: 5 VP on the same condition. (Units that are Aircraft or Battle-shocked don\'t count.)',
+  { id: 'might', name: 'Display of Might', when: 'turn', scored: "End of either player's turn", how: "Have more units than your opponent wholly in No Man's Land (the space outside both deployment zones). Pays 2 VP at the end of your turn and 5 VP at the end of theirs, so park sturdy units in the middle where they survive the enemy turn.", text: 'End of your turn: 2 VP if you have more qualifying units wholly in No Man\'s Land than your opponent. End of your opponent\'s turn: 5 VP on the same condition. (Units that are Aircraft or Battle-shocked don\'t count.)',
     score: (s, c) => { const n = aliveSide(s).filter(u => secQual(u) && secInNML(u)).length, m = aliveSide(other(s)).filter(u => secQual(u) && secInNML(u)).length; return n > m ? (c.own ? 2 : 5) : 0; } },
-  { id: 'outflank', name: 'Outflank', when: 'own', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 6" of a battlefield edge and not within your territory. 5 VP instead if two or more are within 6" of opposite edges and at least one of them is outside your territory.',
+  { id: 'outflank', name: 'Outflank', when: 'own', scored: 'End of your turn', how: 'Move a unit within 6" of a board edge outside your own half for 3 VP. Put units within 6" of two opposite edges (one of them outside your half) for 5 VP. Fast units on the flanks do this best.', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 6" of a battlefield edge and not within your territory. 5 VP instead if two or more are within 6" of opposite edges and at least one of them is outside your territory.',
     score: s => {
       const us = aliveSide(s).filter(secQual), near = us.filter(u => { const e = secEdgeD(u); return Math.min(e.w, e.e, e.n, e.s) <= 6; });
       if (!near.some(u => !secInOwnTerr(u, s))) return 0;
       const side = d => near.filter(u => secEdgeD(u)[d] <= 6);
       const opp = (side('w').length && side('e').length) || (side('n').length && side('s').length);
       return opp ? 5 : 3; } },
-  { id: 'beacon', name: 'Beacon', when: 'opp', text: 'When drawn: pick one of your units as the beacon. End of your opponent\'s turn: 3 VP if the beacon is on the battlefield outside your deployment zone, or 5 VP if it is outside your territory. If the beacon is destroyed you cannot pick another.',
-    onDraw: (s, S, c) => { c.beacon = null; const us = aliveSide(s).filter(u => secOk(u) || u.reserve); const u = us[Math.floor(Math.random() * us.length)]; if (u) { c.beacon = u.id; log(`${sideName(s)}: ${u.name} is picked as the beacon unit.`, s); } return ''; },
+  { id: 'beacon', name: 'Beacon', when: 'opp', scored: "End of your opponent's turn (or round 5)", how: 'When drawn you pick a beacon unit. Get it out of your deployment zone (3 VP) or over into the enemy half (5 VP) and keep it alive through the enemy turn. If it dies the card is dead: discard it for 1 CP.', text: 'When drawn: pick one of your units as the beacon. End of your opponent\'s turn: 3 VP if the beacon is on the battlefield outside your deployment zone, or 5 VP if it is outside your territory. If the beacon is destroyed you cannot pick another.',
+    onDraw: (s, S, c) => { c.beacon = null; const u = secBeaconPick(s); if (u) { c.beacon = u.id; log(`${sideName(s)}: ${u.name} is picked as the beacon unit${s === 'player' && !G.hot ? ' (change it on the card in your Command phase)' : ''}.`, s); } return ''; },
     score: (s, c, card) => { const u = card.beacon != null ? G.units.find(x => x.id === card.beacon) : null; if (!u || !u.alive || !secOk(u)) return 0; if (!secInOwnTerr(u, s) && !zoneHas(zoneOf(s), u.x, u.y, u.r)) return 5; return zoneHas(zoneOf(s), u.x, u.y, u.r) ? 0 : 3; } },
-  { id: 'cleanse', name: 'Cleanse', when: 'own', action: true, text: 'Action (Shooting phase): one of your units within range of an objective that is not your home objective (each unit on a different objective) starts a cleanse; it completes at the end of your turn if that unit controls the objective. End of your turn: 2 VP if one objective was cleansed, 5 VP if two or more. When drawn: if Plunder is active for you, you may draw a replacement.',
+  { id: 'cleanse', name: 'Cleanse', when: 'own', action: true, scored: 'End of your turn', how: 'In your Shooting phase, units standing on objectives other than your home objective start Cleanse actions (one unit per objective; they cannot shoot). Each completes if that unit still controls the objective at the end of your turn: one is 2 VP, two or more is 5 VP.', text: 'Action (Shooting phase): one of your units within range of an objective that is not your home objective (each unit on a different objective) starts a cleanse; it completes at the end of your turn if that unit controls the objective. End of your turn: 2 VP if one objective was cleansed, 5 VP if two or more. When drawn: if Plunder is active for you, you may draw a replacement.',
     onDraw: (s, S) => S.hand.some(x => x.id === 'plunder') ? 'replace' : '', score: (s, c) => c.cleansed >= 2 ? 5 : c.cleansed === 1 ? 2 : 0 },
-  { id: 'grievous', name: 'A Grievous Blow', when: 'turn', text: 'End of a turn: for each enemy unit with a starting strength of 13 or more that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy unit has a starting strength of 13+, you may discard it and draw a replacement.',
+  { id: 'grievous', name: 'A Grievous Blow', when: 'turn', scored: "End of either player's turn", how: 'Destroy an enemy unit that started the battle with 13 or more models: 5 VP (4 VP Fixed). Only worth keeping against hordes.', text: 'End of a turn: for each enemy unit with a starting strength of 13 or more that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy unit has a starting strength of 13+, you may discard it and draw a replacement.',
     onDraw: s => G.units.filter(u => u.side !== s && u.alive).some(u => secStart(u) >= 13) ? '' : 'replace',
     score: (s, c, card, mode) => Math.min(5, (mode === 'fixed' ? 4 : 5) * c.killed.filter(u => secStart(u) >= 13).length) },
-  { id: 'stronghold', name: 'Defend Stronghold', when: 'opp', minRound: 2, text: 'End of your opponent\'s turn, battle round 2 onward: 3 VP if you control your home objective, +2 VP (5 in all) if no enemy units are in your deployment zone. When drawn in battle round 1 you may draw a replacement.',
+  { id: 'stronghold', name: 'Defend Stronghold', when: 'opp', minRound: 2, scored: "End of your opponent's turn, round 2+ (or round 5)", how: 'Keep a unit on your home objective so you still control it after the enemy turn: 3 VP. Keep every enemy unit out of your deployment zone as well: 5 VP.', text: 'End of your opponent\'s turn, battle round 2 onward: 3 VP if you control your home objective, +2 VP (5 in all) if no enemy units are in your deployment zone. When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
     score: s => { const h = secHomes(s).mine; if (!h || controller(h) !== s) return 0; const z = zoneOf(s); return 3 + (aliveSide(other(s)).some(u => secOk(u) && zoneDist(z, u.x, u.y) <= u.r) ? 0 : 2); } },
-  { id: 'fronts', name: 'Engage on All Fronts', when: 'own', text: 'End of your turn: a qualifying unit wholly inside a table quarter and more than 6" from the centre gives you a presence there. Presence in 3 quarters: 3 VP (Fixed: 2 VP). In all 4: 5 VP (Fixed: 4 VP).',
+  { id: 'fronts', name: 'Engage on All Fronts', when: 'own', scored: 'End of your turn', how: 'Have a unit wholly inside three of the four table quarters, each more than 6" from the centre: 3 VP (2 VP Fixed). All four quarters: 5 VP (4 VP Fixed). Spread small units to the corners.', text: 'End of your turn: a qualifying unit wholly inside a table quarter and more than 6" from the centre gives you a presence there. Presence in 3 quarters: 3 VP (Fixed: 2 VP). In all 4: 5 VP (Fixed: 4 VP).',
     score: (s, c, card, mode) => { const q = secQuarters(s); return q >= 4 ? (mode === 'fixed' ? 4 : 5) : q >= 3 ? (mode === 'fixed' ? 2 : 3) : 0; } },
-  { id: 'nml', name: 'Secure No Man\'s Land', when: 'own', text: 'End of your turn: 5 VP if you control two or more objectives in No Man\'s Land (not your home objective).',
+  { id: 'nml', name: 'Secure No Man\'s Land', when: 'own', scored: 'End of your turn', how: "Control two or more objectives in No Man's Land (any objective that is not a home objective): 5 VP. Get more Objective Control than the enemy on both.", text: 'End of your turn: 5 VP if you control two or more objectives in No Man\'s Land (not your home objective).',
     score: s => SEC_NML_OBJ().filter(o => controller(o) === s).length >= 2 ? 5 : 0 },
-  { id: 'forward', name: 'Forward Position', when: 'own', text: 'End of your turn: 5 VP if you control your opponent\'s home objective and/or each expansion objective (every objective that is neither home nor the centre). When drawn in battle round 1 you may draw a replacement.',
+  { id: 'forward', name: 'Forward Position', when: 'own', scored: 'End of your turn', how: "Control your opponent's home objective, or every expansion objective at once: 5 VP. Push a unit onto the enemy home objective and clear it of enemies.", text: 'End of your turn: 5 VP if you control your opponent\'s home objective and/or each expansion objective (every objective that is neither home nor the centre). When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
     score: s => { const h = secHomes(s).opp, fl = OBJ.filter(o => o.kind !== 'central' && o.name !== 'Your home' && o.name !== 'AI home'); return (h && controller(h) === s) || (fl.length && fl.every(o => controller(o) === s)) ? 5 : 0; } },
-  { id: 'centre', name: 'Centre Ground', when: 'own', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 3" of the centre and no enemy units are within 3" of it. 5 VP if none are within 6".',
+  { id: 'centre', name: 'Centre Ground', when: 'own', scored: 'End of your turn', how: 'Put a unit within 3" of the centre of the board with no enemy within 3": 3 VP. Clear every enemy out to 6": 5 VP.', text: 'End of your turn: 3 VP if a qualifying unit of yours is within 3" of the centre and no enemy units are within 3" of it. 5 VP if none are within 6".',
     score: s => { if (!aliveSide(s).some(u => secQual(u) && secCentreD(u) <= 3)) return 0; const e = aliveSide(other(s)).filter(secOk).map(secCentreD); return e.every(d => d > 6) ? 5 : e.every(d => d > 3) ? 3 : 0; } },
-  { id: 'assassin', name: 'Assassination', when: 'turn', text: 'End of a turn. Tactical: 5 VP if you destroyed one or more enemy Characters this turn, or if all enemy Characters have been destroyed during the battle. Fixed: 3 VP per enemy Character destroyed this turn, +1 VP for each with 4 or more wounds.',
+  { id: 'assassin', name: 'Assassination', when: 'turn', scored: "End of either player's turn", how: 'Kill enemy Characters. Tactical: 5 VP for any Character destroyed that turn (or if all are already dead). Fixed: 3 VP per Character destroyed, +1 each if it had 4+ wounds. Focus fire on leaders, even ones attached to squads.', text: 'End of a turn. Tactical: 5 VP if you destroyed one or more enemy Characters this turn, or if all enemy Characters have been destroyed during the battle. Fixed: 3 VP per enemy Character destroyed this turn, +1 VP for each with 4 or more wounds.',
     score: (s, c, card, mode) => {
       const ch = c.killed.filter(u => has(u, 'character'));
       if (mode === 'fixed') return ch.reduce((a, u) => a + 3 + (u.W >= 4 ? 1 : 0), 0);
       const all = G.units.filter(u => u.side !== s && has(u, 'character')); return ch.length || (all.length && all.every(u => !u.alive)) ? 5 : 0; } },
-  { id: 'target', name: 'A Tempting Target', when: 'own', text: 'When drawn: your opponent picks a non-home objective in No Man\'s Land as your tempting target. End of your turn: 5 VP if you control it.',
+  { id: 'target', name: 'A Tempting Target', when: 'own', scored: 'End of your turn', how: "Your opponent picked one No Man's Land objective as your tempting target when you drew this. Control it at the end of your turn: 5 VP.", text: 'When drawn: your opponent picks a non-home objective in No Man\'s Land as your tempting target. End of your turn: 5 VP if you control it.',
     onDraw: (s, S, c) => { const list = SEC_NML_OBJ(); const o = list.find(x => controller(x) === other(s)) || list[Math.floor(GR() * list.length)]; c.target = o ? o.name : null; if (o) log(`${other(s) === 'player' ? 'You pick' : 'The AI picks'} ${o.name} as ${s === 'player' ? 'your' : 'the AI\'s'} tempting target.`, s); return ''; },
     score: (s, c, card) => { const o = OBJ.find(x => x.name === card.target); return o && controller(o) === s ? 5 : 0; } },
-  { id: 'behind', name: 'Behind Enemy Lines', when: 'own', text: 'End of your turn: 3 VP per qualifying unit of yours wholly within your opponent\'s deployment zone (max 5 VP). When drawn in battle round 1 you may draw a replacement.',
+  { id: 'behind', name: 'Behind Enemy Lines', when: 'own', scored: 'End of your turn', how: 'Get units wholly inside the enemy deployment zone: 3 VP each, up to 5 VP. Deep strikers, scouts and fast units are best for this.', text: 'End of your turn: 3 VP per qualifying unit of yours wholly within your opponent\'s deployment zone (max 5 VP). When drawn in battle round 1 you may draw a replacement.',
     onDraw: () => G.round <= 1 ? 'replace' : '',
     score: s => Math.min(5, 3 * aliveSide(s).filter(u => secQual(u) && zoneHas(zoneOf(other(s)), u.x, u.y, u.r)).length) },
-  { id: 'bring', name: 'Bring It Down', when: 'turn', text: 'End of a turn: for each enemy model with 10 or more wounds that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy model has 10+ wounds, you may discard it and draw a replacement.',
+  { id: 'bring', name: 'Bring It Down', when: 'turn', scored: "End of either player's turn", how: 'Destroy an enemy model with 10 or more wounds (vehicles and monsters): 5 VP (4 VP Fixed). Point your anti-tank weapons at it.', text: 'End of a turn: for each enemy model with 10 or more wounds that you destroyed this turn, 5 VP (Fixed: 4 VP), up to 5 VP. When drawn: if no enemy model has 10+ wounds, you may discard it and draw a replacement.',
     onDraw: (s) => G.units.filter(u => u.side !== s && u.alive).some(u => u.W >= 10) ? '' : 'replace',
     score: (s, c, card, mode) => Math.min(5, (mode === 'fixed' ? 4 : 5) * c.killed.filter(u => u.W >= 10).reduce((a, u) => a + secStart(u), 0)) },
-  { id: 'burden', name: 'Burden of Trust', when: 'opp', text: 'At the start of each of your turns, assign one unit to guard each objective (one within range of it). End of your opponent\'s turn: 2 VP per objective still guarded by that unit (max 5 VP).',
-    score: (s, c, card) => { let n = 0; for (const [nm, id] of Object.entries(card.guard || {})) { const u = G.units.find(x => x.id === id), o = OBJ.find(x => x.name === nm); if (u && o && u.alive && secOk(u) && objIn(u, o)) n++; } return Math.min(5, 2 * n); } }
+  { id: 'burden', name: 'Burden of Trust', when: 'opp', scored: "End of your opponent's turn (or round 5)", how: 'At the start of your turn each objective you control gets one of your units in range as its guard. Keep each guard on its objective and keep control through the enemy turn: 2 VP per guarded objective, up to 5 VP.', text: 'At the start of each of your turns, assign one unit to guard each objective (one within range of it). End of your opponent\'s turn: 2 VP per objective still guarded by that unit (max 5 VP).',
+    score: (s, c, card) => { let n = 0; for (const [i, id] of Object.entries(card.guard || {})) { const u = G.units.find(x => x.id === id), o = OBJ[+i]; if (u && o && u.alive && secOk(u) && objIn(u, o) && controller(o) === s) n++; } return Math.min(5, 2 * n); } }
 ];
 const secById = id => SECONDARIES.find(c => c.id === id);
+/* hover text for a card: when it scores, the card text, and how to achieve it */
+function secTip(c, mode) { const d = typeof c === 'string' ? secById(c) : secById(c.id) || c; return `${d.name}\nScored: ${d.scored || 'see the card'}.\n${d.text}\nHow to achieve it: ${d.how || ''}${mode === 'fixed' ? '\nFixed: stays active all battle and scores every time its conditions are met, up to 20 VP.' : mode === 'tactical' ? '\nTactical: discarded once scored; a card you cannot achieve can be discarded at the end of your turn for 1 CP.' : ''}`; }
 const secCardText = (c, mode) => c.text;
 function newSec() { return { mode: null, deck: shuffle(SECONDARIES.map(c => c.id)), hand: [], fixed: [], fixedPts: {}, pick: [], swapped: false, init: false }; }
 const secCards = S => S.mode === 'fixed' ? S.fixed : S.hand;
@@ -5951,7 +5954,7 @@ function secTurnStart(side) {   /* Burden of Trust guards are assigned at the st
   const S = G.sec[side];
   for (const c of S.hand.concat(S.mode === 'fixed' ? S.fixed : [])) if (c.id === 'burden') {
     c.guard = {};
-    for (const o of OBJ) { const us = aliveSide(side).filter(u => secQual(u) && objIn(u, o)).sort((a, b) => (b.OC || 0) - (a.OC || 0)); if (us[0]) c.guard[o.name] = us[0].id; }
+    OBJ.forEach((o, i) => { if (controller(o) !== side) return; const us = aliveSide(side).filter(u => secQual(u) && objIn(u, o)).sort((a, b) => (b.OC || 0) - (a.OC || 0)); if (us[0]) c.guard[i] = us[0].id; });
   }
 }
 function priBattleStart() {   /* start of the battle, before the first turn: Locate and Deny markers go down for both sides */
@@ -5986,7 +5989,7 @@ function aiActions() {   /* the AI starts the actions its cards and mission ask 
     const opts = actionsFor(u).filter(a => { const o = a.obj ? OBJ.find(x => x.name === a.obj) : null; return !o || controller(o) !== 'player'; });
     if (!opts.length) continue;
     const sc = dgSimulAction(u), keep = !!(sc && canShoot(u) && shootTargets(u).length && G.cp.ai >= sc.cost + dgCpKeep('ai') && canStrat('ai', sc.slug, sc.cost, u));
-    if (!keep && canShoot(u) && shootTargets(u).length && Math.random() > .25) continue;   /* a unit that starts an action cannot shoot */
+    if (!keep && canShoot(u) && shootTargets(u).length && !(G.secAI && opts.some(a => a.kind === 'plunder' || a.kind === 'cleanse')) && Math.random() > .25) continue;   /* a unit that starts an action cannot shoot */
     if (keep && useStrat('ai', sc.slug, sc.cost, u)) { SNAME[sc.slug] = sc.name; log(`The AI uses ${sc.name}: ${u.name} starts its action and can still shoot.`, 'ai'); startAction(u, opts[Math.floor(Math.random() * opts.length)], true); continue; }
     startAction(u, opts[Math.floor(Math.random() * opts.length)]);
   }
@@ -6000,18 +6003,143 @@ function scoreSecondaries(side) {
   G.secRound = G.secRound || { player: {}, ai: {} }; let total = 0;
   for (const card of secCards(S).slice()) {
     const def = secById(card.id);
-    if (def.when === 'own' && !own || def.when === 'opp' && own || (def.minRound && R < def.minRound)) continue;
+    const lastTurn = R >= 5 && own && G.first && G.active !== G.first;   /* the last turn of the battle: "end of your opponent's turn or the end of the fifth battle round" */
+    if (def.when === 'own' && !own || def.when === 'opp' && own && !lastTurn || (def.minRound && R < def.minRound)) continue;
+    if (def.when === 'opp' && card.oppR === R) continue;
     let pts = Math.max(0, Math.floor(def.score(side, ctx, card, S.mode) || 0)); if (!pts) continue;
     if (S.mode === 'fixed') pts = Math.min(pts, 20 - (S.fixedPts[card.id] || 0));
     const room = Math.min(15 - (G.secRound[side][R] || 0), 45 - G.vp[side].sec);
     if (pts > room) { log(`${def.name}: ${pts} VP would go over the secondary cap (15 a round, 45 a battle), so only ${Math.max(0, room)} count.`, side); pts = Math.max(0, room); }
     if (pts <= 0) continue;
-    G.secRound[side][R] = (G.secRound[side][R] || 0) + pts; G.vp[side].sec += pts; total += pts;
+    G.secRound[side][R] = (G.secRound[side][R] || 0) + pts; G.vp[side].sec += pts; total += pts; if (def.when === 'opp') card.oppR = R;
     if (S.mode === 'fixed') S.fixedPts[card.id] = (S.fixedPts[card.id] || 0) + pts; else S.hand = S.hand.filter(x => x !== card);
     log(`${who} <b>${def.name}</b> for ${pts} VP.`, side); GREC.ev(side, 'secondary', { n: def.name, vp: pts });
   }
   GREC.actions(side, done);
   if (!total && own) log(`${who} no secondary points this turn.`, side);
+}
+/* ---- secondary missions: AI play (pick a beacon, move units to score the active cards, favour kill-card targets, discard dead cards for CP, swap once) ---- */
+function secBeaconPick(s) {   /* a fast, sturdy unit that is not a Character and is not needed on the home objective */
+  const home = secHomes(s).mine, us = aliveSide(s).filter(u => secOk(u) && !isAircraft(u));
+  const sc = u => moveOf(u) + (unitFrac(u) * (+u.W || 1) * (u.start || u.models || 1)) / 4 - (has(u, 'character') ? 4 : 0) - (home && objIn(u, home) ? 3 : 0) - (secInOwnTerr(u, s) ? 0 : -3);
+  return us.sort((a, b) => sc(b) - sc(a))[0] || null;
+}
+const secBeaconUnit = (s, card) => { const u = card.beacon != null ? G.units.find(x => x.id === card.beacon) : null; if (!u || !u.alive) return null; if (u.embarkedIn != null) { const t = G.units.find(x => x.id === u.embarkedIn); return t && t.alive && secOk(t) ? t : null; } return secOk(u) ? u : null; };
+/* VP a kill of this enemy unit would be worth to the side's active secondary cards */
+function secKillVP(side, e) {
+  const S = G.sec && G.sec[side]; if (!S || !S.mode) return 0;
+  let v = 0;
+  for (const c of secCards(S)) {
+    const id = c.id, fx = S.mode === 'fixed';
+    if (id === 'noprisoners') v += 2;
+    else if (id === 'overwhelming' && OBJ.some(o => objIn(e, o))) v += 3;
+    else if (id === 'grievous' && secStart(e) >= 13) v += fx ? 4 : 5;
+    else if (id === 'bring' && (+e.W || 0) >= 10) v += fx ? 4 : 5;
+    else if (id === 'assassin' && (has(e, 'character') || (leaderUp(e) && liveLeaders(e).some(l => (l.kw || []).includes('character'))))) v += fx ? 3 + ((+e.W || 0) >= 4 ? 1 : 0) : 5;
+  }
+  return Math.min(10, v);
+}
+/* a point on a grid that passes the test, nearest to the unit */
+function secSpot(u, ok) {
+  let best = null;
+  for (let x = 1; x < BW; x += 1.5) for (let y = 1; y < BH; y += 1.5) {
+    if (!ok(x, y, u.r)) continue;
+    const d = Math.hypot(x - u.x, y - u.y); if (!best || d < best.d) best = { x, y, d };
+  }
+  return best;
+}
+const secNML = (x, y, r) => ['player', 'ai'].every(s => zoneDist(zoneOf(s), x, y) >= r);
+const secEdgeOk = (x, y, r) => Math.min(x - r, BW - x - r, y - r, BH - y - r) <= 5.5;
+const secQuarterOf = (x, y, r) => { if (Math.hypot(x - BW / 2, y - BH / 2) - r < 6.5) return -1; const xs = x + r <= BW / 2 - .3 ? 0 : x - r >= BW / 2 + .3 ? 1 : -1, ys = y + r <= BH / 2 - .3 ? 0 : y - r >= BH / 2 + .3 ? 1 : -1; return xs >= 0 && ys >= 0 ? xs + ys * 2 : -1; };
+/* the errands for this turn: { uid: { x, y, stop, label, adv, stay } } */
+function secErrands(side) {
+  const S = G.sec && G.sec[side]; if (!S || !S.mode || !G.secAI) return {};
+  const key = side + ':' + G.turnNo; if (G.secErr && G.secErr.key === key) return G.secErr.map;
+  const map = {}; G.secErr = { key, map };
+  const opp = other(side), cards = secCards(S).map(c => ({ c, d: secById(c.id) }));
+  if (!cards.length) return map;
+  const free = aliveSide(side).filter(u => secQual(u) && !isEngaged(u) && !tcfg(u) && !(typeof aiCentreGoal === 'function' && aiCentreGoal(u)) && !(typeof aiPostKeep === 'function' && aiPostKeep(u)) && !(typeof sanctHold === 'function' && sanctHold(u)) && u.lessonAi !== 'still' && u.lessonAi !== 'hold');
+  const cap = Math.max(1, Math.ceil(free.length / 2)); let used = 0;
+  const loneHold = u => OBJ.some(o => objIn(u, o) && controller(o) === side && !aliveSide(side).some(v => v !== u && !v.shocked && objIn(v, o)));
+  const reachOf = (u, adv) => moveOf(u) + (adv ? 3.5 : 0);
+  const take = (u, e) => { map[u.id] = e; used++; };
+  /* the cheapest free unit for a spot test; turns = how many turns away is still worth it */
+  const assign = (ok, label, o) => {
+    o = o || {}; if (used >= cap) return null; let best = null;
+    for (const u of free) {
+      if (map[u.id] || (o.not && o.not(u))) continue;
+      if (ok(u.x, u.y, u.r)) { if (!best || best.cost > -1) best = { u, sp: { x: u.x, y: u.y, d: 0 }, cost: -1 }; continue; }
+      const sp = secSpot(u, ok); if (!sp) continue;
+      const turns = sp.d / Math.max(1, reachOf(u, !o.noAdv)); if (turns > (o.turns || 1.05)) continue;
+      const cost = turns + (loneHold(u) ? 1.2 : 0) + (u.role === 'assault' && aliveSide(opp).some(e => edge(u, e) <= moveOf(u) + 8) ? .6 : 0) + (has(u, 'character') ? .4 : 0) + (typeof aiHomeUnit === 'function' && aiHomeUnit(u) ? .8 : 0);
+      if (!best || cost < best.cost) best = { u, sp, cost };
+    }
+    if (!best) return null;
+    take(best.u, best.cost < 0 ? { stay: true, label } : { x: best.sp.x, y: best.sp.y, stop: .3, label, adv: !o.noAdv });
+    return best.u;
+  };
+  const toObj = (o, label, noAdv) => {
+    if (used >= cap || aliveSide(side).some(v => !v.shocked && objIn(v, o) && !map[v.id] && controller(o) === side)) { const h = aliveSide(side).find(v => !v.shocked && objIn(v, o) && free.includes(v) && !map[v.id]); if (h) take(h, { stay: true, label }); return; }
+    let best = null;
+    for (const u of free) { if (map[u.id]) continue; const d = Math.max(0, Math.hypot(u.x - o.x, u.y - o.y) - OBJ_R - u.r), t = d / Math.max(1, reachOf(u, !noAdv)); if (t > 1.6) continue; const c = t + (loneHold(u) ? 1.5 : 0) + ((ocOf(u, u.OC) || 0) < 1 ? 1 : 0); if (!best || c < best.c) best = { u, c }; }
+    if (best) take(best.u, objIn(best.u, o) ? { stay: true, label } : { x: o.x, y: o.y, stop: Math.max(.2, (o.poly ? Math.min(o.R, 1.2) : OBJ_R) + best.u.r - .8), label, adv: !noAdv, obj: o });
+  };
+  const ownTerr = (x, y) => secInOwnTerr({ x, y }, side);
+  for (const { c, d } of cards) {
+    const id = c.id;
+    if (id === 'centre') assign((x, y, r) => Math.hypot(x - BW / 2, y - BH / 2) - r <= 2.6, 'toward the centre (Centre Ground)');
+    else if (id === 'behind') { const z = zoneOf(opp); for (let k = 0; k < 2; k++) if (!assign((x, y, r) => zoneHas(z, x, y, r + .3), 'into the enemy deployment zone (Behind Enemy Lines)', { turns: 1.05 })) break; }
+    else if (id === 'outflank') { if (!aliveSide(side).some(u => secQual(u) && map[u.id] === undefined && secEdgeOk(u.x, u.y, u.r) && !secInOwnTerr(u, side))) assign((x, y, r) => secEdgeOk(x, y, r) && !ownTerr(x, y), 'toward a battlefield edge (Outflank)'); }
+    else if (id === 'might') { const n = aliveSide(side).filter(u => secQual(u) && secInNML(u)).length, m = aliveSide(opp).filter(u => secQual(u) && secInNML(u)).length; for (let k = n; k <= m && k < n + 2; k++) if (!assign((x, y, r) => secNML(x, y, r + .3), "into No Man's Land (Display of Might)", { not: u => secInNML(u) })) break; }
+    else if (id === 'fronts') { const have = new Set(aliveSide(side).filter(secQual).map(u => secQuarterOf(u.x, u.y, u.r)).filter(q => q >= 0)); const need = (have.size >= 3 ? 4 : 3) - have.size; if (need <= 2) for (let q = 0; q < 4 && used < cap; q++) if (!have.has(q)) { if (assign((x, y, r) => secQuarterOf(x, y, r + .2) === q, 'toward an empty table quarter (Engage on All Fronts)', { not: u => { const qq = secQuarterOf(u.x, u.y, u.r); return qq >= 0 && [...have].filter(z => z === qq).length && aliveSide(side).filter(v => secQual(v) && secQuarterOf(v.x, v.y, v.r) === qq).length <= 1; } })) have.add(q); if (have.size >= 4) break; } }
+    else if (id === 'beacon') { const u = secBeaconUnit(side, c); if (u && free.includes(u) && !map[u.id]) { const okB = (x, y, r) => !ownTerr(x, y) && !zoneHas(zoneOf(side), x, y, 0); if (okB(u.x, u.y, u.r)) take(u, { stay: true, label: 'as the beacon (Beacon)' }); else { const sp = secSpot(u, okB); if (sp) take(u, { x: sp.x, y: sp.y, stop: .3, label: 'out of its own half as the beacon (Beacon)', adv: true }); } } }
+    else if (id === 'stronghold') { const h = secHomes(side).mine; if (h) toObj(h, 'onto its home objective (Defend Stronghold)'); }
+    else if (id === 'forward') { const h = secHomes(side).opp; if (h) toObj(h, 'toward the enemy home objective (Forward Position)'); }
+    else if (id === 'target') { const o = OBJ.find(x => x.name === c.target); if (o) toObj(o, 'toward the tempting target (A Tempting Target)'); }
+    else if (id === 'nml') { const os = SEC_NML_OBJ().sort((a, b) => (controller(b) === side) - (controller(a) === side)).slice(0, 2); for (const o of os) toObj(o, "toward a No Man's Land objective (Secure No Man's Land)"); }
+    else if (id === 'cleanse') { const os = nonHomeObjs(side).filter(o => controller(o) !== opp).sort((a, b) => (controller(b) === side) - (controller(a) === side)).slice(0, 2); for (const o of os) toObj(o, 'toward an objective to cleanse (Cleanse)', true); }
+    else if (id === 'plunder') { const ti = TERRAIN.map((t, i) => i).filter(i => !terrInTerr(i, side)); if (ti.length) assign((x, y, r) => ti.some(i => distPointRect(x, y, TERRAIN[i]) <= r - .2), 'into a terrain area to plunder (Plunder)', { noAdv: true }); }
+    else if (id === 'burden') { for (const [i, uid] of Object.entries(c.guard || {})) { const u = free.find(v => v.id === uid); if (u && !map[u.id]) take(u, { stay: true, label: 'guarding ' + (OBJ[+i] ? OBJ[+i].name : 'an objective') + ' (Burden of Trust)' }); } }
+  }
+  return map;
+}
+/* move one unit on its errand; returns true if it handled the unit's move */
+function aiSecMove(u, allowIn) {
+  if (!G.secAI || u.side !== 'ai') return false;
+  const e = secErrands('ai')[u.id]; if (!e) return false;
+  if (e.stay) { u.stayed = true; log(`${u.name} holds position (${(e.label.match(/\(([^)]+)\)/) || [0, 'secondary mission'])[1]}).`, 'ai'); return true; }
+  return { gx: e.x, gy: e.y, stop: e.stop, label: e.label, adv: e.adv, obj: e.obj || null };
+}
+/* the AI's dead cards: ones it cannot score now or soon */
+function secDeadCard(side, c) {
+  const opp = other(side), foes = aliveSide(opp).filter(u => u.alive);
+  switch (c.id) {
+    case 'grievous': return !foes.some(u => secStart(u) >= 13);
+    case 'bring': return !foes.some(u => (+u.W || 0) >= 10);
+    case 'beacon': return !secBeaconUnit(side, c) && !(c.beacon != null && G.units.find(x => x.id === c.beacon && x.alive));
+    case 'behind': return G.round >= 5 || !aliveSide(side).some(u => secQual(u) && zoneDist(zoneOf(opp), u.x, u.y) <= moveOf(u) + 4);
+    case 'stronghold': { const h = secHomes(side).mine; return !h || !aliveSide(side).some(u => secQual(u) && Math.hypot(u.x - h.x, u.y - h.y) <= moveOf(u) + 6); }
+    case 'forward': { const h = secHomes(side).opp; return !h || !aliveSide(side).some(u => secQual(u) && Math.hypot(u.x - h.x, u.y - h.y) <= moveOf(u) + 6); }
+    case 'fronts': return aliveSide(side).filter(secQual).length < 3;
+    case 'assassin': return false;
+    default: return false;
+  }
+}
+/* end of the AI's Command phase: once per battle, pay 1 CP to swap a dead card */
+function aiSecRedraw() {
+  const S = G.sec.ai; if (!G.secAI || S.mode !== 'tactical' || S.swapped || G.cp.ai < 2 || !S.deck.length) return;
+  const c = S.hand.find(x => secDeadCard('ai', x)); if (!c) return;
+  G.cp.ai--; S.swapped = true; S.hand = S.hand.filter(x => x !== c); S.deck.push(c.id);
+  log(`The AI spends 1 CP to discard <b>${c.name}</b> and draw a replacement.`, 'ai'); secDrawOne('ai');
+}
+/* end of the AI's turn, after scoring: discard its dead cards (and any beyond four in hand) for 1 CP */
+function aiSecDiscard() {
+  const S = G.sec.ai; if (!G.secAI || S.mode !== 'tactical' || !S.hand.length || G.round >= 5) return;
+  let drop = S.hand.filter(c => secDeadCard('ai', c));
+  if (S.hand.length - drop.length > 4) drop = drop.concat(S.hand.filter(c => !drop.includes(c)).slice(0, S.hand.length - drop.length - 4));
+  if (!drop.length) return;
+  S.hand = S.hand.filter(c => !drop.includes(c)); G.cp.ai++;
+  log(`The AI discards ${drop.map(c => '<b>' + c.name + '</b>').join(', ')} and gains 1 CP.`, 'ai');
 }
 /* ---- primary missions: Force Dispositions pick each side's Primary Mission (11th-edition Mission Deck 2026-27) ---- */
 const FD_ORDER = ['take and hold', 'purge the foe', 'disruption', 'reconnaissance', 'priority assets'];
@@ -6087,7 +6215,7 @@ async function beginGame() {
   ONL.on = false; ONL.started = false;
   if (cpMenu) {
     const pb = findBuild($('#b-army-p').value) || CP_BUILDS[0], av = $('#b-army-a').value, ab = av === 'cp-random' ? CP_BUILDS[Math.floor(Math.random() * CP_BUILDS.length)] : (findBuild(av) || CP_BUILDS[0]);
-    NEXT_B = { p: pb, a: ab }; NEXT_CP = {}; NEXT_FD = null;
+    NEXT_B = { p: pb, a: ab }; NEXT_CP = { sec: !!($('#b-cpsec') && $('#b-cpsec').value === 'deck') }; NEXT_FD = null;
     try { newGame(); } finally { NEXT_B = null; NEXT_CP = null; }
     return;
   }
@@ -6268,7 +6396,7 @@ function newGame() {
     claims: new Set(), pri: null, fd: null, priRound: { player: {}, ai: {} }, lostLast: { player: 0, ai: 0 }, ctrl0: {}, gen: (G ? G.gen + 1 : 1), prompt: null, turnKilled: [], shockFails: [], deployTurn: null, pb, ab, roll: null, lastCharge: null,
     rules: { player: impliedRules(pb), ai: impliedRules(ab) }, oath: { player: null, ai: null }, waaagh: { player: { used: false, until: 0 }, ai: { used: false, until: 0 } }, orkRound: 0, miracle: { player: [], ai: [] }, righteous: { player: [], ai: [] }, vows: { player: null, ai: null }, quarry: { player: null, ai: null }, judged: { player: null, ai: null }, asKilledBy: { player: [], ai: [] }, asHold: false, righteousPending: false, hyper: { player: null, ai: null }, imp: { player: null, ai: null }, impUsed: { player: [], ai: [] }, marks: { player: null, ai: null }, stalk: { player: null, ai: null }, vow: { player: null, ai: null }, singular: { player: null, ai: null }, protean: { player: false, ai: false }, btQ: [], btRevive: [], doctrine: { player: null, ai: null }, docUsed: { player: [], ai: [] }, discount: { player: 0, ai: 0 }, revenants: [], offers: [], declined: new Set() };
   G.hotFormDone = 0; G.hot = ((NEXT_HOT === true) || ($('#b-hot') && $('#b-hot').checked)) ? { names: pb.name === ab.name ? [pb.name + ' (P1)', ab.name + ' (P2)'] : [pb.name, ab.name], flip: false } : null;
-  G.mkUnit = mk; G.cpMode = cpOn; G.cpL = cpOn ? lay.L : null; dgSetup(); smSetup(); diffSetup();
+  G.mkUnit = mk; G.cpMode = cpOn; G.cpSec = cpOn && !!((NEXT_CP && NEXT_CP.sec) || window.CP_SEC_FORCE); G.secAI = !window.SEC_AI_OFF; G.cpL = cpOn ? lay.L : null; dgSetup(); smSetup(); diffSetup();
   if (cpOn) { G.fd = { player: 'combat patrol', ai: 'combat patrol' }; G.pri = { player: pb.primary, ai: ab.primary }; log(`Combat Patrol: your <b>${pb.name}</b> against the AI's <b>${ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI's is <b>${G.pri.ai}</b>.`, 'sys'); }
   else { const fp = fdP, fa = fdA; G.fd = { player: fp, ai: fa }; G.pri = { player: PRI_MATRIX[FD_ORDER.indexOf(fp)][FD_ORDER.indexOf(fa)], ai: PRI_MATRIX[FD_ORDER.indexOf(fa)][FD_ORDER.indexOf(fp)] };
     log(`Force Dispositions: you play <b>${fdName(fp)}</b>, the AI plays <b>${fdName(fa)}</b>. Your Primary Mission is <b>${G.pri.player}</b>; the AI's is <b>${G.pri.ai}</b>.`, 'sys'); }
@@ -6300,7 +6428,7 @@ function impliedRules(b) {
 function nextStep() {
   const i = PRE_STEPS.indexOf(G.step);
   G.sel = null; G.mode = null; G.msg = ''; G.roll = null;
-  const nx = i + 1 + (G.cpMode && PRE_STEPS[i + 1] === 'secondaries' ? 1 : 0);
+  const nx = i + 1 + (G.cpMode && !G.cpSec && PRE_STEPS[i + 1] === 'secondaries' ? 1 : 0);   /* Combat Patrol has no secondaries unless the house-rule switch is on */
   if (nx < PRE_STEPS.length) { G.step = PRE_STEPS[nx]; enterStep(); }
   else startBattle();
 }
@@ -6979,7 +7107,7 @@ function doCommand(side) {
   asCommand(side); tsCommand(side); ncCommand(side); ncCommand2(side);
   for (const u of aliveSide(side)) for (const x of fxGet(u, 'cp-command')) if (u.placed && !u.reserve) { G.cp[side] += +x.t[1] || 1; log(`${x.a.name}: ${side === 'player' ? 'you gain' : 'the AI gains'} 1 CP.`, side); }
   if (typeof btSingularStart === 'function') btSingularStart(side);
-  drawSecondaries(side); secTurnStart(side); priTurnStart(side);
+  drawSecondaries(side); if (side === 'ai' && !G.hot) aiSecRedraw(); secTurnStart(side); priTurnStart(side);
   asSimulacrum(side); asClaimed(side); asOmni(side); asCult(side); asDemagogue(side); asUnshock(side); asVoice(side); asServo(side);
   if (armyRule(side, 'oath of moment')) {
     const t = pickOath(side); G.oath[side] = t ? t.id : null;
@@ -7155,6 +7283,7 @@ function endTurn0() {
   scoreSecondaries(G.active); scoreSecondaries(other(G.active));
   G.lostLast[other(G.active)] = G.turnKilled.length;
   if (checkEnd()) return;
+  if (G.active === 'ai' && !G.hot) aiSecDiscard();
   const S = G.sec.player;   /* after scoring you may discard your active Tactical cards for 1 CP */
   if (G.active === 'player' && S.mode === 'tactical' && S.hand.length && !G.prompt) {
     askPlayer({ kind: 'yesno', strat: 'discardcp', text: `End of your turn, scoring is done. Discard your ${plural(S.hand.length, 'active Tactical mission')} (${S.hand.map(c => c.name).join(', ')}) to gain 1 CP?`, yes: 'Discard them for 1 CP', no: 'Keep them' })
@@ -8018,9 +8147,15 @@ function aiMove(u) {
   const byModels = aiCan(u);
   const LK = SL ? null : ai2(u) && AI2.look ? aiLookGoal(u, foes) : null;
   if (LK && LK.stay && !LK.t) { u.stayed = true; log(`${u.name} holds position.`, 'ai'); return; }
-  const CG = aiCentreGoal(u) ? { x: BW / 2, y: BH / 2 } : null;   /* Inexorable Conquest: a non-Transport unit within 3" of the centre scores */
+  const SE = SL || (LK && !LK.o && !LK.t) ? null : aiSecMove(u);   /* a secondary-mission errand (Centre Ground, Behind Enemy Lines, ...) */
+  if (SE === true) return;
+  const CG = !SE && aiCentreGoal(u) ? { x: BW / 2, y: BH / 2 } : null;   /* Inexorable Conquest: a non-Transport unit within 3" of the centre scores */
   if (CG && Math.hypot(u.x - CG.x, u.y - CG.y) <= 2.4) { u.stayed = true; log(`${u.name} holds the centre of the battlefield.`, 'ai'); return; }
-  if (CG) {
+  if (SE) {
+    gx = SE.gx; gy = SE.gy; stop = SE.stop; label = SE.label; goalObj = SE.obj;
+    if (SE.adv && Math.hypot(gx - u.x, gy - u.y) - stop > allow + 0.5 && !stinkNear(u) && !minefieldNear(u)) { const r = advRoll(u); allow += r; u.advanced = true; log(`${u.name} advances (rolled ${r}).`, 'ai'); }
+  }
+  else if (CG) {
     gx = CG.x; gy = CG.y; stop = 1.2; label = 'toward the centre of the battlefield';
     if (!SL && Math.hypot(gx - u.x, gy - u.y) - stop > allow + 0.5 && !stinkNear(u) && !minefieldNear(u)) { const r = advRoll(u); allow += r; u.advanced = true; log(`${u.name} advances (rolled ${r}).`, 'ai'); }   /* far from the centre: run to get there a turn sooner */
   }
@@ -8295,7 +8430,7 @@ async function aiShoot0(u) {
     let best = null;
     if (focus && !(edge(u, focus.t) > w.range || (w.blast && isEngaged(focus.t)) || (!visible(u, focus.t) && !wIsIndirect(w) && !engagedWith(u).includes(focus.t)))) { const v = expDmg(u, [w], focus.t, true, coverFor(focus.t), true); best = { t: focus.t, v }; }
     else
-    for (const t of ts) { if (edge(u, t) > w.range || (w.blast && isEngaged(t)) || (!visible(u, t) && !wIsIndirect(w) && !engagedWith(u).includes(t))) continue; const v = expDmg(u, [w], t, true, coverFor(t), true); if (!best || v > best.v) best = { t, v }; }
+    for (const t of ts) { if (edge(u, t) > w.range || (w.blast && isEngaged(t)) || (!visible(u, t) && !wIsIndirect(w) && !engagedWith(u).includes(t))) continue; const v = expDmg(u, [w], t, true, coverFor(t), true), sv = G.secAI ? v * (1 + .1 * secKillVP(u.side, t) * Math.min(1, 3 * v / wLeft(t))) : v; if (!best || sv > best.sv) best = { t, v, sv }; }   /* secondary kill cards (Assassination, Bring It Down, ...) favour their targets */
     if (!best) continue;
     if (w.alt) { if (!altBest[w.alt] || best.v > altBest[w.alt].v) altBest[w.alt] = { w, t: best.t, v: best.v }; }
     else picks.push({ w, t: best.t, v: best.v });
@@ -8873,7 +9008,7 @@ function guideFor() {
     const B = {
       mission: 'Each player picks a Force Disposition (it comes from your detachment unless you change it in the new-game form). Your disposition and your opponent\'s together decide each side\'s Primary Mission from a table of 25. Home is the objective in your own deployment zone; non-home objectives are all the others. Most primaries score from round 2 at the end of your Command phase, and some also at the end of your turn or the end of the battle. A unit is on an objective when it is within 3" of the marker; the side with more total OC there controls it. Battle-shocked units have no OC. Deployment card and Twist are not drawn here.',
       roles: 'Roll off. The winner decides who is the Attacker and who is the Defender. The Defender sets up the first unit. The shaded areas on the board are the deployment zones.',
-      secondaries: 'Each player secretly chooses Tactical or Fixed secondary missions, then both reveal. Tactical: you draw cards in your Command phase and score each one when you achieve it. Fixed: you pick two cards that stay all game and can each earn up to 20 VP. Either way, secondaries give at most 15 VP per turn. The cards here are stand-ins with the same shape as the real deck.',
+      secondaries: 'Each player secretly chooses Tactical or Fixed secondary missions, then both reveal. Tactical: you draw cards in your Command phase and score each one when you achieve it. Fixed: you pick two cards that stay all game and can each earn up to 20 VP. Either way, secondaries give at most 15 VP a round and 45 a battle. These are the 18 cards of the Mission Deck 2026-27; hover a card to see when it scores and how to achieve it.',
       formations: 'Secretly note which units start in Strategic Reserves (and which ride in transports, not simulated here), then reveal. Reserves arrive in your Movement phase from round 2, more than 8" from enemies: Deep Strike units anywhere, others wholly within 6" of a board edge (and not in the enemy zone in round 2). Units that haven\'t arrived by the end of round 3 count as destroyed.',
       deploy: 'Take turns setting up one unit at a time, Defender first, wholly within your deployment zone. Infiltrators can set up outside it, more than 8" from the enemy zone and enemy units. When one player runs out, the other sets up the rest.',
       first: 'Roll off. The winner decides who takes the first turn. Going first lets you move and score earlier; going second means you score last in the final round.',
@@ -8936,7 +9071,7 @@ function renderSide() {
     if (P.kind === 'pickunit') acts.push(btn('Skip', () => P.resolve(null)));
     if (P.kind === 'pickspot') acts.push(btn('Stay put', () => P.resolve(null)));
   } else if (pre) {
-    if (G.step === 'mission' && G.cpMode) { prompt = `Combat Patrol: your <b>${G.pb.name}</b> against the AI's <b>${G.ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI plays <b>${G.pri.ai}</b>. The deployment map was rolled on a D6: <b>${G.map.name}</b> (${TERRAIN.length} terrain areas, ${OBJ.length} objectives, shown on the map). 44" by 30" board, five battle rounds, and at most half of each patrol's units can start in Strategic Reserves. Details are in the side panel.`; acts.push(btn('Continue', nextStep, true)); }
+    if (G.step === 'mission' && G.cpMode) { prompt = `Combat Patrol: your <b>${G.pb.name}</b> against the AI's <b>${G.ab.name}</b>. Your primary mission is <b>${G.pri.player}</b>; the AI plays <b>${G.pri.ai}</b>. The deployment map was rolled on a D6: <b>${G.map.name}</b> (${TERRAIN.length} terrain areas, ${OBJ.length} objectives, shown on the map). 44" by 30" board, five battle rounds, and at most half of each patrol's units can start in Strategic Reserves.${G.cpSec ? ' House rule on: both sides also play Mission Deck secondary missions (up to 15 VP a round, 45 a battle).' : ''} Details are in the side panel.`; acts.push(btn('Continue', nextStep, true)); }
     else if (G.step === 'mission') { prompt = `Force Dispositions: you play <b>${fdName(G.fd.player)}</b>, the AI plays <b>${fdName(G.fd.ai)}</b>. Your Primary Mission is <b>${G.pri.player}</b>; the AI plays <b>${G.pri.ai}</b>. Battlefield: <b>${G.map.name}</b>${G.map.layout ? ` (the official layout for that pairing: ${TERRAIN.length} terrain areas, ${OBJ.length} terrain objectives, shown on the map)` : ` (${G.map.desc}), ${OBJ.length} objectives and ${TERRAIN.length} ruins, laid out fresh every game`}. 60" by 44" board. Details are under Secondaries in the side panel.`; acts.push(btn('Continue', nextStep, true)); }
     if (G.step === 'roles') {
       if (!G.roll) { prompt = 'Roll off to decide who chooses Attacker and Defender.'; acts.push(btn('Roll off', rollOffRoles, true)); }
@@ -8945,7 +9080,7 @@ function renderSide() {
     }
     if (G.step === 'secondaries') {
       const S = G.sec.player;
-      const deck = (list, title) => `<details class="deck"${window.__deckOpen ? ' open' : ''} ontoggle="window.__deckOpen=this.open"><summary>${title}</summary><div class="chips">${list.map(c => `<span class="chip" tabindex="0" title="${String(c.text).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${c.name}</span>`).join('')}</div></details>`;
+      const deck = (list, title) => `<details class="deck"${window.__deckOpen ? ' open' : ''} ontoggle="window.__deckOpen=this.open"><summary>${title}</summary><div class="chips">${list.map(c => `<span class="chip" tabindex="0" data-tip="${escH(secTip(c))}">${c.name}</span>`).join('')}</div></details>`;
       if (!S.mode) {
         prompt = 'Choose how you will play secondary missions. Hover a button for details.' + deck(SECONDARIES, 'All secondary mission cards');
         acts.push(btn('Tactical', () => chooseSecMode('tactical'), true, false, 'Tactical: draw two cards at the start of each of your Command phases. A card scores when its condition is met at the end of a turn and is then discarded. Once per battle you can pay 1 CP to swap a card.'));
@@ -8953,7 +9088,7 @@ function renderSide() {
       }
       else if (S.mode === 'fixed') {
         prompt = `Pick two fixed missions (${S.pick.length} of 2 chosen). Hover a mission to see what it asks for.`;
-        for (const c of SECONDARIES) acts.push(btn(`${S.pick.includes(c.id) ? '✓ ' : ''}${c.name}`, () => { S.pick = S.pick.includes(c.id) ? S.pick.filter(x => x !== c.id) : S.pick.concat(c.id).slice(-2); render(); }, false, false, `${c.name}\n${c.text}\nFixed: stays active all battle and is scored whenever its conditions are met, up to 20 VP.`));
+        for (const c of SECONDARIES) acts.push(btn(`${S.pick.includes(c.id) ? '✓ ' : ''}${c.name}`, () => { S.pick = S.pick.includes(c.id) ? S.pick.filter(x => x !== c.id) : S.pick.concat(c.id).slice(-2); render(); }, false, false, secTip(c, 'fixed')));
         acts.push(btn(G.hot && !G.hotSecDone ? 'Lock in choices' : 'Reveal choices', confirmSecondaries, true, S.pick.length !== 2)); acts.push(btn('Back', () => chooseSecMode(null)));
       } else { prompt = 'Tactical: you draw two cards at the start of each of your Command phases. Any of these can come up:' + deck(SECONDARIES, 'Tactical deck'); acts.push(btn(G.hot && !G.hotSecDone ? 'Lock in choices' : 'Reveal choices', confirmSecondaries, true)); acts.push(btn('Back', () => chooseSecMode(null))); }
     }
@@ -9112,12 +9247,12 @@ function renderCards() {
   const canSwap = S.mode === 'tactical' && G.stage === 'battle' && G.active === 'player' && G.phase === 'command' && !S.swapped && G.cp.player >= 1 && S.deck.length;
   const canDiscard = S.mode === 'tactical' && G.stage === 'battle' && G.active === 'player' && G.phase === 'fight' && !G.discardCp && S.hand.length;
   const extra = (c, mine) => {
-    if (c.id === 'beacon') { const u = c.beacon != null ? G.units.find(x => x.id === c.beacon) : null; if (mine && G.phase === 'command' && G.active === 'player') return `<label class="muted">Beacon unit <select data-beacon>${aliveSide('player').filter(x => secOk(x) || x.reserve).map(x => `<option value="${x.id}"${x.id === c.beacon ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select></label>`; return `<p class="muted">Beacon: ${u ? escH(u.name) + (u.alive ? '' : ' (destroyed)') : 'none'}</p>`; }
+    if (c.id === 'beacon') { const u = c.beacon != null ? G.units.find(x => x.id === c.beacon) : null; if (mine && G.phase === 'command' && G.active === 'player') return `<label class="muted">Beacon unit <select data-beacon>${aliveSide('player').filter(x => secOk(x) || x.embarkedIn != null).map(x => `<option value="${x.id}"${x.id === c.beacon ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select></label>`; return `<p class="muted">Beacon: ${u ? escH(u.name) + (u.alive ? '' : ' (destroyed)') : 'none'}</p>`; }
     if (c.id === 'target') return `<p class="muted">Tempting target: ${escH(c.target || 'not picked')}</p>`;
-    if (c.id === 'burden') return `<p class="muted">Guarding: ${Object.keys(c.guard || {}).map(escH).join(', ') || 'nothing yet'}</p>`;
+    if (c.id === 'burden') return `<p class="muted">Guarding: ${Object.keys(c.guard || {}).map(i => OBJ[+i] ? escH(OBJ[+i].name) : '').filter(Boolean).join(', ') || 'nothing yet'}</p>`;
     return '';
   };
-  const card = (c, mine) => { const d = secById(c.id); return `<div class="card" data-tip="${escH(d.name + '\n' + d.text)}"><b>${d.name}</b>${S.mode === 'fixed' && mine ? ` <span class="muted">${S.fixedPts[c.id] || 0}/20 VP</span>` : ''}<p>${d.text}</p>${extra(c, mine)}${mine && canSwap ? `<button class="btn" data-swap="${c.id}">Swap (1 CP, once)</button>` : ''}</div>`; };
+  const card = (c, mine) => { const d = secById(c.id), md = mine ? S.mode : A2.mode; return `<div class="card" data-tip="${escH(secTip(c, md))}"><b>${d.name}</b> <span class="muted">(${escH(d.scored || '')})</span>${S.mode === 'fixed' && mine ? ` <span class="muted">${S.fixedPts[c.id] || 0}/20 VP</span>` : ''}<p>${d.text}</p><p class="muted" style="margin-top:2px"><i>How:</i> ${escH(d.how || '')}</p>${extra(c, mine)}${mine && canSwap ? `<button class="btn" data-swap="${c.id}">Swap (1 CP, once)</button>` : ''}</div>`; };
   const acts = (G.acts || []).filter(a => a.side === 'player').map(a => { const u = G.units.find(x => x.id === a.uid); return `<li>${escH(u ? u.name : 'A unit')}: ${escH(actLabel(a))}</li>`; }).join('');
   $('#b-cards').innerHTML = `${priBlock}<h3>Your secondaries <span class="muted">(${S.mode}, ${G.vp.player.sec} VP)</span></h3>${myCards.length ? myCards.map(c => card(c, true)).join('') : '<p class="muted">No cards in hand yet.</p>'}
     ${acts ? `<h4>Actions in progress</h4><ul style="margin:2px 0 6px 16px;padding:0">${acts}</ul>` : ''}
@@ -18374,6 +18509,7 @@ function oppRefresh() {
   const onl = !!(ONL.want && $('#b-hot') && $('#b-hot').checked), hot = !!($('#b-hot') && $('#b-hot').checked);
   $$('#b-opp button').forEach(b => b.classList.toggle('on', b.dataset.opp === 'online' ? onl : b.dataset.opp === 'hot' ? hot && !onl : !hot));
   { const la = $('#b-army-a-l'); if (la) la.style.display = onl ? 'none' : ''; const ld = $('#b-disp-a-l'); if (ld) ld.style.display = (onl || cpMenu) ? 'none' : ''; }
+  { const cs = $('#b-cpsec-l'); if (cs) cs.style.display = cpMenu && !onl ? '' : 'none'; }
   { const df = $('#b-diff-l'); if (df) df.style.display = hot ? 'none' : ''; const hc = $('#b-hcap-l'); if (hc) hc.style.display = onl ? 'none' : ''; fillHcap(hot); }
   const setLbl = (l, t) => { if (l && l.firstChild && l.firstChild.nodeType === 3) l.firstChild.nodeValue = t; };
   setLbl($('#b-army-p-l'), hot ? (cpMenu ? "Player 1's patrol" : "Player 1's army") : cpMenu ? 'Your patrol' : 'Your army (Imperial Forces)');
@@ -27242,7 +27378,7 @@ const CORE_GAPS = [
     'Charge and Advance debuffs from abilities (Pinned, Shaken, Disrupted, Gravitational Field) are not simulated, and the AI does not use "shoot then move" abilities.'
   ]],
   ['Missions', [
-    'Primary missions follow the 11th-edition Mission Deck 2026-27 as published online; missions that need operation markers or actions score only their objective and kill parts, and the mission panel says what each one leaves out. Secondary mission cards are stand-ins with the same timing and caps as the real deck, not the real cards.',
+    'Primary missions follow the 11th-edition Mission Deck 2026-27 as published online; missions that need operation markers or actions score only their objective and kill parts, and the mission panel says what each one leaves out. Secondary missions are the 18 cards of the Mission Deck 2026-27, with its timing and caps; in Combat Patrol they are an optional house rule (off by default), since the official Combat Patrol mission has none.',
     'Deployment uses the Event Companion layout for each pairing of Force Dispositions where one exists (otherwise one of three built-in layouts). Mission twists and mission-specific rules are not used.',
     'Battles are fixed at five rounds on a 60" by 44" board.'
   ]],
