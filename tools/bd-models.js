@@ -262,7 +262,7 @@ const BDModels = (function () {
     [/poxbringer/, ANY, /^poxbringer/], [/sloppity|bilepiper/, ANY, /piper/], [/spoilpox/, ANY, /spoilpox/], [/slimux/, ANY, /slimux/], [/gnarlmaw/, ANY, /gnarlmaw/],
   ];
   /* every other faction: match the datasheet's words against the model names */
-  const ALIAS = [[[/^kairos/, ['lord of change', 'daemon prince of tzeentch']], /^angron/, ['daemon prince of khorne with wings', 'daemon prince of khorne', 'bloodthirster', 'daemon prince']], [/^skarbrand/, ['bloodthirster', 'daemon prince of khorne']], [/wolf guard terminator|wolf guard \w* ?terminator/, ['terminator']], [/battle leader|wolf lord|wolf guard|wolf priest|rune priest|njal|ragnar|logan|arjac|bjorn/, ['captain', 'lieutenant', 'primaris captain', 'chaplain']], [/sword brethren/, ['bladeguard veteran', 'crusader', 'primaris crusader', 'intercessor']], [/execrator|grimaldus|castellan|marshal|champion/, ['chaplain', 'captain']], [/terminator assault|assault terminator/, ['terminator']]];
+  const ALIAS = [[/^kairos/, ['lord of change', 'daemon prince of tzeentch']], [/^angron/, ['daemon prince of khorne with wings', 'daemon prince of khorne', 'bloodthirster', 'daemon prince']], [/^skarbrand/, ['bloodthirster', 'daemon prince of khorne']], [/wolf guard terminator|wolf guard \w* ?terminator/, ['terminator']], [/battle leader|wolf lord|wolf guard|wolf priest|rune priest|njal|ragnar|logan|arjac|bjorn/, ['captain', 'lieutenant', 'primaris captain', 'chaplain']], [/sword brethren/, ['bladeguard veteran', 'crusader', 'primaris crusader', 'intercessor']], [/execrator|grimaldus|castellan|marshal|champion/, ['chaplain', 'captain']], [/terminator assault|assault terminator/, ['terminator']]];
   const WEAKHEAD = new Set(['sword', 'assault', 'heavy', 'storm', 'death', 'great', 'grand', 'high', 'lord', 'chaos', 'plague', 'imperial']);
   const STOP = new Set(['squad', 'unit', 'the', 'of', 'with', 'w', 'and', 'model', 'models', 'a', 'in', 'on']);
   const toks = s => String(s || '').toLowerCase().replace(/armour/g, 'armor').replace(/\bwargear\b/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(w => w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
@@ -302,11 +302,94 @@ const BDModels = (function () {
     if (idx > 0 && idx % 4 === 3 && spec.length) return spec;
     return plain.length ? plain : p;
   }
-  function pick(ds, faction, key, idx, n, hi) { if (!index.length || get('on', '1') !== '1') return null; let p = pool(ds, faction); if (!p) return null; p = roleFilter(p, idx | 0, n | 0); const m = p[hash(String(key)) % p.length];
+  /* ---- Chapter paint: imported Space Marine kits come painted in whatever Chapter their maker chose (an Ultramarine here, a Blood Angel there).
+     A Space Marine army asks for its own Chapter: pick() prefers models named for that Chapter and skips ones named for another, and add() repaints
+     the armour of the rest. The armour is the model's main colour: the biggest band of one hue, or, on a model with no strong hue, a large black or
+     white area. Every pixel in that band takes the Chapter's plate colour at its own brightness, so shading and highlights stay. Gold trim, weapons,
+     skin and bases keep their paint. A model with no clear armour colour (bare metal, grey plastic) is left as it is. ---- */
+  const CHAP_RE = { 'Ultramarines': /ultramarine/, 'Imperial Fists': /imperial fist/, 'Blood Angels': /blood angel|sanguin|death company/, 'Dark Angels': /dark angel|deathwing|ravenwing/,
+    'White Scars': /white scar/, 'Raven Guard': /raven ?guard/, 'Iron Hands': /iron hand/, 'Space Wolves': /space wol|wulfen|fenris|blood claw|grey hunter|wolf guard/, 'Crimson Fists': /crimson fist/,
+    'Deathwatch': /deathwatch/, 'Salamanders': /salamander/, 'Black Templars': /black templar|crusader squad/ };
+  const chapOfName = s => { s = String(s || '').toLowerCase(); for (const c in CHAP_RE) if (CHAP_RE[c].test(s)) return c; return ''; };
+  const hueOf = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d <= 0) return 0; let h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return h * 60; };
+  const hDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  /* each(cb) walks the model's colours (0..1); returns the armour band or null */
+  function armOf(each) {
+    const H = new Float64Array(36); let all = 0, dark = 0, light = 0;
+    each((r, g, b) => { all++; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx > 0 ? (mx - mn) / mx : 0; if (mx < .06) { dark++; return; }
+      if (s > .3 && mx > .12) H[Math.floor(hueOf(r, g, b) / 10) % 36]++; else if (s < .2) { if (mx < .24) dark++; else if (mx > .55) light++; } });
+    if (!all) return null; let bi = 0, bc = -1; for (let i = 0; i < 36; i++) { const c = H[(i + 35) % 36] + H[i] + H[(i + 1) % 36]; if (c > bc) { bc = c; bi = i; } }
+    let arm = null; const hs = bc / all, ds = dark / all, ls = light / all;
+    if (hs > .18 && hs >= ds && hs >= ls) { const a = H[(bi + 35) % 36], m = H[bi], c = H[(bi + 1) % 36]; arm = { kind: 'hue', h: (bi * 10 + 5 + (c - a) / Math.max(1, a + m + c) * 10 + 360) % 360 }; }
+    else if (ds > .3 && ds >= ls) arm = { kind: 'dark' }; else if (ls > .3) arm = { kind: 'light' }; else return null;
+    const vs = []; each((r, g, b) => { if (wOf(arm, r, g, b) > .9 && vs.length < 20000) vs.push(Math.max(r, g, b)); });
+    if (vs.length < 8) return null; vs.sort((x, y) => x - y); arm.v = Math.max(.04, vs[vs.length >> 1]); return arm;
+  }
+  /* how much a colour belongs to the armour band: 1 inside, fading to 0 at its edge */
+  function wOf(arm, r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx > 0 ? (mx - mn) / mx : 0, ramp = (x, a, z) => x <= a ? 0 : x >= z ? 1 : (x - a) / (z - a);
+    if (arm.kind === 'hue') { if (mx < .04) return 0; const dh = hDist(hueOf(r, g, b), arm.h); return (1 - ramp(dh, 18, 32)) * ramp(s, .16, .3); }
+    if (arm.kind === 'dark') return (1 - ramp(mx, .26, .38)) * (1 - ramp(s, .22, .34));
+    return ramp(mx, .45, .57) * (1 - ramp(s, .18, .3));
+  }
+  /* paint = { key, chap, plate:[r,g,b] 0..255 }: is this model's armour already that colour? */
+  function sameAsPaint(arm, t) {
+    const mx = Math.max(...t), mn = Math.min(...t), s = mx > 0 ? (mx - mn) / mx : 0;
+    if (arm.kind === 'hue') return s > .3 && mx > .15 && hDist(hueOf(t[0], t[1], t[2]), arm.h) < 20 && Math.abs(mx - arm.v) < .35;
+    if (arm.kind === 'dark') return mx < .3 && s < .3; return mx > .6 && s < .2;
+  }
+  function repaint(arm, t, r, g, b, out) {
+    const w = wOf(arm, r, g, b); if (w <= 0) { out[0] = r; out[1] = g; out[2] = b; return; }
+    const k = Math.min(2.2, Math.max(.2, Math.max(r, g, b) / arm.v)), lift = k > 1 ? (k - 1) * .35 : 0;
+    for (let c = 0; c < 3; c++) { const n = Math.min(1, t[c] * Math.min(k, 1.25) + lift * (1 - t[c]) * .6); out[c] = (c === 0 ? r : c === 1 ? g : b) * (1 - w) + n * w; }
+  }
+  const paintOn = () => get('chappaint', '1') === '1';
+  const tgt = p => p.plate.map(v => Math.max(0, Math.min(255, v)) / 255);
+  /* vertex-colour figures: analyse once, keep one repainted copy per paint */
+  function figArm(fig) {
+    if (fig._arm !== undefined) return fig._arm;
+    const vparts = fig.parts.filter(g => g.C), tparts = fig.parts.filter(g => g.img);
+    if (vparts.length) return (fig._arm = armOf(cb => { for (const g of vparts) { const C = g.C, st = Math.max(1, Math.floor(C.length / 3 / 6000)) * 3; for (let i = 0; i < C.length; i += st) cb(C[i], C[i + 1], C[i + 2]); } }));
+    const px = []; for (const im of new Set(tparts.map(g => g.img))) { try { const S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, S, S); px.push(x.getImageData(0, 0, S, S).data); } catch (e) { } }
+    return (fig._arm = px.length ? armOf(cb => { for (const d of px) for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 8) cb(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255); }) : null);
+  }
+  const TXP = new WeakMap();
+  function paintImg(img, arm, t, key) {
+    let m = TXP.get(img); if (!m) TXP.set(img, m = new Map()); if (m.has(key)) return m.get(key);
+    let res = img; try {
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+      const id = x.getImageData(0, 0, cv.width, cv.height), d = id.data, o = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) { repaint(arm, t, d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, o); d[i] = o[0] * 255; d[i + 1] = o[1] * 255; d[i + 2] = o[2] * 255; }
+      x.putImageData(id, 0, 0); res = cv;
+    } catch (e) { }
+    if (m.size > 12) m.delete(m.keys().next().value); m.set(key, res); return res;
+  }
+  /* the figure as it should be drawn for this paint (the same object when nothing changes) */
+  function painted(fig, paint) {
+    if (!paint || !paint.plate || !paintOn() || !fig) return fig;
+    const own = chapOfName(fig.name); if (own && own === paint.chap && !paint.custom) return fig;
+    const arm = figArm(fig), t = tgt(paint); if (!arm || sameAsPaint(arm, t)) return fig;
+    const key = paint.key || t.join(','); fig._pc = fig._pc || new Map(); let f = fig._pc.get(key); if (f) return f;
+    const o = [0, 0, 0];
+    f = { name: fig.name, parts: fig.parts.map(g => {
+      if (g.img) return Object.assign({}, g, { img: paintImg(g.img, arm, t, key) });
+      const C = new Float32Array(g.C.length); for (let i = 0; i < C.length; i += 3) { repaint(arm, t, g.C[i], g.C[i + 1], g.C[i + 2], o); C[i] = o[0]; C[i + 1] = o[1]; C[i + 2] = o[2]; }
+      return Object.assign({}, g, { C, CL: null, CLg: 0 });
+    }) };
+    if (fig._pc.size > 6) fig._pc.delete(fig._pc.keys().next().value); fig._pc.set(key, f); return f;
+  }
+  /* a Chapter army: models named for that Chapter first; never ones named for another Chapter while any others fit */
+  function chapFilter(p, chap) {
+    if (!chap || !CHAP_RE[chap] || !p || p.length < 2) return p;
+    const of = f => chapOfName(f.name) || chapOfName(f.faction), mine = p.filter(f => of(f) === chap); if (mine.length) return mine;
+    const neutral = p.filter(f => !of(f)); return neutral.length ? neutral : p;
+  }
+  function pick(ds, faction, key, idx, n, hi, paint) { if (!index.length || get('on', '1') !== '1') return null; let p = pool(ds, faction); if (!p) return null; if (paint && paint.chap && paintOn()) p = chapFilter(p, paint.chap); p = roleFilter(p, idx | 0, n | 0); const m = p[hash(String(key)) % p.length];
     /* battle: use the richer copy while the scene stays within a triangle budget (so a big army never stalls the redraw); the standard copy fills in until it has loaded */
     if (hi && m.hi && hiLeft >= m.hi) { const f = fetchFig(m, true); if (f) { hiLeft -= m.hi; return f; } }
     const f0 = fetchFig(m) || cache.get(m.key) || null; if (f0 && !figOf.has(f0)) figOf.set(f0, m); return f0; }
-  function add(mb, fig, x, y, z, yaw) {
+  function add(mb, fig, x, y, z, yaw, paint) {
+    fig = painted(fig, paint);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     /* the texture colours are screen (sRGB) values but the renderer lights in linear light, like the built-in figures: convert once and keep both copies, so the models keep their painted colours instead of washing out pale */
     const gm = typeof BF_LIN !== 'undefined' && BF_LIN.on ? (BF_LIN.g || 2.2) : 1;
@@ -362,7 +445,7 @@ const BDModels = (function () {
   }
   async function clearAll() { const d = await idbOpen(); const t = tx(d, ['figs', 'index'], 'readwrite'); t.objectStore('figs').clear(); t.objectStore('index').clear(); await done(t); d.close(); index = []; cache.clear(); poolCache.clear(); ping(); }
   const factions = () => { const c = {}; for (const m of index) c[m.faction] = (c[m.faction] || 0) + 1; return c; };
-  return { search: q => { q = String(q || '').toLowerCase().trim(); if (!q) return []; return index.filter(f => (String(f.name) + ' ' + String(f.faction)).toLowerCase().includes(q)).slice(0, 40).map(f => ({ faction: f.faction, name: f.name, np: f.np || 0, tris: f.tris, hi: f.hi || 0, tx: !!f.htx, skip: f.skip || 0, h: f.h })); }, debug: (ds, fac) => { const t = toks(ds).filter(w => w.length > 3)[0] || toks(ds)[0] || '', hits = index.filter(f => toks(f.name).some(w => w === t || w.includes(t))); const mine = index.filter(f => String(f.faction).toLowerCase() === String(fac).toLowerCase()); return 'faction has ' + mine.length + ' models' + (mine.length ? ' (tallest ' + Math.max(...mine.map(f => f.h)).toFixed(2) + ')' : '') + '; name hits for "' + t + '": ' + (hits.length ? hits.slice(0, 3).map(f => f.faction + ': ' + f.name + ' h=' + f.h.toFixed(2)).join(' | ') : 'none'); }, variants: (ds, fac) => pool(ds, fac) || [], fig: m => fetchFig(m) || cache.get(m.key) || null, why: (ds, fac) => { const p = pool(ds, fac); return p ? p.map(f => f.faction + ': ' + f.name) : 'no match among ' + index.length + ' models'; }, load, pick, add, scan, importFactions, clearAll, factions, on: () => index.length > 0 && get('on', '1') === '1', count: () => index.length, get, set, reprep: async () => { cache.clear(); hiOrder.length = 0; poolCache.clear(); ping(); }, upgrade, frame, hiCount: () => index.filter(m => m.hi).length, texCount: () => index.filter(m => m.htx).length, hiTris: () => index.reduce((n, m) => n + (m.hi || 0), 0) };
+  return { search: q => { q = String(q || '').toLowerCase().trim(); if (!q) return []; return index.filter(f => (String(f.name) + ' ' + String(f.faction)).toLowerCase().includes(q)).slice(0, 40).map(f => ({ faction: f.faction, name: f.name, np: f.np || 0, tris: f.tris, hi: f.hi || 0, tx: !!f.htx, skip: f.skip || 0, h: f.h })); }, debug: (ds, fac) => { const t = toks(ds).filter(w => w.length > 3)[0] || toks(ds)[0] || '', hits = index.filter(f => toks(f.name).some(w => w === t || w.includes(t))); const mine = index.filter(f => String(f.faction).toLowerCase() === String(fac).toLowerCase()); return 'faction has ' + mine.length + ' models' + (mine.length ? ' (tallest ' + Math.max(...mine.map(f => f.h)).toFixed(2) + ')' : '') + '; name hits for "' + t + '": ' + (hits.length ? hits.slice(0, 3).map(f => f.faction + ': ' + f.name + ' h=' + f.h.toFixed(2)).join(' | ') : 'none'); }, variants: (ds, fac) => pool(ds, fac) || [], fig: m => fetchFig(m) || cache.get(m.key) || null, why: (ds, fac) => { const p = pool(ds, fac); return p ? p.map(f => f.faction + ': ' + f.name) : 'no match among ' + index.length + ' models'; }, load, pick, add, painted, chapOfName, scan, importFactions, clearAll, factions, on: () => index.length > 0 && get('on', '1') === '1', count: () => index.length, get, set, reprep: async () => { cache.clear(); hiOrder.length = 0; poolCache.clear(); ping(); }, upgrade, frame, hiCount: () => index.filter(m => m.hi).length, texCount: () => index.filter(m => m.htx).length, hiTris: () => index.reduce((n, m) => n + (m.hi || 0), 0) };
 })();
 window.BDModels = BDModels; window.MODELIMP = MODELIMP;
 
