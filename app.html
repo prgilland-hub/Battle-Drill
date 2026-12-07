@@ -6166,6 +6166,7 @@ function newGame() {
   for (const b of [pb, ab]) normDets(b);
   const mk = (side, tpl) => {
     const u = JSON.parse(JSON.stringify(tpl));
+    markAltProfiles(u);
     if (u.leaders && u.leaders.length > 1) u.leader = u.leaders[0]; else delete u.leaders;
     leadersOf(u).forEach((l, i) => { l.lid = i; });
     { let w = +u.W || 1; for (const a of (u.abilities || [])) { const fx = autoMods(a.name, a.text || ''); if (fx.includes('wound+1')) w += 1; const m = fx.find(x => /^wound-set /.test(x)); if (m) w = +m.split(' ')[1]; } if (w !== u.W) { u.W = w; } }
@@ -7243,7 +7244,9 @@ function shootState(u) {
   if (!G.shoot || G.shoot.uid !== u.id) G.shoot = { uid: u.id, fired: [], chosen: defaultChosen(u).map(w => u.ranged.indexOf(w)) };
   return G.shoot;
 }
-const unfiredChosen = u => { const S = shootState(u); return S.chosen.filter(i => !S.fired.includes(i)).map(i => u.ranged[i]).filter(w => usableRanged(u).includes(w)); };
+/* one profile per weapon: once a profile of an alt group has fired, the other profiles of that weapon cannot fire this phase */
+const altSpent = (u, S, w) => !!w.alt && S.fired.some(i => u.ranged[i] !== w && u.ranged[i].alt === w.alt);
+const unfiredChosen = u => { const S = shootState(u); return firstAlt(S.chosen.filter(i => !S.fired.includes(i)).map(i => u.ranged[i]).filter(w => usableRanged(u).includes(w) && !altSpent(u, S, w))); };
 const pickTargets = u => targetsForWeapons(u, unfiredChosen(u));
 function finishShooting(u) { fdClear(u); u.shot = true; if (G.sel === u) G.sel = null; G.shoot = null; }
 async function fireAt(u, t) {
@@ -7255,9 +7258,9 @@ async function fireAt(u, t) {
   ws.forEach(w => S.fired.push(u.ranged.indexOf(w)));
   G.busy = false;
   if (G.stage !== 'battle') return;
-  const left = usableRanged(u).filter(w => !S.fired.includes(u.ranged.indexOf(w))).filter(w => !cqExcl(u) || S.fired.every(i => !!u.ranged[i].leader !== !!w.leader || wIsCQ(u.ranged[i]) === wIsCQ(w)));
+  const left = usableRanged(u).filter(w => !S.fired.includes(u.ranged.indexOf(w)) && !altSpent(u, S, w)).filter(w => !cqExcl(u) || S.fired.every(i => !!u.ranged[i].leader !== !!w.leader || wIsCQ(u.ranged[i]) === wIsCQ(w)));
   if (!left.length || !u.alive || !targetsForWeapons(u, left).length) finishShooting(u);
-  else S.chosen = left.map(w => u.ranged.indexOf(w));
+  else S.chosen = firstAlt(left).map(w => u.ranged.indexOf(w));
   checkEnd(); render();
   if (u.shot && u.alive && G.stage === 'battle') { await afterShootMove(u); render(); }
 }
@@ -7271,11 +7274,11 @@ function renderWeapons() {
     const rows = u.ranged.map((w, i) => {
       if (w.leader && !wLeadUp(u, w)) return '';
       if (!w.leader && u.models <= 0) return '';
-      const usable = usableRanged(u).includes(w), fired = S.fired.includes(i);
+      const usable = usableRanged(u).includes(w), fired = S.fired.includes(i), sib = !fired && altSpent(u, S, w);
       const n = w.leader ? (w.count || 1) * (w.per || 1) : w.count ? (u.models > 1 ? Math.min(w.count, u.models * (w.per || 1)) : w.count * (w.per || 1)) : u.models * (w.per || 1);
       const reach = targetsForWeapons(u, [w]).length;
-      const note = fired ? 'fired' : !usable ? `can't fire (${u.spent && u.spent[w.name] ? 'spent' : isEngaged(u) ? 'in combat: only Close-Quarters weapons' : 'advanced'})` : reach ? `${plural(reach, 'target')} in range` : 'nothing in range';
-      return `<label class="wl-row${fired || !usable ? ' fired' : ''}"><input type="checkbox" data-wi="${i}" ${S.chosen.includes(i) && !fired && usable ? 'checked' : ''} ${fired || !usable ? 'disabled' : ''}><span><b>${escH(w.name)}</b> ×${n}${w.leader ? ` <span class="ds-who">(${escH(u.leader.name)})</span>` : ''} <span class="muted">${note}</span><span class="st">${escH(wStats(w, true))}</span></span></label>`;
+      const note = fired ? 'fired' : sib ? 'another profile of this weapon fired' : !usable ? `can't fire (${u.spent && u.spent[w.name] ? 'spent' : isEngaged(u) ? 'in combat: only Close-Quarters weapons' : 'advanced'})` : reach ? `${plural(reach, 'target')} in range` : 'nothing in range';
+      return `<label class="wl-row${fired || sib || !usable ? ' fired' : ''}"><input type="checkbox" data-wi="${i}" ${S.chosen.includes(i) && !fired && !sib && usable ? 'checked' : ''} ${fired || sib || !usable ? 'disabled' : ''}><span><b>${escH(w.name)}</b> ×${n}${w.leader ? ` <span class="ds-who">(${escH(u.leader.name)})</span>` : ''} <span class="muted">${note}</span><span class="st">${escH(wStats(w, true))}</span></span></label>`;
     }).join('');
     const seedBtn = (seedUsers(u) && !u.shot && u.seedTurn !== G.turnNo && !isEngaged(u)) ? `<div class="wl-row"><button class="btn primary" id="b-seed">Seed Spore Mines instead of shooting</button><span class="muted" style="font-size:.8rem">Adds ${plural(Math.max(1, u.models), 'Spore Mine')} anywhere within 48" and more than 8" from enemies.</span></div>` : '';
     html = (fdPending(u) && !S.fired.length ? fdPanel(u) : '') + `<div class="wlist"><div class="wl-h">Weapons firing at your next target</div>${rows}${seedBtn}</div>`;
@@ -9570,7 +9573,7 @@ async function vengefulStars(s, att, dead) {
   if (cands.length > 1) { const pick = await askPlayer({ kind: 'pickunit', strat: s.slug, candidates: cands.map(c => c.id), text: 'Click the Character who shoots back, or skip.' }); if (!pick) return; ch = pick; }
   if (!useDetStrat(s, ch)) return;
   log(`${ch.name} shoots back at ${att.name}.`, 'player');
-  await doShoot(ch, att, wsOf(ch));
+  await doShoot(ch, att, firstAlt(wsOf(ch)));
 }
 async function insanitysIre(s, t) {
   if (!await askStrat(s, `Your ${t.name} was shot at. Use Insanity's Ire (${s.cost} CP)? It can surge up to D6".`)) return;
@@ -11900,7 +11903,7 @@ async function asBlazingIre(att, t) {
   if (!useDetStrat(s, t)) return;
   const c = pick.c; doDisembark(t, c, 'tactical', pick.spot); c.moved = true;
   log(`Blazing Ire: ${c.name} bursts out of ${t.name} and fires at ${att.name}.`, 'player'); render();
-  const ws = usableRanged(c).filter(w => edge(c, att) <= w.range);
+  const ws = firstAlt(usableRanged(c).filter(w => edge(c, att) <= w.range));
   if (c.alive && att.alive && ws.length && visible(c, att)) { c.shot = true; await doShoot(c, att, ws); } else log(`${att.name} is not an eligible target for ${c.name}, so it only disembarks.`, 'player');
 }
 /* Final Redemption: a destroyed Penitent unit's objective stays yours until the enemy takes it */
@@ -14559,6 +14562,19 @@ function cpPatrolFx(p, c) {
   if (p.id === 'cp-callous-blades' && (p.enh || []).some(e => e.name === 'Invigorating Agonies' && c.leader && c.leader.name.includes(e.who))) c.abilities.push({ name: 'Invigorating Agonies', text: 'Once per battle: surge move of D3+1" after being hit.', fx: ['ts-surge hit 1 d3 once'] });
   const en = (p.enh || []).filter(e => e.who && (c.name.includes(e.who) || (c.leader && c.leader.name && c.leader.name.includes(e.who)))).map(e => e.name);
   if (en.length) c.cpEnh = en;
+}
+/* Profiles of one weapon ("Plague Wind – witchfire" / "– focused witchfire", "Plasma gun - standard" / "- supercharge") share an alt group:
+   each time the unit attacks it uses one profile only. Library datasheets name profiles with an en dash and carry no alt, so mark them here.
+   Groups are per bearer: a leader's profiles never share a group with the unit's own copy of the same weapon. */
+const ALT_SPLIT = /\s+[-\u2013\u2014]\s+/;
+function markAltProfiles(u) {
+  for (const key of ['ranged', 'melee']) {
+    const ws = u[key] || [], who = w => w.leader ? 'L' + (w.lid || 0) : 'U', bases = {};
+    for (const w of ws) { const b = String(w.name).split(ALT_SPLIT); if (b.length > 1) { const k = who(w) + '|' + b[0]; bases[k] = (bases[k] || 0) + 1; } }
+    for (const w of ws) { if (w.alt) continue; const b = String(w.name).split(ALT_SPLIT)[0]; if (bases[who(w) + '|' + b] > 1) w.alt = b; }
+    for (const w of ws) if (w.leader && w.alt && ws.some(x => !x.leader && x.alt === w.alt)) w.alt += ' #L' + (w.lid || 0);
+  }
+  return u;
 }
 /* weapon profiles of one weapon ("Plasma incinerator - Standard" / "- Supercharge") share an alt group so a model fires only one of them, as imported units already do */
 const cpMarkAlt = c => { for (const key of ['ranged', 'melee']) { const ws = (c[key] || []).concat(c.leaderWeapons ? c.leaderWeapons[key] || [] : []), bases = {}; ws.forEach(w => { if (w.name.includes(' - ')) { const b = w.name.split(' - ')[0]; bases[b] = (bases[b] || 0) + 1; } }); ws.forEach(w => { const b = w.name.split(' - ')[0]; if (bases[b] > 1 && !w.alt) w.alt = b; }); } };
