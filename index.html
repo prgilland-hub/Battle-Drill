@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.07-0051';
+  const VERSION = '2026.12.07-0108';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -1229,6 +1229,16 @@ button[data-tip],label[data-tip] input,label[data-tip] select{cursor:pointer}
 .rec-g summary{cursor:pointer}
 .rec-bar{display:flex;align-items:center;gap:8px;font-size:.8rem;margin:2px 0}.rec-bar span{width:150px}.rec-bar i{flex:1;height:8px;background:var(--line);border-radius:4px;overflow:hidden}.rec-bar u{display:block;height:100%;background:var(--brass)}.rec-bar b{width:28px;text-align:right}
 .rec-fb{margin:6px 0;padding-left:18px}.rec-fb li{margin:3px 0}.rec-fb li.good{color:#9be07a}.rec-fb li.warn{color:#f0b070}.rec-fb li.tip{color:var(--text)}
+.modal-box.aar{width:min(860px,100%);gap:10px}.aar .rec-t td{white-space:normal}.aar-trade td:first-child{min-width:190px}.aar-trade td:last-child{min-width:120px}
+.aar-fb li.aar-good{color:var(--good)}.aar-fb li.aar-warn{color:color-mix(in srgb,var(--bad) 70%,#d08a20)}.aar-fb li.aar-tip{color:var(--ink)}
+.aar-res{margin:0}.aar-good{color:var(--good)}.aar-bad{color:var(--bad)}
+.aar-sec{border-top:1px solid var(--line);padding-top:8px}.aar-sec h3{margin:0 0 6px;font-size:1.05rem;display:inline-flex;gap:6px;align-items:center}
+.aar-i{font-size:.8rem;color:var(--muted)}.aar-none{margin:4px 0;font-size:.88rem}.aar-sub{font-size:.75rem}
+.aar-flow tr.aar-tp td{background:color-mix(in srgb,var(--brass) 18%,transparent);font-weight:600}
+.aar-tpc{border-left:3px solid var(--line);padding:4px 10px;margin:6px 0}.aar-tpc.good{border-left-color:var(--good)}.aar-tpc.warn{border-left-color:var(--bad)}.aar-tpc ul{margin:4px 0;padding-left:18px;font-size:.88rem}
+.aar-obj{border-collapse:separate;border-spacing:2px;font-size:.78rem}.aar-obj th{font-weight:600;color:var(--muted);text-align:left;white-space:nowrap;padding-right:6px}
+.aar-oc{width:14px;min-width:14px;height:16px;background:color-mix(in srgb,var(--muted) 18%,transparent);border-radius:2px}.aar-oc.you{background:var(--you)}.aar-oc.them{background:var(--them)}
+.aar-key{font-size:.8rem;color:var(--muted);margin:4px 0}.aar-key i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:color-mix(in srgb,var(--muted) 18%,transparent);margin-left:6px}.aar-key i.you{background:var(--you)}.aar-key i.them{background:var(--them)}
 .rec-evs{max-height:260px;overflow:auto;font-size:.8rem}.rec-ev{padding:1px 0;color:var(--muted)}.rec-ev b{color:var(--text)}
 .bc-drawer{position:fixed;right:12px;bottom:12px;width:min(400px,94vw);max-height:78vh;display:none;flex-direction:column;background:var(--panel,var(--raised));border:1px solid var(--brass);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.5);z-index:60;padding:10px}
 .bc-drawer.on{display:flex}.bc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.bc-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
@@ -6232,7 +6242,7 @@ async function lethalOrDev(u, w, t, p) {
 }
 /* ===== Game record: how every unit performed, game by game ===== */
 const GREC = {
-  list: null, loading: null,
+  list: null, loading: null, MAXEV: 900,
   /* a datasheet's library cost for a number of models (lists from some imports and older saves carry no points) */
   libPts(name, fac, models) {
     try {
@@ -6286,10 +6296,10 @@ const GREC = {
       x.A += A; x.hit += hit; x.wnd += wnd; x.uns += uns; x.dmg += dmg; x.mk += k; x.use += 1;
     } catch (e) { }
   },
-  charge(u, ok, t) { try { const r = this.row(u); if (r) { if (ok) r.chgOk += 1; else r.chg += 1; } if (ok) this.ev(u.side, 'charge', { u: u.name, t: t && t.name || '' }); } catch (e) { } },
+  charge(u, ok, t, roll) { try { const r = this.row(u); if (r) { if (ok) r.chgOk += 1; else r.chg += 1; } if (ok) this.ev(u.side, 'charge', { u: u.name, t: t && t.name || '' }); else if (roll) this.chargeTry(u, roll); } catch (e) { } },
   /* the event log: one short entry for each thing that decides a game */
-  ev(side, type, d) { try { if (!G) return; const R = G.rec = G.rec || { units: {} }; const L = R.events = R.events || []; if (L.length < 500) L.push(Object.assign({ r: G.round || 0, s: side, k: type }, d)); } catch (e) { } },
-  objCheck(side, c, when) { try { this.ev(side, 'obj', { h: c.held.length, o: c.oppHeld.length, n: OBJ.length, w: when }); } catch (e) { } },
+  ev(side, type, d) { try { if (!G) return; const R = G.rec = G.rec || { units: {} }; const L = R.events = R.events || []; const e = Object.assign({ r: G.round || 0, s: side, k: type, ph: G.phase || '', a: G.active || '', t: G.turnNo || 0 }, d); if (L.length < GREC.MAXEV) L.push(e); if (type === 'strat' && this.offerUsed) this.offerUsed(e); } catch (e) { } },
+  objCheck(side, c, when) { try { this.ev(side, 'obj', Object.assign({ h: c.held.length, o: c.oppHeld.length, n: OBJ.length, w: when }, this.objSnap())); } catch (e) { } },
   actions(side, done) { try { const R = G.rec = G.rec || { units: {} }, S = R.seenAct = R.seenAct || {}; for (const k of Object.keys(done || {})) { if (!done[k]) continue; const key = side + '|' + k + '|' + (G.round || 0); if (S[key]) continue; S[key] = 1; this.ev(side, 'action', { a: k }); } } catch (e) { } },
   /* score a side out of 100 on the three things a game is won on */
   score(g, i) {
@@ -6350,11 +6360,12 @@ const GREC = {
     for (const t of this.trends(list, buildId)) lines.push('Pattern: ' + t.text);
     return lines.join('\n');
   },
-  died(u) { try { const r = this.row(u); if (r && !r.died) { r.died = G.round || 1; const by = G.curAtt && G.curAtt.side !== u.side ? G.curAtt : null; if (by) { const k = this.row(by); if (k) k.kills = (k.kills || 0) + 1; } this.ev(by ? by.side : (u.side === 'player' ? 'ai' : 'player'), 'kill', { u: u.name, p: r.pts || 0, by: by ? by.name : '' }); } } catch (e) { } },
+  died(u) { try { const r = this.row(u); if (r && !r.died) { r.died = G.round || 1; const by = G.curAtt && G.curAtt.side !== u.side ? G.curAtt : null; if (by) { const k = this.row(by); if (k) k.kills = (k.kills || 0) + 1; } this.ev(by ? by.side : (u.side === 'player' ? 'ai' : 'player'), 'kill', { u: u.name, p: r.pts || 0, by: by ? by.name : '', cp: G.cp ? { player: G.cp.player, ai: G.cp.ai } : undefined }); } } catch (e) { } },
   finish(early) {
     try {
       if (!G || G.recSaved) return; G.recSaved = 1;
       const R = G.rec = G.rec || { units: {} };
+      try { const lt = (R.events || []).filter(e => e.k === 'tend').pop(); if ((G.round || 0) >= 1 && (!lt || lt.t !== (G.turnNo || 0))) this.turnEnd(G.active, true); } catch (e) { }   /* the turn the game ended in, for the after-action report */
       for (const u of G.units) { const r = this.row(u); if (!r) continue; r.alive = u.alive ? 1 : 0; r.left = u.alive ? (typeof totalModels === 'function' ? totalModels(u) : u.models) : 0; r.pts = +u.pts || r.pts; r.name = u.name; }
       for (const u of G.units) { const r = R.units[u.id]; if (!r) continue; const away = G.units.filter(v => v.splitFrom === u.id && v.alive).length, st = Math.max(1, r.start); r.lostN = Math.max(0, Math.min(st, st - r.left - away)); r.pl = r.pts * r.lostN / st; }
       const side = s => {
@@ -6362,9 +6373,10 @@ const GREC = {
         const units = G.units.filter(u => u.side === s && !u.spawned).map(u => R.units[u.id]).filter(Boolean);
         return { side: s, human: s === 'player' || !!G.hot, who: typeof hotName === 'function' ? hotName(s) : s, buildId: b && b.id || '', buildName: b && b.name || '', faction: b && b.faction || '', det: b && b.detachment && (b.detachment.name || (b.detachment.list && b.detachment.list.map(d => d.name).join(' + '))) || '', pts: units.reduce((a, r) => a + r.pts, 0), cp: (G.cp && G.cp[s]) || 0, vp: mine, vpPri: vp.pri, vpSec: vp.sec, result: mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw', units };
       };
-      const out = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), rounds: G.round || 0, early: !!early, hot: !!G.hot, cp: !!G.cpOn || (G.fd && G.fd.player === 'combat patrol'), mission: (G.pri && G.pri.player && (G.pri.player.name || (typeof G.pri.player === 'string' ? G.pri.player : ''))) || '', text: G.result || '', events: (R.events || []).slice(0, 500), sides: [side('player'), side('ai')] };
+      const out = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), rounds: G.round || 0, early: !!early, hot: !!G.hot, cp: !!G.cpOn || (G.fd && G.fd.player === 'combat patrol'), mission: (G.pri && G.pri.player && (G.pri.player.name || (typeof G.pri.player === 'string' ? G.pri.player : ''))) || '', text: G.result || '', events: (R.events || []).slice(0, GREC.MAXEV), sides: [side('player'), side('ai')], v: 2, objs: (typeof OBJ !== 'undefined' ? OBJ : []).map(o => o.name) };
       /* a player who left before the end of battle round 3 and never scored does not leave a record worth reading */
       if ((G.round || 0) < 1) return;
+      G.recId = out.id; this.last = out;
       this.add(out);
     } catch (e) { console.warn('[GREC]', e); }
   },
@@ -6409,8 +6421,244 @@ const GREC = {
   },
 };
 
+/* ===== After-action report: extra recording (turn snapshots, Stratagem offers, target choices, charge attempts) ===== */
+Object.assign(GREC, {
+  recAll: false,   /* tests only: record decision checks for both sides, not just human ones */
+  human(side) { return this.recAll || side === 'player' || !!(G && G.hot); },
+  objSnap() {
+    const os = OBJ.map(o => { const c = controller(o); return c === 'player' || c === 'ai' ? c : ''; }), near = { player: [], ai: [] };
+    for (const sd of ['player', 'ai']) for (const o of OBJ) {
+      let best = null;
+      for (const u of aliveSide(sd)) {
+        if (u.reserve || !u.placed || u.x < 0) continue;
+        const d = objIn(u, o) ? 0 : Math.max(0, o.poly ? distPointPoly(u.x, u.y, o.poly) - u.r : Math.hypot(u.x - o.x, u.y - o.y) - u.r - OBJ_R);
+        if (!best || d < best[1]) best = [u.name, Math.round(d * 10) / 10, +u.M || 0];
+      }
+      near[sd].push(best);
+    }
+    return { os, near };
+  },
+  sidePk(sd, f) { const R = G.rec || { units: {} }; let a = 0; for (const r of Object.values(R.units || {})) if (r.side === sd) a += r[f || 'pk'] || 0; return Math.round(a); },
+  turnEnd(side, last) {
+    try {
+      if (!G || (G.stage !== 'battle' && !last)) return;
+      const idle = [];
+      if (this.human(side) && !last) for (const u of aliveSide(side)) {
+        if (u.reserve || !u.placed || u.x < 0 || u.spawned) continue;
+        if (u.moved || u.advanced || u.fellBack || u.shot || u.fought || u.charged || u.chargeTried || u.heroic) continue;
+        if (OBJ.some(o => objIn(u, o))) continue;
+        const foes = aliveSide(other(side)).filter(e => e.placed && !e.reserve && e.x >= 0), d = foes.length ? Math.min(...foes.map(e => edge(u, e))) : 0, rg = Math.max(0, ...(u.ranged || []).map(w => +w.range || 0));
+        idle.push({ u: u.name, d: Math.round(d), rg, p: +u.pts || 0 });
+      }
+      this.ev(side, 'tend', { cp: { player: G.cp.player, ai: G.cp.ai }, vp: { player: vpTotal('player'), ai: vpTotal('ai') }, pk: { player: this.sidePk('player'), ai: this.sidePk('ai') }, dm: { player: this.sidePk('player', 'dmg'), ai: this.sidePk('ai', 'dmg') }, idle });
+    } catch (e) { }
+  },
+  chargeTry(u, roll) {
+    try {
+      if (!this.human(u.side)) return;
+      const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && e.x >= 0); if (!foes.length) return;
+      this.ev(u.side, 'chgTry', { u: u.name, d: Math.round(Math.min(...foes.map(e => edge(u, e))) * 10) / 10, roll });
+    } catch (e) { }
+  },
+  /* the first shot a unit takes each phase: how much a different visible target would have been worth */
+  choice(u, t, shooting, snap) {
+    try {
+      if (!G || !shooting || snap || G.stage !== 'battle' || !this.human(u.side) || !u.ranged || !u.ranged.length) return;
+      const S = G.recChoice = G.recChoice || {}, k = u.id + '|' + G.phaseNo; if (S[k]) return; S[k] = 1;
+      const worth = e => { const dmg = expDmg(u, u.ranged, e, true, false, true), r = this.row(e), per = (r ? +r.pts || 0 : +e.pts || 0) / Math.max(1, r ? r.start : 1), m = Math.min(totalModels(e), dmg / Math.max(1, +e.W || 1)); return { dmg, pts: m * per }; };
+      const foes = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && e.x >= 0 && !isEngaged(e) && visible(u, e) && u.ranged.some(w => edge(u, e) <= w.range));
+      if (foes.length < 2) return;
+      const vals = foes.map(e => Object.assign({ e }, worth(e))), byPts = vals.some(v => v.pts > 0), key = byPts ? 'pts' : 'dmg';
+      const mine = vals.find(v => v.e === t) || Object.assign({ e: t }, worth(t)), best = vals.sort((a, b) => b[key] - a[key])[0];
+      if (!best || best.e === t) return;
+      const gap = best[key] - mine[key]; if (best[key] < 1.5 * mine[key] || gap < (byPts ? 15 : 2)) return;
+      this.ev(u.side, 'tgt', { u: u.name, t: t.name, v: Math.round(mine[key]), b: best.e.name, bv: Math.round(best[key]), m: key });
+    } catch (e) { }
+  },
+  /* every prompt that offers you a Stratagem: did you use one while it was open? */
+  offer(p, ask) {
+    let name = '';
+    try {
+      const txt = String(p && p.text || ''), m = /([A-Z][\w' -]*?) \((\d+(?: or \d+)?) CP\)/.exec(txt);
+      if (p && (p.kind === 'overwatch' || p.kind === 'ingress' || m)) name = p.kind === 'overwatch' ? 'Fire Overwatch' : p.kind === 'ingress' ? 'Rapid Ingress' : (p.strat && SNAME[p.strat]) || m[1].replace(/^Use /, '');
+    } catch (e) { }
+    if (name && G && G.stage === 'battle') this.ev('player', 'offer', { n: name, used: 0, u: p.unit && p.unit.name || '' });
+    return ask(p);
+  },
+  /* a Stratagem played: mark the offer it answered (same name, or else the latest open offer this phase) */
+  offerUsed(e) {
+    try {
+      const L = (G.rec && G.rec.events) || [], open = L.filter(o => o.k === 'offer' && o.s === e.s && !o.used && o.t === e.t);
+      const o = open.filter(x => x.n === e.n).pop() || open.filter(x => x.ph === e.ph).pop(); if (o) o.used = 1;
+    } catch (x) { }
+  }
+});
+
+/* ===== After-action report: one game read back as turning points, objectives, Stratagems, trades and decisions ===== */
+const AAR = {
+  TIPS: {
+    sum: 'The few things that decided this game, picked from the sections below.',
+    flow: 'Victory points and enemy models destroyed, round by round. Swing is the round\'s VP gap plus its killing gap (about 20 points, or 4 wounds, of models count as 1 VP). Highlighted rows are the turning points.',
+    turn: 'The rounds where the gap between the two armies moved most, and what happened in them.',
+    obj: 'Who controlled each objective at every scoring check (the start and end of each player\'s turn). Below: each time you lost one, and your nearest unit at that moment.',
+    strat: 'Times a Stratagem was offered to you and turned down, units you lost while holding Command Points without playing anything that phase, and CP left banked.',
+    trade: 'What each of your units dealt and destroyed against what it cost, and how it died. Value above 1 means it killed more points than it was worth.',
+    dec: 'Rough checks on choices: charges declared from far away, shooting a target worth much less than another one in range, and units that did nothing for a whole turn while off objectives. These use average dice, so treat them as prompts to think, not verdicts.'
+  },
+  P2D6: n => n <= 2 ? 1 : n > 12 ? 0 : [0, 0, 36, 35, 33, 30, 26, 21, 15, 10, 6, 3, 1][n] / 36,
+  model(g, i) {
+    const sd = i === 0 ? 'player' : 'ai', op = i === 0 ? 'ai' : 'player', me = g.sides[i], them = g.sides[1 - i], E = g.events || [], v2 = (g.v || 0) >= 2;
+    const youN = g.hot ? me.who : 'You', themN = g.hot ? them.who : (them.who === 'ai' || !them.who ? 'The AI' : them.who);
+    const nm = s => s === sd ? youN : themN, phN = ph => ({ command: 'Command', movement: 'Movement', shooting: 'Shooting', charge: 'Charge', fight: 'Fight' })[ph] || ph || '';
+    const when = e => `R${e.r}${e.a ? `, ${e.a === sd ? (g.hot ? youN + "'s" : 'your') : (g.hot ? themN + "'s" : "the enemy's")} ${phN(e.ph) ? phN(e.ph) + ' phase' : 'turn'}` : ''}`;
+    const rounds = Math.max(1, g.rounds || 1), M = { sd, op, me, them, v2, youN, themN, rounds, when, nm };
+    /* round by round */
+    const tends = E.filter(e => e.k === 'tend'), rows = [];
+    /* destruction is measured in points where the record has unit points, otherwise in wounds dealt (or whole units for old records) */
+    const usePts = [me, them].some(s => s.units.some(r => (r.pk || 0) > 0)), f = usePts ? 'pk' : 'dm', unit = usePts ? 'pts' : tends.some(e => e.dm) ? 'wounds' : 'units', per = usePts ? 20 : unit === 'wounds' ? 4 : 1 / 3;
+    M.unit = unit; M.unitN = unit === 'pts' ? 'points' : unit;
+    let lastPk = { [sd]: 0, [op]: 0 };
+    for (let r = 1; r <= rounds; r++) {
+      const ev = E.filter(e => e.r === r), vp = s => ev.filter(e => (e.k === 'primary' || e.k === 'secondary') && e.s === s).reduce((a, e) => a + (+e.vp || 0), 0);
+      let pk = { [sd]: 0, [op]: 0 }, exact = false;
+      const tr = tends.filter(e => e.r === r).pop();
+      if (tr && tr[f] && unit !== 'units') { exact = true; pk = { [sd]: Math.max(0, tr[f][sd] - lastPk[sd]), [op]: Math.max(0, tr[f][op] - lastPk[op]) }; lastPk = { [sd]: tr[f][sd], [op]: tr[f][op] }; }
+      else for (const e of ev) if (e.k === 'kill') pk[e.s] = (pk[e.s] || 0) + (unit === 'units' ? 1 : (+e.p || 0));
+      const row = { r, vp: { [sd]: vp(sd), [op]: vp(op) }, pk, exact };
+      row.swing = (row.vp[sd] - row.vp[op]) + (row.pk[sd] - row.pk[op]) / per;
+      rows.push(row);
+    }
+    M.rows = rows;
+    /* turning points */
+    const snaps = E.filter(e => e.k === 'obj' && Array.isArray(e.os));
+    const objNames = (g.objs || []).map(n => i === 1 ? (n === 'Your home' ? 'AI home' : n === 'AI home' ? 'Your home' : n) : n).map(n => g.hot ? n.replace('Your home', youN + "'s home").replace('AI home', themN + "'s home") : n.replace('Your home', 'Your home').replace('AI home', 'Enemy home'));
+    const oName = j => objNames[j] || `Objective ${j + 1}`;
+    const lastSnapOf = r => snaps.filter(e => e.r <= r).pop();
+    M.turning = rows.filter(x => Math.abs(x.swing) >= 3).sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing)).slice(0, 3).sort((a, b) => a.r - b.r).map(x => {
+      const ev = E.filter(e => e.r === x.r), why = [], order = x.swing > 0 ? [sd, op] : [op, sd];
+      for (const s of order) { const ks = ev.filter(e => e.k === 'kill' && e.s === s).sort((a, b) => (b.p || 0) - (a.p || 0)); if (ks.length) why.push(`${nm(s)} destroyed ${ks.slice(0, 3).map(e => e.u + (e.p ? ` (${e.p} pts)` : '')).join(', ')}${ks.length > 3 ? ` and ${ks.length - 3} more` : ''}.`); }
+      const a = lastSnapOf(x.r - 1), b = lastSnapOf(x.r);
+      if (a && b) { const gain = [], loss = []; b.os.forEach((c, j) => { if (c === sd && a.os[j] !== sd) gain.push(oName(j)); if (a.os[j] === sd && c !== sd) loss.push(oName(j)); }); if (gain.length) why.push(`${youN} took ${gain.join(', ')}.`); if (loss.length) why.push(`${youN} lost ${loss.join(', ')}.`); }
+      for (const s of order) { const st = ev.filter(e => e.k === 'strat' && e.s === s); if (st.length) why.push(`${nm(s)} played ${[...new Set(st.map(e => e.n))].join(', ')}.`); }
+      const ch = ev.filter(e => e.k === 'charge' && e.s === sd); if (ch.length) why.push(`${youN} made ${ch.length} successful charge${ch.length === 1 ? '' : 's'}.`);
+      return { r: x.r, good: x.swing > 0, head: `Round ${x.r}: ${x.swing > 0 ? 'swung your way' : 'swung against you'} (VP ${x.vp[sd]} to ${x.vp[op]}, ${Math.round(x.pk[sd])} to ${Math.round(x.pk[op])} ${unit === 'pts' ? 'points destroyed' : unit === 'wounds' ? 'wounds dealt' : 'units destroyed'})`, why };
+    });
+    /* objectives */
+    M.snaps = snaps.map(e => ({ r: e.r, side: e.s, w: e.w, os: e.os }));
+    M.objNames = snaps.length ? snaps[0].os.map((_, j) => oName(j)) : [];
+    M.lost = []; M.held = 0; M.checks = snaps.length;
+    snaps.forEach((e, k) => {
+      const held = e.os.filter(c => c === sd).length, oppHeld = e.os.filter(c => c === op).length; if (held >= oppHeld && held > 0) M.held++;
+      if (!k) return; const prev = snaps[k - 1];
+      e.os.forEach((c, j) => { if (prev.os[j] === sd && c !== sd) { const n = e.near && e.near[sd] && e.near[sd][j]; M.lost.push({ r: e.r, o: oName(j), to: c === op ? (themN === 'The AI' ? 'the AI' : themN) : 'nobody', near: n, reach: n ? n[1] > 0 && n[1] <= (n[2] || 6) : false }); } });
+    });
+    M.neverHeld = M.objNames.filter((_, j) => snaps.length && !snaps.some(e => e.os[j] === sd));
+    /* Stratagems */
+    const offers = E.filter(e => e.k === 'offer' && e.s === sd), used = E.filter(e => e.k === 'strat' && e.s === sd);
+    M.used = used; M.offers = offers;
+    M.declined = offers.filter(o => !o.used).map(o => ({ o, died: o.u && E.some(e => e.k === 'kill' && e.s === op && e.u === o.u && e.t === o.t) }));
+    M.cpDeaths = E.filter(e => e.k === 'kill' && e.s === op && e.cp && (e.cp[sd] || 0) >= 1 && (+e.p || 0) >= 40 && e.a !== sd && !used.some(x => x.t === e.t && x.ph === e.ph)).map(e => ({ e, cp: e.cp[sd] }));
+    M.banked = tends.filter(e => e.cp && (e.cp[sd] || 0) >= 4).length;
+    M.finalCp = me.cp || 0;
+    /* trades */
+    const kills = E.filter(e => e.k === 'kill');
+    M.trades = me.units.map(r => {
+      const dead = !r.alive, by = kills.find(e => e.s === op && e.u === r.name), got = kills.filter(e => e.s === sd && e.by === r.name).map(e => e.u);
+      return { name: r.name + (r.leader ? ' + ' + r.leader : ''), pts: r.pts, pk: Math.round(r.pk || 0), dmg: Math.round(r.dmg || 0), val: r.pts ? (r.pk || 0) / r.pts : 0, dead, died: r.died, by: by && by.by, got, att: r.att };
+    }).sort((a, b) => b.pk - a.pk || b.dmg - a.dmg || b.pts - a.pts);
+    const foeTop = them.units.slice().sort((a, b) => (b.pk || 0) - (a.pk || 0) || (b.dmg || 0) - (a.dmg || 0))[0];
+    M.foeTop = foeTop && (foeTop.pk > 0 || foeTop.dmg > 0) ? { name: foeTop.name, pk: Math.round(foeTop.pk), dmg: Math.round(foeTop.dmg || 0), got: kills.filter(e => e.s === op && e.by === foeTop.name).map(e => e.u) } : null;
+    /* decisions */
+    const tries = E.filter(e => e.k === 'chgTry' && e.s === sd);
+    M.tries = tries.length;
+    M.longCharges = tries.filter(e => e.d > 8.5).map(e => { const need = Math.ceil(e.d - 1e-6); return { e, need, p: AAR.P2D6(need), ok: E.some(x => x.k === 'charge' && x.s === sd && x.u === e.u && x.t === e.t) }; });
+    M.targets = E.filter(e => e.k === 'tgt' && e.s === sd);
+    const idle = {}; for (const e of tends) if (e.a === sd || (!e.a && e.s === sd)) for (const x of e.idle || []) { const k = x.u, o = idle[k] || (idle[k] = { u: x.u, n: 0, p: x.p, far: 0, rs: [] }); o.n++; o.rs.push(e.r); if (x.rg && x.d > x.rg) o.far++; }
+    M.idle = Object.values(idle).sort((a, b) => b.n * (b.p || 1) - a.n * (a.p || 1));
+    /* headline takeaways */
+    const tk = [];
+    const tp = M.turning.slice().sort((a, b) => Math.abs(rows[b.r - 1].swing) - Math.abs(rows[a.r - 1].swing))[0];
+    if (tp) tk.push({ tone: tp.good ? 'good' : 'warn', text: `${tp.head}. ${tp.why[0] || ''}` });
+    if (M.checks) { const f = M.held / M.checks; tk.push({ tone: f >= .6 ? 'good' : f < .4 ? 'warn' : 'tip', text: `You held at least as many objectives as the enemy on ${M.held} of ${M.checks} checks${M.lost.length ? `, and lost an objective ${M.lost.length} time${M.lost.length === 1 ? '' : 's'}` : ''}.` }); }
+    if (usePts) {
+      const worst = M.trades.filter(t => t.pts >= 60 && t.val < .25).sort((a, b) => b.pts - a.pts)[0], best = M.trades.filter(t => t.pk > 0).sort((a, b) => b.val - a.val)[0];
+      if (best) tk.push({ tone: 'good', text: `Best trade: ${best.name} destroyed ${best.pk} points for its ${best.pts}.` });
+      if (worst) tk.push({ tone: 'warn', text: `Weakest trade: ${worst.name} (${worst.pts} pts) destroyed ${worst.pk} points${worst.dead ? ` and died in round ${worst.died}` : ''}.` });
+    } else {
+      const best = M.trades.filter(t => t.dmg > 0).sort((a, b) => b.dmg - a.dmg)[0], idleD = M.trades.filter(t => !t.dmg && t.dead);
+      if (best) tk.push({ tone: 'good', text: `${best.name} did the most damage: ${best.dmg} wounds${best.got.length ? `, destroying ${best.got.join(', ')}` : ''}.` });
+      if (idleD.length) tk.push({ tone: 'warn', text: `${idleD.map(t => t.name).slice(0, 2).join(' and ')} died without dealing any damage.` });
+    }
+    const missN = M.declined.filter(d => d.died).length + M.cpDeaths.length;
+    if (missN) tk.push({ tone: 'warn', text: `${missN} unit${missN === 1 ? ' was' : 's were'} lost while a Stratagem was available and unused (see Stratagems).` });
+    else if (M.declined.length >= 3) tk.push({ tone: 'tip', text: `You turned down ${M.declined.length} Stratagem offers.` });
+    else if (!used.length && rounds >= 3) tk.push({ tone: 'tip', text: 'You used no Stratagems this game.' });
+    M.take = tk.slice(0, 5);
+    return M;
+  },
+  html(g, i) {
+    const M = this.model(g, i), h = escH, sec = (key, title, body) => `<section class="aar-sec"><h3 data-tip="${h(this.TIPS[key])}">${title} <span class="aar-i" aria-hidden="true">ⓘ</span></h3>${body}</section>`;
+    const li = (tone, t) => `<li class="aar-${tone}">${h(t)}</li>`, none = t => `<p class="muted aar-none">${h(t)}</p>`, old = M.v2 ? '' : ' This game was recorded before the report existed, so this part is not available.';
+    const sideBtns = g.hot ? `<div class="row" style="gap:6px">${[0, 1].map(k => `<button class="btn small${k === i ? ' on' : ''}" data-aarside="${k}">${h(g.sides[k].who)}</button>`).join('')}</div>` : '';
+    const head = `<div class="row"><h2 style="margin:0">After-action report</h2><span class="row" style="gap:6px"><button class="btn small" id="aar-copy" data-tip="Copy the report as plain text, to keep or to paste into a chat with Claude for a deeper review.">Copy as text</button><button class="btn" id="aar-close">Close</button></span></div>
+      <p class="aar-res"><b class="${M.me.result === 'win' ? 'aar-good' : M.me.result === 'loss' ? 'aar-bad' : ''}">${M.me.result === 'win' ? 'Victory' : M.me.result === 'loss' ? 'Defeat' : 'Draw'}</b> ${M.me.vp}–${M.them.vp} · ${h(M.me.buildName || M.me.faction)} vs ${h(M.them.buildName || M.them.faction)} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}${g.early ? ' (ended early)' : ''}${g.mission ? ' · ' + h(g.mission) : ''}</p>${sideBtns}`;
+    const take = sec('sum', 'Key takeaways', M.take.length ? `<ul class="rec-fb aar-fb">${M.take.map(t => li(t.tone, t.text)).join('')}</ul>` : none('Not enough happened to draw conclusions.'));
+    const tpR = new Set(M.turning.map(t => t.r)), sgn = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10);
+    const flow = sec('flow', 'Round by round', `<div class="rec-scroll"><table class="rec-t aar-flow"><tr><th>Round</th><th>VP ${h(M.youN === 'You' ? 'you' : M.youN)}</th><th>VP ${h(M.themN === 'The AI' ? 'enemy' : M.themN)}</th><th>${M.unit === 'pts' ? 'Pts destroyed' : M.unit === 'wounds' ? 'Wounds dealt' : 'Units destroyed'} by ${h(M.youN === 'You' ? 'you' : M.youN)}</th><th>by ${h(M.themN === 'The AI' ? 'enemy' : M.themN)}</th><th>Swing</th></tr>${M.rows.map(x => `<tr class="${tpR.has(x.r) ? 'aar-tp' : ''}"><td>${x.r}</td><td>${x.vp[M.sd]}</td><td>${x.vp[M.op]}</td><td>${Math.round(x.pk[M.sd])}</td><td>${Math.round(x.pk[M.op])}</td><td class="${x.swing > 0 ? 'aar-good' : x.swing < 0 ? 'aar-bad' : ''}">${sgn(x.swing)}</td></tr>`).join('')}</table></div>${M.unit === 'units' ? '<p class="muted aar-none">This older record only has whole units destroyed.</p>' : M.unit === 'wounds' ? '<p class="muted aar-none">Unit points were not recorded for this game, so destruction is counted in wounds dealt.</p>' : ''}`);
+    const turn = sec('turn', 'Turning points', M.turning.length ? M.turning.map(t => `<div class="aar-tpc ${t.good ? 'good' : 'warn'}"><b>${h(t.head)}</b>${t.why.length ? `<ul>${t.why.map(w => `<li>${h(w)}</li>`).join('')}</ul>` : ''}</div>`).join('') : none('No single round swung the game much: it was decided steadily.'));
+    let objB;
+    if (!M.snaps.length) objB = none('No objective checks were recorded.' + old);
+    else {
+      const lab = s => `R${s.r} ${s.side === M.sd ? (M.youN === 'You' ? 'you' : M.youN) : (M.themN === 'The AI' ? 'enemy' : M.themN)} ${s.w === 'cmd' ? 'start' : 'end'}`;
+      const cell = (c, s, n) => `<td class="aar-oc ${c === M.sd ? 'you' : c === M.op ? 'them' : ''}" title="${h(`${n}, ${lab(s)}: ${c === M.sd ? 'yours' : c === M.op ? 'enemy' : 'nobody'}`)}"></td>`;
+      const step = Math.max(1, Math.ceil(M.snaps.length / 20)), cols = M.snaps.filter((_, k) => k % step === 0 || k === M.snaps.length - 1);
+      objB = `<div class="rec-scroll"><table class="aar-obj"><tr><th></th>${cols.map((s, k) => `<th title="${h(lab(s))}">${k === 0 || cols[k - 1].r !== s.r ? 'R' + s.r : ''}</th>`).join('')}</tr>${M.objNames.map((n, j) => `<tr><th>${h(n)}</th>${cols.map(s => cell(s.os[j], s, n)).join('')}</tr>`).join('')}</table></div>
+        <p class="aar-key"><i class="you"></i> yours <i class="them"></i> enemy <i></i> nobody · held at least as many as the enemy on ${M.held} of ${M.checks} checks</p>`;
+      if (M.lost.length) objB += `<ul class="rec-fb aar-fb">${M.lost.slice(0, 6).map(l => li(l.reach ? 'warn' : 'tip', `R${l.r}: lost ${l.o} (now held by ${l.to}). ${!l.near ? 'You had no unit left to send.' : !l.near[1] ? `${l.near[0]} was still in range, but outnumbered on Objective Control.` : `Your nearest unit was ${l.near[0]}, ${l.near[1]}" from range${l.near[2] ? ` (Move ${l.near[2]}")` : ''}${l.reach ? ': close enough to step back on' : ''}.`}`)).join('')}</ul>`;
+      if (M.neverHeld.length) objB += `<p class="muted aar-none">Never held: ${h(M.neverHeld.join(', '))}.</p>`;
+    }
+    const obj = sec('obj', 'Objective timeline', objB);
+    const sl = [];
+    for (const d of M.declined.filter(x => x.died).slice(0, 4)) sl.push(li('warn', `${M.when(d.o)}: turned down ${d.o.n} for ${d.o.u}, and ${d.o.u} was destroyed that turn.`));
+    { const grp = {}; for (const d of M.declined) if (!d.died) (grp[d.o.n] = grp[d.o.n] || []).push(d.o); for (const [n, os] of Object.entries(grp).sort((a, b) => b[1].length - a[1].length).slice(0, 4)) sl.push(li('tip', os.length === 1 ? `${M.when(os[0])}: turned down ${n}${os[0].u ? ' for ' + os[0].u : ''}.` : `Turned down ${n} ${os.length} times (round${new Set(os.map(o => o.r)).size === 1 ? '' : 's'} ${[...new Set(os.map(o => o.r))].join(', ')}).`)); }
+    for (const d of M.cpDeaths.slice(0, 4)) sl.push(li('warn', `${M.when(d.e)}: ${d.e.u} (${d.e.p} pts) was destroyed while you had ${d.cp} CP and played nothing that phase. A defensive Stratagem or a re-rolled save might have saved it.`));
+    if (M.banked) sl.push(li('tip', `You ended ${M.banked} turn${M.banked === 1 ? '' : 's'} with 4 or more CP banked${M.finalCp ? `, and finished with ${M.finalCp} unspent` : ''}.`));
+    else if (M.finalCp >= 3) sl.push(li('tip', `You finished with ${M.finalCp} CP unspent.`));
+    const usedTxt = M.used.length ? `Played ${M.used.length}: ${[...new Set(M.used.map(e => e.n))].join(', ')}.` : 'No Stratagems played.';
+    const offTxt = M.offers.length ? ` Offered ${M.offers.length} time${M.offers.length === 1 ? '' : 's'}, accepted ${M.offers.filter(o => o.used).length}.` : '';
+    const strat = sec('strat', 'Stratagems', `<p class="aar-none">${h(usedTxt + offTxt)}</p>${sl.length ? `<ul class="rec-fb aar-fb">${sl.join('')}</ul>` : none(M.v2 ? 'No missed chances found.' : 'Missed-chance checks need a newer record.')}`);
+    const trade = sec('trade', 'Unit trades', `<div class="rec-scroll"><table class="rec-t aar-trade"><tr><th>Unit</th><th>Pts</th><th>Wounds dealt</th>${M.unit === 'pts' ? '<th>Pts destroyed</th><th>Value</th>' : ''}<th>Fate</th></tr>${M.trades.map(t => `<tr><td>${h(t.name)}${t.got.length ? `<div class="muted aar-sub">killed ${h(t.got.join(', '))}</div>` : ''}</td><td>${t.pts || '–'}</td><td>${t.dmg}</td>${M.unit === 'pts' ? `<td>${t.pk}</td><td class="${t.val >= 1 ? 'aar-good' : t.pts >= 60 && t.val < .25 ? 'aar-bad' : ''}">${t.val.toFixed(2)}×</td>` : ''}<td>${t.dead ? `died R${t.died || '?'}${t.by ? ' to ' + h(t.by) : ''}` : 'survived'}</td></tr>`).join('')}</table></div>${M.foeTop ? `<p class="aar-none">Their most dangerous unit: <b>${h(M.foeTop.name)}</b>, ${M.unit === 'pts' ? M.foeTop.pk + ' points' : M.foeTop.dmg + ' wounds'} of yours${M.foeTop.got.length ? ` (${h(M.foeTop.got.join(', '))})` : ''}.</p>` : ''}`);
+    const dl = [];
+    for (const c of M.longCharges.slice(0, 4)) dl.push(li(c.ok ? 'tip' : 'warn', `${M.when(c.e)}: ${c.e.u} declared a charge ${c.e.d}" from the nearest enemy, ${c.p ? `needing about ${c.need}+ on 2D6 (${Math.round(c.p * 100)}% before bonuses)` : 'out of reach of 2D6 without a bonus'}${c.ok ? ' and made it' : ' and failed'}.`));
+    for (const t of M.targets.slice(0, 4)) dl.push(li('tip', `${M.when(t)}: ${t.u} shot ${t.t} (about ${t.v} ${t.m === 'pts' ? 'points' : 'wounds'} expected), while ${t.b} was in range and visible for about ${t.bv}.`));
+    for (const x of M.idle.slice(0, 4)) dl.push(li(x.n >= 2 ? 'warn' : 'tip', `${x.u}${x.p ? ` (${x.p} pts)` : ''} did nothing in round${x.rs.length === 1 ? '' : 's'} ${x.rs.join(', ')} while off objectives${x.far ? `; the enemy was out of its gun range ${x.far === x.n ? 'each time' : x.far + ' time' + (x.far === 1 ? '' : 's')}` : ''}.`));
+    const dec = sec('dec', 'Decision checks', dl.length ? `<ul class="rec-fb aar-fb">${dl.join('')}</ul>` : none(M.v2 ? `Nothing stood out${M.tries ? ` (${M.tries} charge attempt${M.tries === 1 ? '' : 's'} checked)` : ''}.` : 'Decision checks need a newer record.'));
+    return head + take + flow + turn + obj + strat + trade + dec;
+  },
+  text(g, i) {
+    const d = document.createElement('div'); d.innerHTML = this.html(g, i);
+    d.querySelectorAll('button,.aar-i').forEach(b => b.remove());
+    d.querySelectorAll('table.aar-obj').forEach(t => { const rows = [...t.querySelectorAll('tr')].slice(1).map(tr => { const c = [...tr.children]; return c[0].textContent + ': ' + c.slice(1).map(td => td.classList.contains('you') ? 'Y' : td.classList.contains('them') ? 'E' : '.').join(''); }); const p = document.createElement('pre'); p.textContent = rows.join('\n') + '\n(Y yours, E enemy, . nobody; one mark per scoring check)'; t.replaceWith(p); });
+    d.querySelectorAll('tr').forEach(tr => { tr.textContent = [...tr.children].map(c => c.textContent.trim()).join(' | '); tr.insertAdjacentText('beforeend', '\n'); });
+    d.querySelectorAll('h2,h3,p,li,div.aar-tpc>b').forEach(e => e.insertAdjacentText('beforeend', '\n'));
+    d.querySelectorAll('li').forEach(e => e.insertAdjacentText('afterbegin', '- '));
+    d.querySelectorAll('h3').forEach(e => e.insertAdjacentText('afterbegin', '\n## '));
+    return ('Battle Drill after-action report\n' + d.textContent).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  },
+  async open(id, i) {
+    const list = await GREC.ready(), g = list.find(x => x.id === id) || (GREC.last && GREC.last.id === id ? GREC.last : null);
+    if (!g) { openModal('<div class="row"><h2 style="margin:0">After-action report</h2><button class="btn" id="aar-close">Close</button></div><p class="muted">This game record is no longer saved.</p>', true); $('#aar-close').onclick = closeModal; return; }
+    i = i === 1 && g.hot ? 1 : 0;
+    openModal(this.html(g, i)); $('#modal-box').classList.add('aar');
+    $('#aar-close').onclick = closeModal;
+    $('#aar-copy').onclick = async () => { const t = this.text(g, i), b = $('#aar-copy'); try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; } catch (e) { simSave(`battle-drill-report-${new Date(g.at).toISOString().slice(0, 10)}.txt`, t); b.textContent = 'Saved as a file'; } };
+    $('#modal-box').querySelectorAll('[data-aarside]').forEach(b => b.onclick = () => this.open(id, +b.dataset.aarside));
+  }
+};
+
 async function attack(u, w, t, shooting, cover, snap) {
   if (!t.alive) return;
+  GREC.choice(u, t, shooting, snap);
   G.curAtt = u; t.hitFrom = { x: u.x, y: u.y }; schAtt(u, w, t, shooting); if (shooting) t.shotAt = { by: u.id, turn: G.turnNo || 0 }; if (shooting) u.rngTurn = G.turnNo || 0;
   await tsPreAttack(u, w, t, shooting);
   if (t.cpEnh && t.cpEnh.length) {   /* once-per-battle patrol enhancements wake up the first time the bearer's unit is targeted */
@@ -8118,6 +8366,7 @@ function endTurn0() {
   if (G.pri) scorePrimaryAt(G.active, 'eot');
   scoreSecondaries(G.active); scoreSecondaries(other(G.active));
   G.lostLast[other(G.active)] = G.turnKilled.length;
+  GREC.turnEnd(G.active);
   if (checkEnd()) return;
   if (G.active === 'ai' && !G.hot) aiSecDiscard();
   const S = G.sec.player;   /* after scoring you may discard your active Tactical cards for 1 CP */
@@ -8470,7 +8719,7 @@ async function rollCharge() {
   const u = G.sel; if (!u) return;
   let a = d6(), b = d6(); { const afV = asChargeSub(u, aliveSide(other(u.side))); if (afV !== null) a = asUse(u, afV, 'a Charge roll'); }
   const roll0 = Math.min(12, a + b + chargeBonus(u));
-  u.chargeTried = true; GREC.charge(u, false);
+  u.chargeTried = true; GREC.charge(u, false, null, roll0);
   log(`${u.name} rolls ${a}+${b}=${roll0}" to charge.`, u.side);
   let roll = roll0, tg = aliveSide(other(u.side)).filter(e => chargeSpot(u, e, roll));
   try { tg = tg.concat(await rgExecutioners(u, roll, tg)); } catch (e) { }
@@ -8696,6 +8945,7 @@ function askPlayer(p) {
   const lz = G && G.hot && G.hotLazy;
   return lz ? lz().then(go) : go();
 }
+{ const _ask = askPlayer; askPlayer = function (p) { return GREC.offer(p, _ask); }; }   /* the after-action report notes each Stratagem you were offered and whether you used it */
 const owRange = w => Math.min(w.range, 24);
 const owUnits = () => aliveSide('player').filter(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.player.units.has(u.id) && aliveSide('ai').some(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= owRange(w))));
 const owTargets = u => aliveSide('ai').filter(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= owRange(w)));
@@ -9298,7 +9548,7 @@ async function aiCharge(u) {
   if (keep && !foes.some(e => { const sp = chargeSpot(u, e, 12); return sp && keep(sp.x, sp.y); })) { if (nearest <= 12) log(`${u.name} holds its scoring position instead of charging.`, 'ai'); return false; }
   a = d6(); b = d6(); { const afV = asChargeSub(u, foes); if (afV !== null) a = asUse(u, afV, 'a Charge roll'); }
   roll = Math.min(12, a + b + chargeBonus(u));
-  u.chargeTried = true; GREC.charge(u, false);
+  u.chargeTried = true; GREC.charge(u, false, null, roll);
   log(`${u.name} rolls ${a}+${b}=${roll}" to charge.`, 'ai');
   let tg = foes.filter(cOk);
   if (!tg.length && freeChargeReroll(u)) {
@@ -9884,7 +10134,7 @@ function renderSide() {
   { const nm = (el, t) => { const sp = el.parentNode; if (sp && sp.firstChild && sp.firstChild.nodeType === 3 && sp.firstChild.nodeValue !== t + ' ') sp.firstChild.nodeValue = t + ' '; }; nm($('#b-vp-p'), G.hot ? hotName('player') + ' (' + hotColour('player').toLowerCase() + ')' : 'You'); nm($('#b-vp-a'), G.hot ? hotName('ai') + ' (' + hotColour('ai').toLowerCase() + ')' : 'AI'); }
   { const mb = $('#b-missions'); if (mb) { const html = missionBar(); if (mb._h !== html) { mb._h = html; mb.innerHTML = html; } mb.hidden = !html; } }
   $('#b-cp-p').textContent = G.cp.player + ' CP' + asHud('player'); $('#b-cp-a').textContent = G.cp.ai + ' CP' + asHud('ai');
-  $('#b-banner').innerHTML = G.stage === 'over' ? `<div class="banner"><h3>Game over</h3>${G.result}</div>` : '';
+  $('#b-banner').innerHTML = G.stage === 'over' ? `<div class="banner"><h3>Game over</h3>${G.result}${G.recId ? `<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn" data-aar="${G.recId}" data-tip="Turning points, objective timeline, Stratagems you could have used, unit trades and decision checks for this game.">After-action report</button></div>` : ''}</div>` : '';
   const g = guideFor();
   $('#b-guide').innerHTML = guideOn && g ? `<h4>${g.t}</h4><p>${g.b}</p>` : (g ? `<h4>${g.t}</h4>` : '');
 
@@ -25809,6 +26059,7 @@ function openModal(html, small) {
 }
 function closeModal() { $('#modal').hidden = true; $('#modal-box').innerHTML = ''; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+$('#b-banner').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-aar]'); if (b) AAR.open(b.dataset.aar); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 function showSheets(b, units) {
   openModal(`<div class="row"><h2 style="margin:0">${escH(b.name)}</h2><button class="btn" id="m-close">Close</button></div>` + units.map(u => datasheetCard(u, b.faction, { rules: b.rules, det: b.detachment, armyRules: b.armyRules })).join(''));
@@ -28207,7 +28458,7 @@ async function renderRecords() {
     const fbk = i => `<ul class="rec-fb">${GREC.feedback(g, i).map(f => `<li class="${f.tone}">${escH(f.text)}</li>`).join('')}</ul>`;
     const humanI = g.hot ? [0, 1] : [0];
     const evt = (g.events || []).map(e => { const who = e.s === 'player' ? p.who : a.who, t = e.k === 'primary' ? `scored ${e.vp} primary VP (${e.n})` : e.k === 'secondary' ? `scored ${e.vp} VP: ${e.n}` : e.k === 'kill' ? `destroyed ${e.u}${e.by ? ' with ' + e.by : ''} (${e.p} pts)` : e.k === 'strat' ? `used ${e.n}${e.u ? ' on ' + e.u : ''} (${e.cp} CP)` : e.k === 'charge' ? `${e.u} charged ${e.t}` : e.k === 'action' ? `completed an action (${e.a})` : e.k === 'obj' ? `held ${e.h} of ${e.n} objectives (enemy ${e.o})` : ''; return t ? `<div class="rec-ev"><b>R${e.r}</b> ${escH(who)} ${escH(t)}</div>` : ''; }).join('');
-    return `<details class="rec-g"${REC.open === g.id ? ' open' : ''}><summary><b>${d}</b> · ${escH(p.buildName || p.faction)} ${p.vp}–${a.vp} ${escH(a.buildName || a.faction)} · ${g.rounds} rounds${g.early ? ' (ended early)' : ''}${g.mission ? ' · ' + escH(g.mission) : ''}</summary>${humanI.map(i => `<h4 style="margin:8px 0 2px">Feedback: ${escH(g.sides[i].who)}</h4>${bars(i)}${fbk(i)}`).join('')}${tbl(p)}${tbl(a)}${g.ptsEst ? '<p class="muted" style="font-size:.8rem;margin:4px 0">* This army list had no points for these units, so their cost comes from the datasheet library. ≈ marks points killed shared out by models slain, for records saved before that fix.</p>' : ''}${evt ? `<details><summary class="muted">Game log (${(g.events || []).length} events)</summary><div class="rec-evs">${evt}</div></details>` : ''}<p><button class="btn small" data-recdel="${g.id}">Delete this record</button></p></details>`;
+    return `<details class="rec-g"${REC.open === g.id ? ' open' : ''}><summary><b>${d}</b> · ${escH(p.buildName || p.faction)} ${p.vp}–${a.vp} ${escH(a.buildName || a.faction)} · ${g.rounds} rounds${g.early ? ' (ended early)' : ''}${g.mission ? ' · ' + escH(g.mission) : ''}</summary>${humanI.map(i => `<h4 style="margin:8px 0 2px">Feedback: ${escH(g.sides[i].who)}</h4>${bars(i)}${fbk(i)}`).join('')}${tbl(p)}${tbl(a)}${g.ptsEst ? '<p class="muted" style="font-size:.8rem;margin:4px 0">* This army list had no points for these units, so their cost comes from the datasheet library. ≈ marks points killed shared out by models slain, for records saved before that fix.</p>' : ''}${evt ? `<details><summary class="muted">Game log (${(g.events || []).length} events)</summary><div class="rec-evs">${evt}</div></details>` : ''}<p class="row" style="gap:8px;justify-content:flex-start"><button class="btn small" data-aar="${g.id}" data-tip="Turning points, objective timeline, Stratagems you could have used, unit trades and decision checks for this game.">After-action report</button><button class="btn small" data-recdel="${g.id}">Delete this record</button></p></details>`;
   }).join('');
   box.innerHTML = `<div class="panel rec-wrap"><div class="row"><h2 style="margin:0">Game records</h2><label class="muted">Army <select id="rec-army" class="btn"><option value="">All armies</option>${[...armies].map(([id, n]) => `<option value="${escH(id)}"${id === REC.army ? ' selected' : ''}>${escH(n)}</option>`).join('')}</select></label></div>
     <div class="rec-cards"><div class="rec-card"><b>${A.games}</b>games</div><div class="rec-card"><b>${A.win}–${A.loss}–${A.draw}</b>wins, losses, draws</div><div class="rec-card"><b>${A.games ? recN(A.vp / A.games) : '–'}</b>average VP scored</div><div class="rec-card"><b>${A.games ? recN(A.vpAgainst / A.games) : '–'}</b>average VP conceded</div></div>
@@ -28218,6 +28469,7 @@ async function renderRecords() {
   wire();
   const sel = $('#rec-army'); if (sel) sel.onchange = () => { REC.army = sel.value; renderRecords(); };
   box.querySelectorAll('details.rec-g').forEach(d => d.addEventListener('toggle', () => { if (d.open) REC.open = d.querySelector('[data-recdel]').dataset.recdel; }));
+  box.querySelectorAll('[data-aar]').forEach(b => b.onclick = () => AAR.open(b.dataset.aar));
   box.querySelectorAll('[data-recdel]').forEach(b => b.onclick = async () => { if (!confirm('Delete this game record?')) return; await GREC.remove(b.dataset.recdel); renderRecords(); });
 }
 /* ---- Armies submenu ---- */
