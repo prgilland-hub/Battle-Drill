@@ -104,6 +104,22 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
       const units = rosterToUnits(); for (const u of units) for (const a of u.abilities) if (/insectile/i.test(a.name)) a.text = 'If this unit attacks an enemy within Contagion Range of a friendly unit, re-roll wound rolls of 1.';
       const ce = curDets().find(x => /contagion/i.test(x.name)), b5 = { faction: F, limit: 1000, units, detachment: { name: ce.name, enh: ce.enh } };
       const iss = armyLegality(b5).issues; ok(!iss.length, 'imported-style saved army is legal: ' + iss.join(' | ')); }
+    /* 2d. Pete's saved army as stored on his desktop: 4 units, both squads led by Plaguecaster + Biologus, Insectile Murmuration on both,
+          and a library whose detachment entries have no upgrade flag and no "unit only" text */
+    { const A4 = army(); A4.pc1.leadTo = A4.pm1.key; A4.bio1.leadTo = A4.pm1.key; A4.pc2.leadTo = A4.pm2.key; A4.bio2.leadTo = A4.pm2.key;
+      const d4 = curDet(), im4 = d4.enh.find(x => /insectile/i.test(x.name)), wr4 = d4.enh.find(x => /woe/i.test(x.name));
+      enhAssign(im4.name, A4.pm1.key); enhAssign(im4.name, A4.pm2.key); enhAssign(wr4.name, A4.bd.key);
+      const units = rosterToUnits();
+      const plain = t => 'When this unit attacks an enemy within Contagion Range of a friendly unit, re-roll wound rolls of 1.';
+      for (const u of units) for (const a of u.abilities) if (/^Enhancement:/.test(a.name)) a.text = plain();
+      const dets = curDets().map(x => ({ name: x.name, enh: x.enh.map(e => ({ name: e.name, pts: e.pts, text: plain() })) }));
+      const saved = { faction: F, limit: 1000, points: 970, units, detachments: dets, detachment: { name: dets.map(x => x.name).join(' + '), names: dets.map(x => x.name), enh: dets.flatMap(x => x.enh) } };
+      /* hide the real detachment definitions too, as if the desktop library had the stripped ones */
+      const realDets = DETS; DETS = DETS.map(x => x.faction === F ? Object.assign({}, x, { enh: (x.enh || []).map(e => ({ name: e.name, pts: e.pts, text: plain() })) }) : x);
+      const iss = armyLegality(saved).issues; ok(!iss.length, "Pete's saved army (Upgrades with plain text) is legal: " + iss.join(' | '));
+      const s2 = JSON.parse(JSON.stringify(saved)); const lone = s2.units.find(u => u.ds === 'Deathshroud Terminators'); lone.abilities.push({ name: 'Enhancement: ' + im4.name, text: plain() }); lone.abilities.push({ name: 'Enhancement: ' + im4.name, text: plain() });
+      ok(armyLegality(s2).issues.some(t => /more than one enhancement|at most 3/.test(t)), 'still illegal: a unit with two enhancements / a 4th copy');
+      DETS = realDets; }
     /* 3. roster import */
     const prof = (n, ch) => ({ typeName: 'Unit', name: n, characteristics: Object.entries(ch).map(([k, v]) => ({ name: k, $text: String(v) })) });
     const abil = (n, t) => ({ typeName: 'Abilities', name: n, characteristics: [{ name: 'Description', $text: t }] });
