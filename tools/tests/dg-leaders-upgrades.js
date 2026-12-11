@@ -87,6 +87,15 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
       ok(canAttach(A2.bio1, A2.pm1), 'damaged library: Biologus can still join a led Plague Marines unit');
       B.step = 4; renderBuilder(); const txt = document.body.innerText;
       ok(!/Can lead: Poxwalkers \(/.test(txt), 'step 5 no longer says the Plaguecaster can only lead Poxwalkers');
+      /* Unit School: Plaguecaster's bodyguard list offers Plague Marines, and a Biologus can be the second leader */
+      if (typeof schCoLeaders === 'function') {
+        const pm = LIB.find(x => x.id === f('Plague Marines').id);
+        const bgs = leadsOf(P).filter(n => schLib(F, n));
+        ok(bgs.includes('Plague Marines'), 'Unit School bodyguards for the Plaguecaster: ' + bgs.join(', '));
+        const co = schCoLeaders(pm, P, null, () => true).map(l => l.name);
+        ok(co.includes('Biologus Putrifier'), 'Unit School second leader with a Plaguecaster: ' + co.join(', '));
+        ok(!co.includes('Malignant Plaguecaster'), 'Unit School never offers a second Plaguecaster');
+      }
       Object.assign(P, JSON.parse(sv[0])); Object.assign(Bi, JSON.parse(sv[1])); }
     /* 2c. a saved army whose detachment list lost Flyblown Host and whose Upgrade text has no "unit only" (an import) */
     { const A3 = army(); A3.pc1.leadTo = A3.pm1.key; A3.bio1.leadTo = A3.pm1.key; A3.pc2.leadTo = A3.pm2.key; A3.bio2.leadTo = A3.pm2.key;

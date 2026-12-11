@@ -22040,7 +22040,7 @@ async function fixUnitSizes() {
 /* ===================== Unit School: learn one unit by playing it ===================== */
 let NEXT_B = null;
 const SCH_KEY = 'battleDrill.school.v1';
-const SCH = { sel: { fac: '', chap: '', unit: '', leader: '', bg: '', models: 0 }, foe: 'horde', ai: 'hold', dist: 18, done: {}, wg: {} };
+const SCH = { sel: { fac: '', chap: '', unit: '', leader: '', leader2: '', bg: '', models: 0 }, anyLead: false, foes: null, foe: 'horde', ai: 'hold', dist: 18, done: {}, wg: {} };
 let SCH_FOE = false;   /* true while building the enemy, which never takes your wargear choices */
 const schWgOf = lib => (!SCH_FOE && lib && lib.id && SCH.wg[lib.id]) || null;
 try { SCH.done = JSON.parse(localStorage.getItem(SCH_KEY) || '{}') || {}; } catch (e) { SCH.done = {}; }
@@ -22383,14 +22383,26 @@ function schUnitFor(fac, name, models, leaderName) {
   const lib = schLib(fac, name); if (!lib) return null;
   const u = unitFromLib(lib, models || lib.baseModels || lib.models);
   try { applyWargear(u, schWgOf(lib), u.models); } catch (e) { console.warn('wargear', e); }
-  if (leaderName) { const cl = schLib(fac, leaderName); if (cl) { const lu = unitFromLib(cl); try { applyWargear(lu, schWgOf(cl), lu.models); } catch (e) { } attachLeader(u, lu); } }
+  const names = (Array.isArray(leaderName) ? leaderName : [leaderName]).filter(Boolean);
+  const lus = names.map(n => schLib(fac, n)).filter(Boolean).map(cl => { const lu = unitFromLib(cl); try { applyWargear(lu, schWgOf(cl), lu.models); } catch (e) { } return lu; });
+  if (lus.length === 1) attachLeader(u, lus[0]);
+  else if (lus.length > 1) { joinLeaders(u, lus.map(l => ({ l }))); u.pts = (+u.pts || 0) + lus.reduce((a, l) => a + (+l.pts || 0), 0); }
   return u;
+}
+/* a second character in the same unit: one Leader plus one Support character, or two Leaders when either datasheet says "even if one other Leader" (Biologus Putrifier). SCH.anyLead lifts the limit for testing. */
+const schPairOk = (a, b) => !!a && !!b && a.name !== b.name && (SCH.anyLead || isSupportLib(a) !== isSupportLib(b) || (!isSupportLib(a) && !isSupportLib(b) && (dualLeader(a) || dualLeader(b))));
+/* the characters chosen to lead the School's unit: the lesson's own leader wins; otherwise the picked leader plus the optional second one */
+function schLeadNames(lib, L) {
+  const sel = SCH.sel, own = L && (L.leader || L.bg);
+  if (schIsChar(lib)) return [lib.name].concat(!own && sel.leader2 && sel.leader2 !== lib.name ? [sel.leader2] : []);
+  if (L && L.leader) return [L.leader];
+  return [sel.leader, sel.leader ? sel.leader2 : ''].filter(Boolean);
 }
 const schIsChar = lib => !!lib && ((lib.kw || []).includes('character') || (lib.kw || []).includes('epic hero')) && leadsOf(lib).length > 0;
 function schHero(lib, L) {
   const sel = SCH.sel;
-  if (schIsChar(lib)) return schUnitFor(lib.faction, (L && L.bg) || sel.bg || leadsOf(lib)[0], (L && L.models) || sel.models || undefined, lib.name);
-  return schUnitFor(lib.faction, lib.name, (L && L.models) || sel.models || undefined, (L && L.leader) || sel.leader || '');
+  if (schIsChar(lib)) return schUnitFor(lib.faction, (L && L.bg) || sel.bg || leadsOf(lib)[0], (L && L.models) || sel.models || undefined, schLeadNames(lib, L));
+  return schUnitFor(lib.faction, lib.name, (L && L.models) || sel.models || undefined, schLeadNames(lib, L));
 }
 function schPlaceEdge(me, foe, d, ang) {
   const a = (ang || 0) * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
@@ -22411,7 +22423,7 @@ function schBegin(spec) {
   al.forEach((a, i) => { const sp = (spec.allies || [])[i] || {}; a.x = me.x + (sp.dx || 0); a.y = me.y + (sp.dy || 0); a.placed = true; a.reserve = false; if ((spec.allies || [])[i] && spec.allies[i].embarked) embarkInto(me, a); if (sp.reserve) { a.placed = false; a.reserve = true; a.x = -50; a.y = -50; } });
   if (spec.heroIn) { const car = al.find(x => x.campId === spec.heroIn); if (car) { embarkInto(car, me); me.x = car.x; me.y = car.y; } }
   al.forEach((a, i) => { const sp = (spec.allies || [])[i] || {}; if (sp.inId) { const car = [me].concat(al).find(x => x.campId === sp.inId); if (car && car !== a) embarkInto(car, a); } });
-  fu.forEach((f, i) => { f.lessonAi = foes[i].ai || 'still'; f.placed = true; f.reserve = false; f.role = f.lessonAi === 'active' ? 'assault' : 'hold'; schPlaceEdge(foes[i].from === 'ally' && al[0] ? al[0] : me, f, foes[i].d, foes[i].ang || 0); if (f.x > BW - f.r - 1) f.x = BW - f.r - 1; });
+  fu.forEach((f, i) => { f.lessonAi = foes[i].ai || 'still'; f.placed = true; f.reserve = false; f.role = f.lessonAi === 'active' ? 'assault' : 'hold'; schPlaceEdge(foes[i].from === 'ally' && al[0] ? al[0] : me, f, foes[i].d, foes[i].ang || 0); if (f.x > BW - f.r - 1) f.x = BW - f.r - 1; if (f.y < f.r + 1) f.y = f.r + 1; if (f.y > BH - f.r - 1) f.y = BH - f.r - 1; });
   if (!spec.camp) { try { G.env3d = schEnv(hero.faction, hero.unit && hero.unit.name); } catch (e) { } }
   if (spec.camp) {
     try { G.env3d = campEnv(spec.camp.ch.n); } catch (e) { }
@@ -22754,43 +22766,93 @@ function schRender() {
     const bgs = leadsOf(lib).filter(n => { const b = schLib(sel.fac, n); return b && inChap(b); });
     if (!bgs.includes(sel.bg)) sel.bg = bgs[0] || '';
     const bl = schLib(sel.fac, sel.bg), base = bl ? (bl.baseModels || bl.models) : 5;
+    const co = bl ? schCoLeaders(bl, lib, isSM ? units : null, inChap) : [];
+    if (!co.some(l => l.name === sel.leader2)) sel.leader2 = '';
     h += `<label>Bodyguard unit<select id="sch-bg">${bgs.map(n => `<option${n === sel.bg ? ' selected' : ''}>${escH(n)}</option>`).join('')}</select></label>
-      <label>Bodyguard models<input id="sch-models" type="number" min="1" max="${base * 2}" value="${sel.models || base}" style="width:5em"></label>`;
+      <label>Bodyguard models<input id="sch-models" type="number" min="1" max="${base * 2}" value="${sel.models || base}" style="width:5em"></label>
+      ${schLead2Html(co, 'Also attached')}`;
   } else if (lib) {
     const leaders = (isSM ? units : LIB.filter(l => l.faction === sel.fac && !l.legends)).filter(l => inChap(l) && (leadsOf(l) || []).includes(lib.name));
     const base = lib.baseModels || lib.models;
+    const L1 = leaders.find(l => l.name === sel.leader), co = L1 ? schCoLeaders(lib, L1, isSM ? units : null, inChap) : [];
+    if (!co.some(l => l.name === sel.leader2)) sel.leader2 = '';
     h += `<label>Leader<select id="sch-lead"><option value="">None</option>${leaders.map(l => `<option${l.name === sel.leader ? ' selected' : ''}>${escH(l.name)}</option>`).join('')}</select></label>
+      ${L1 ? schLead2Html(co, 'Second leader') : ''}
       <label>Models<input id="sch-models" type="number" min="${base}" max="${base * 2}" value="${sel.models || base}" style="width:5em"></label>`;
   }
-  h += '</div></div>';
+  h += '</div>';
+  if (lib) h += schSetupLine(lib);
+  h += '</div>';
   if (lib) h += schCard(lib) + schBasics(lib) + schDetPanel(lib) + schLeadersPanel(lib);
   root.innerHTML = modeBar + h;
   if (lib) { schLessonsUI(root, lib); schWargearPanel(root, lib); }
   schFold(root);
 }
+/* characters that may join bodyguard b alongside leader L (the rules for two characters in one unit, or any of b's leaders with "Ignore attach limits") */
+function schCoLeaders(b, L, pool, inChap) {
+  const src = pool || LIB.filter(l => l.faction === b.faction && !l.legends);
+  return src.filter(l => (!inChap || inChap(l)) && schIsChar(l) && (leadsOf(l) || []).includes(b.name) && schPairOk(L, l)).sort((x, y) => x.name.localeCompare(y.name));
+}
+function schLead2Html(co, label) {
+  const sel = SCH.sel;
+  return `<label>${escH(label)}<select id="sch-lead2"${co.length ? '' : ' disabled title="No other character may join this unit as well. Tick Ignore attach limits to try one anyway."'}><option value="">None</option>${co.map(l => `<option${l.name === sel.leader2 ? ' selected' : ''}>${escH(l.name)}</option>`).join('')}</select></label>
+    <label class="check-line" style="margin:0;align-self:end" title="Allow any two of the unit's leaders together, even when the rules allow only one. For testing only."><input type="checkbox" id="sch-anylead"${SCH.anyLead ? ' checked' : ''}> Ignore attach limits</label>`;
+}
+/* one line that says what the configured unit is: bodyguard, models, leaders and points */
+function schSetupLine(lib) {
+  const sel = SCH.sel; let u = null; try { u = schHero(lib, null); } catch (e) { }
+  if (!u) return '';
+  const lds = leadersOf(u).map(l => l.name), bodyN = u.ds || u.name;
+  const pts = (() => { try { const b = schLib(lib.faction, bodyN); return (b ? cCost(b, u.models) : 0) + lds.reduce((a, n) => { const l = schLib(lib.faction, n); return a + (l ? +l.pts || 0 : 0); }, 0); } catch (e) { return 0; } })();
+  return `<p class="sch-setup" style="margin:6px 0 0"><b>Your unit:</b> ${u.models} ${escH(bodyN)}${lds.length ? ' led by ' + lds.map(escH).join(' and ') : ''}${pts ? ` <span class="muted">· about ${pts} pts</span>` : ''}. <span class="muted">Set each model's weapons under Wargear options, then start a lesson or the sandbox.</span></p>`;
+}
+/* every weapon the unit carries once its datasheet options are applied, with a tick box and (for units of more than one model) how many models carry it */
+function schCarryHtml(l, models) {
+  const W = SCH.wg[l.id] || { opt: {} }, u = unitFromLib(l, models);
+  try { applyOpts(u, W, u.models); } catch (e) { }
+  const off = W.off || {}, cnt = W.cnt || {}, multi = u.models > 1, seen = new Set();
+  const row = (w, melee) => {
+    if (seen.has(w.name)) return ''; seen.add(w.name);
+    const n = cnt[w.name] !== undefined ? cnt[w.name] : (w.count || 0);
+    return `<div class="wg-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="wg-lab" style="min-width:16em"><input type="checkbox" data-wgx-off="${l.id}|${escH(w.name)}"${off[w.name] ? '' : ' checked'}> ${escH(w.name)}</label><span class="muted" style="font-size:.8rem">${melee ? 'melee' : (w.range || '') + '"'} · A${escH(String(w.A))} ${w.skill ? w.skill + '+' : 'auto'} S${w.S} AP${w.AP ? -Math.abs(w.AP) : 0} D${escH(String(w.D))}</span>${multi ? ` <label class="muted" style="font-size:.8rem">carried by <input type="number" min="0" max="${u.models}" data-wgx-cnt="${l.id}|${escH(w.name)}" value="${n || ''}" placeholder="all" style="width:4.5em"${off[w.name] ? ' disabled' : ''}> of ${u.models}</label>` : ''}</div>`;
+  };
+  const rows = (u.ranged || []).map(w => row(w, false)).join('') + (u.melee || []).map(w => row(w, true)).join('');
+  if (!rows) return '';
+  return `<details class="sch-carry"${SCH_OPEN.has('carry:' + l.id) ? ' open' : ''} data-carry="${l.id}" style="margin-top:4px"><summary class="muted" style="cursor:pointer;font-size:.85rem">Weapons carried (fine-tune each weapon: untick to leave it off, or set how many models carry it; empty means every model)</summary>${rows}</details>`;
+}
 /* the datasheet's own wargear options for the unit (and its chosen leader or bodyguard): the choice is used by every lesson and the sandbox */
 function schWargearPanel(root, lib) {
   const sel = SCH.sel, parts = [];
-  const add = (l, models) => { if (l && (l.wgOpts || []).length && !parts.some(x => x.l === l)) parts.push({ l, models }); };
+  const fixed = [], add = (l, models) => { if (!l || parts.some(x => x.l === l) || fixed.includes(l)) return; if ((l.wgOpts || []).length) parts.push({ l, models }); else fixed.push(l); };
   add(lib, sel.models || lib.baseModels || lib.models);
   if (schIsChar(lib)) { const bg = schLib(lib.faction, sel.bg || leadsOf(lib)[0]); add(bg, sel.models || (bg && (bg.baseModels || bg.models))); }
-  else if (sel.leader) add(schLib(lib.faction, sel.leader), 1);
-  if (!parts.length) return;
-  const sum = l => { const u = unitFromLib(l, 0); try { applyWargear(u, schWgOf(l), u.models); } catch (e) { } const f = w => escH(w.name) + (w.count ? ' x' + w.count : ''); return [...(u.ranged || []), ...(u.melee || [])].map(f).join(', '); };
+  for (const n of schLeadNames(lib, null)) if (n !== lib.name) add(schLib(lib.faction, n), 1);
+  if (!parts.length && !fixed.length) return;
+  const sum = (l, m) => { const u = unitFromLib(l, m || 0); try { applyWargear(u, schWgOf(l), u.models); } catch (e) { } const f = w => escH(w.name) + (w.count ? ' x' + w.count : ''); return [...(u.ranged || []), ...(u.melee || [])].map(f).join(', '); };
   let h = '<div class="panel sch-wg"><h3>Wargear options</h3><p class="muted" style="margin:0 0 6px">Pick a loadout from the datasheet. It is used in every lesson and the sandbox for this unit, and the datasheet in battle shows what you chose. Points are not changed.</p>';
   for (const { l, models } of parts) {
     const W = SCH.wg[l.id] || { opt: {} };
-    h += `<div class="sch-wg-unit" style="margin:0 0 8px"><b>${escH(l.name)}</b>${optionsHtml({ key: l.id, models: +models || l.models }, l, W)}<div class="muted" style="font-size:.82rem">Loadout: ${sum(l)}</div></div>`;
+    h += `<div class="sch-wg-unit" style="margin:0 0 8px"><b>${escH(l.name)}</b>${optionsHtml({ key: l.id, models: +models || l.models }, l, W)}<div class="muted" style="font-size:.82rem">Loadout: ${sum(l, +models || l.models)}</div>${schCarryHtml(l, +models || l.models)}</div>`;
   }
+  for (const l of fixed) h += `<div class="sch-wg-unit" style="margin:0 0 8px"><b>${escH(l.name)}</b> <span class="muted" style="font-size:.82rem">has no wargear options on its datasheet.</span><div class="muted" style="font-size:.82rem">Loadout: ${sum(l)}</div>${schCarryHtml(l, l.models)}</div>`;
   h += '<button type="button" class="btn" data-wg-reset="1">Reset to the standard loadout</button></div>';
   const el = document.createElement('div'); el.innerHTML = h; const pn = el.firstChild;
   const card = [...root.children].filter(e => e.classList.contains('panel') && !e.classList.contains('sch-pick'))[0];
   if (card && card.nextSibling) root.insertBefore(pn, card.nextSibling); else root.appendChild(pn);
+  pn.querySelectorAll('details.sch-carry').forEach(d => d.addEventListener('toggle', () => { const k = 'carry:' + d.dataset.carry; if (d.open) SCH_OPEN.add(k); else SCH_OPEN.delete(k); }));
   if (!root._wgBound) { root._wgBound = 1;
     root.addEventListener('change', e => {
       const t = e.target.closest && e.target.closest('.sch-wg [data-wg-opt]'); if (!t) return; const [id, rid] = t.dataset.wgOpt.split('|'), w = SCH.wg[id] = SCH.wg[id] || { opt: {} };
       const v = t.tagName === 'SELECT' ? t.value : String(Math.max(0, Math.floor(+t.value) || 0));
       if (v === '' || v === '0') delete w.opt[rid]; else w.opt[rid] = t.tagName === 'SELECT' ? v : +v;
+      schRender();
+    });
+    /* the "Weapons carried" list: tick a weapon off, or set how many models carry it (the builder's off / cnt fields) */
+    root.addEventListener('change', e => {
+      const t = e.target.closest && e.target.closest('.sch-wg [data-wgx-off], .sch-wg [data-wgx-cnt]'); if (!t) return;
+      const [id, ...rest] = (t.dataset.wgxOff || t.dataset.wgxCnt).split('|'), name = rest.join('|'), w = SCH.wg[id] = SCH.wg[id] || { opt: {} };
+      if (t.dataset.wgxOff !== undefined) { w.off = w.off || {}; if (t.checked) delete w.off[name]; else w.off[name] = 1; }
+      else { w.cnt = w.cnt || {}; const n = Math.max(0, Math.floor(+t.value) || 0); if (n > 0) w.cnt[name] = n; else delete w.cnt[name]; }
       schRender();
     });
     root.addEventListener('click', e => { if (e.target.closest && e.target.closest('.sch-wg [data-wg-reset]')) { const L = schLib(SCH.sel.fac, SCH.sel.unit); for (const id of Object.keys(SCH.wg)) delete SCH.wg[id]; schRender(); } });
@@ -22971,7 +23033,7 @@ function schCard(lib) {
     ${T ? `<div class="sch-sw"><div><h4>Strengths</h4><ul>${T.strengths.map(s => `<li>${schTx(s)}</li>`).join('')}</ul></div><div><h4>Weaknesses</h4><ul>${T.weaknesses.map(s => `<li>${schTx(s)}</li>`).join('')}</ul></div></div>` : ''}</div></div>${schUsesPanel(lib)}`;
 }
 function schHeroSpec(lib) {
-  const sel = SCH.sel; return { faction: lib.faction, unit: schUnitFor(lib.faction, lib.name, sel.models || undefined, sel.leader || '') };
+  const sel = SCH.sel; return { faction: lib.faction, unit: schUnitFor(lib.faction, lib.name, sel.models || undefined, schLeadNames(lib, null)) };
 }
 function schLessonsUI(root, lib) {
   const sel = SCH.sel, key = `${lib.faction}|${lib.name}`, T = SCH_LESSONS[key], done = SCH.done[key] || {};
@@ -22979,12 +23041,12 @@ function schLessonsUI(root, lib) {
   if (true) {
     h += '<ol class="sch-list">' + schAllLessons(lib).map(L => `<li><div><b>${escH(L.title)}</b>${done[L.id] ? ' <span class="sch-tick" title="Completed">✓</span>' : ''}<br><span class="muted">${schTx(L.goal)}</span></div><button type="button" class="btn" data-les="${L.id}">Start</button></li>`).join('') + '</ol>';
   } else h += '';
-  h += `</div><div class="panel sch-sand"><h3>Free sandbox</h3><div class="sch-row"><label>Enemy<select id="sch-foe">${SCH_FOES.map(f => `<option value="${f.id}"${f.id === SCH.foe ? ' selected' : ''}>${escH(f.label)}</option>`).join('')}</select></label>
+  h += `</div><div class="panel sch-sand"><h3>Free sandbox</h3><p class="muted" style="margin:0 0 6px">Your unit as set up above (leaders, models and weapons) against up to ${SCH_FOE_MAX} enemy units. Pick a ready-made enemy type, or any unit from your library.</p><div id="sch-foes">${schFoeRows()}</div><div class="sch-row">
     <label>Enemy behaviour<select id="sch-ai"><option value="still"${SCH.ai === 'still' ? ' selected' : ''}>Stands still and does nothing</option><option value="hold"${SCH.ai === 'hold' ? ' selected' : ''}>Holds position and shoots</option><option value="active"${SCH.ai === 'active' ? ' selected' : ''}>Advances and fights</option></select></label>
     <label>Distance<select id="sch-dist">${[8, 12, 18, 24, 30].map(d => `<option${d === SCH.dist ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
-    <button type="button" class="btn" id="sch-go">Start sandbox</button></div><p class="muted" id="sch-foewhy"></p></div>`;
+    <button type="button" class="btn" id="sch-foeadd"${schFoeList().length >= SCH_FOE_MAX ? ' disabled' : ''}>Add another enemy unit</button>
+    <button type="button" class="btn primary" id="sch-go">Start sandbox</button></div></div>`;
   const el = document.createElement('div'); el.innerHTML = h; while (el.firstChild) root.appendChild(el.firstChild);
-  const why = () => { const f = SCH_FOES.find(x => x.id === SCH.foe); const w = $('#sch-foewhy'); if (w && f) w.textContent = f.why; }; why();
   root.querySelectorAll('[data-les]').forEach(b => b.addEventListener('click', () => schStartLesson(lib, schAllLessons(lib).find(l => l.id === b.dataset.les))));
   $('#sch-go').addEventListener('click', () => schStartSandbox(lib));
 }
@@ -22998,12 +23060,67 @@ function schStartLesson(lib, L) {
     return { hero: { faction: lib.faction, unit: hero }, foes, x: L.me.x, y: L.me.y, reserve: L.me.reserve, terrain: L.terrain, first: L.first, hurt: L.hurt, hurtLeader: L.hurtLeader, hurtSelf: L.hurtSelf, allies: (L.allies || []).map(a => ({ unit: schUnitFor(a.fac || lib.faction, a.name, a.models), dx: a.dx, dy: a.dy, embarked: a.embarked })).filter(a => a.unit) };
   } });
 }
+/* ---- sandbox enemies: a list of up to SCH_FOE_MAX units, each a ready-made type (SCH_FOES) or any library datasheet ---- */
+const SCH_FOE_MAX = 4, SCH_FOE_ANG = [0, 32, -32, 60];
+function schFoeList() {
+  if (!Array.isArray(SCH.foes) || !SCH.foes.length) SCH.foes = [{ id: SCH.foe || 'horde' }];
+  return SCH.foes;
+}
+/* the faction, datasheet and model count one row stands for */
+function schFoeSpec(f) {
+  if (f.id !== 'custom') { const p = SCH_FOES.find(x => x.id === f.id) || SCH_FOES[0]; return { fac: p.fac, name: p.name, models: p.models, label: p.label, why: p.why }; }
+  const l = schLib(f.fac, f.name); return { fac: f.fac, name: f.name, models: f.models || (l ? l.baseModels || l.models : 0), label: f.name, why: l ? `${l.faction}: T${l.T}, ${l.Sv}+${l.inv ? '/' + l.inv + '++' : ''}, ${l.W}W, ${(l.kw || []).filter(k => /infantry|vehicle|monster|mounted|beast|swarm|fly|terminator/.test(k)).join(', ') || 'unit'}.` : '' };
+}
+function schFoeFacs() { return [...new Set(LIB.filter(l => !l.legends).map(l => l.faction))].sort(); }
+function schFoeUnits(fac) { return LIB.filter(l => l.faction === fac && !l.legends).sort((a, b) => a.name.localeCompare(b.name)); }
+function schFoeRows() {
+  const list = schFoeList(), facs = schFoeFacs();
+  return list.map((f, i) => {
+    const sp = schFoeSpec(f);
+    let h = `<div class="sch-row sch-foe" data-foe="${i}"><label>Enemy ${list.length > 1 ? i + 1 : ''}<select data-foe-type="${i}">${SCH_FOES.map(p => `<option value="${p.id}"${p.id === f.id ? ' selected' : ''}>${escH(p.label)}</option>`).join('')}<option value="custom"${f.id === 'custom' ? ' selected' : ''}>Any unit from your library…</option></select></label>`;
+    if (f.id === 'custom') {
+      const us = schFoeUnits(f.fac), l = us.find(x => x.name === f.name), base = l ? l.baseModels || l.models : 1;
+      h += `<label>Faction<select data-foe-fac="${i}">${facs.map(x => `<option${x === f.fac ? ' selected' : ''}>${escH(x)}</option>`).join('')}</select></label>
+        <label>Unit<select data-foe-unit="${i}">${us.map(x => `<option value="${escH(x.name)}"${x.name === f.name ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select></label>
+        <label>Models<input type="number" data-foe-models="${i}" min="1" max="${Math.max(base * 2, base)}" value="${f.models || base}" style="width:5em"></label>`;
+    }
+    if (list.length > 1) h += `<button type="button" class="btn" data-foe-rm="${i}" aria-label="Remove enemy ${i + 1}" style="align-self:end">✕</button>`;
+    return h + `</div><p class="muted" style="margin:0 0 6px;font-size:.85rem">${escH(sp.why || '')}</p>`;
+  }).join('');
+}
+function schFoeRefresh() { const box = $('#sch-foes'); if (box) box.innerHTML = schFoeRows(); const add = $('#sch-foeadd'); if (add) add.disabled = schFoeList().length >= SCH_FOE_MAX; }
+function schFoeCustomDefault(f) {
+  const facs = schFoeFacs(); if (!facs.includes(f.fac)) f.fac = facs.includes('Space Marines') ? 'Space Marines' : facs[0] || '';
+  const us = schFoeUnits(f.fac); if (!us.some(x => x.name === f.name)) { const pick = us.find(x => !schIsChar(x)) || us[0]; f.name = pick ? pick.name : ''; f.models = pick ? pick.baseModels || pick.models : 0; }
+}
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || !t.closest || !t.closest('#sch-foes')) return;
+  const list = schFoeList(), d = t.dataset;
+  if (d.foeType !== undefined) { const f = list[+d.foeType]; f.id = t.value; if (f.id === 'custom') schFoeCustomDefault(f); else SCH.foe = f.id; }
+  else if (d.foeFac !== undefined) { const f = list[+d.foeFac]; f.fac = t.value; f.name = ''; schFoeCustomDefault(f); }
+  else if (d.foeUnit !== undefined) { const f = list[+d.foeUnit], l = schLib(f.fac, t.value); f.name = t.value; f.models = l ? l.baseModels || l.models : 0; }
+  else if (d.foeModels !== undefined) { list[+d.foeModels].models = Math.max(1, Math.floor(+t.value) || 1); }
+  else return;
+  schFoeRefresh();
+});
+document.addEventListener('click', e => {
+  const t = e.target && e.target.closest && e.target.closest('#sch-foeadd, [data-foe-rm]'); if (!t) return;
+  const list = schFoeList();
+  if (t.id === 'sch-foeadd') { if (list.length < SCH_FOE_MAX) { const used = new Set(list.map(f => f.id)); list.push({ id: (SCH_FOES.find(p => !used.has(p.id)) || SCH_FOES[0]).id }); } }
+  else list.splice(+t.dataset.foeRm, 1);
+  schFoeRefresh();
+});
 function schStartSandbox(lib) {
-  const p = SCH_FOES.find(x => x.id === SCH.foe), key = `${lib.faction}|${lib.name}`;
+  const key = `${lib.faction}|${lib.name}`, specs = schFoeList().map(schFoeSpec).filter(f => f.name);
+  if (!specs.length) return;
   const refs = (lib.abilities || []).filter(a => !/^(leader|support)$/i.test(a.name)).map(a => ({ name: a.name, text: (a.text || '').replace(/\*+/g, '').slice(0, 220), sim: isSimAbility(a) }));
-  schLaunch({ key: key + '|sandbox', title: `${lib.name}: sandbox against ${p.name}`, goal: 'Free play. Try each ability below, then use "Matchup numbers" to see what the unit is good and bad at. Restart to change nothing; go back to the School to change the enemy.', lesson: null, refs, build: () => {
-    const hero = schHero(lib, null), foe = schFoeUnit(p.fac, p.name, p.models); if (!hero || !foe) { if (!hero) SCH_MISS.push('bodyguard unit for ' + lib.name); return null; }
-    return { hero: { faction: lib.faction, unit: hero }, foes: [{ unit: foe, d: SCH.dist, ai: SCH.ai, fac: p.fac }], x: 14, y: 22, terrain: [SCH_RUIN(22, 10), SCH_RUIN(22, 28)] };
+  const lds = schLeadNames(lib, null).filter(n => n !== lib.name), who = lds.length ? `${lib.name} with ${lds.join(' and ')}` : lib.name;
+  for (const n of lds) { const l = schLib(lib.faction, n); if (l) (l.abilities || []).filter(a => !/^(leader|support)$/i.test(a.name)).forEach(a => refs.push({ name: `${a.name} (${l.name})`, text: (a.text || '').replace(/\*+/g, '').slice(0, 220), sim: isSimAbility(a) })); }
+  schLaunch({ key: key + '|sandbox', title: `${who}: sandbox against ${specs.map(f => f.models > 1 && f.name === f.label ? f.models + ' ' + f.name : f.name).join(', ')}`, goal: 'Free play. Try each ability below, then use "Matchup numbers" to see what the unit is good and bad at. Restart to change nothing; go back to the School to change the enemy.', lesson: null, refs, build: () => {
+    const hero = schHero(lib, null); if (!hero) { SCH_MISS.push('bodyguard unit for ' + lib.name); return null; }
+    const foes = specs.map((p, i) => { const u = schFoeUnit(p.fac, p.name, p.models); return u ? { unit: u, d: SCH.dist, ai: SCH.ai, fac: p.fac, ang: SCH_FOE_ANG[i] || 0 } : null; });
+    if (foes.some(f => !f)) return null;
+    return { hero: { faction: lib.faction, unit: hero }, foes, x: 14, y: 22, terrain: [SCH_RUIN(22, 10), SCH_RUIN(22, 28)] };
   } });
 }
 document.addEventListener('change', e => {
@@ -23012,10 +23129,11 @@ document.addEventListener('change', e => {
   if (id === 'sch-fac') { sel.fac = e.target.value; sel.unit = ''; sel.leader = ''; sel.models = 0; schRender(); }
   else if (id === 'sch-chap') { sel.chap = e.target.value; if (typeof DSC !== 'undefined') DSC.q = null; if (!smChapterUnits(sel.chap).some(u => u.name === sel.unit)) { sel.unit = ''; sel.leader = ''; sel.models = 0; } else if (sel.leader && !smChapterUnits(sel.chap).some(u => u.name === sel.leader)) sel.leader = ''; schRender(); }
   else if (id === 'sch-unit') { sel.unit = e.target.value; sel.leader = ''; sel.models = 0; schRender(); }
-  else if (id === 'sch-lead') { sel.leader = e.target.value; }
-  else if (id === 'sch-bg') { sel.bg = e.target.value; sel.models = 0; schRender(); }
-  else if (id === 'sch-models') { sel.models = +e.target.value || 0; }
-  else if (id === 'sch-foe') { SCH.foe = e.target.value; const f = SCH_FOES.find(x => x.id === SCH.foe); const w = $('#sch-foewhy'); if (w && f) w.textContent = f.why; }
+  else if (id === 'sch-lead') { sel.leader = e.target.value; sel.leader2 = ''; schRender(); }
+  else if (id === 'sch-lead2') { sel.leader2 = e.target.value; schRender(); }
+  else if (id === 'sch-anylead') { SCH.anyLead = !!e.target.checked; schRender(); }
+  else if (id === 'sch-bg') { sel.bg = e.target.value; sel.models = 0; sel.leader2 = ''; schRender(); }
+  else if (id === 'sch-models') { sel.models = +e.target.value || 0; schRender(); }
   else if (id === 'sch-ai') SCH.ai = e.target.value;
   else if (id === 'sch-dist') SCH.dist = +e.target.value;
 });
@@ -27543,6 +27661,25 @@ function applyWargear(u, W, models) {
   for (const k of ['ranged', 'melee']) for (const w of u[k]) if (W.cnt && W.cnt[w.name] !== undefined) { if (W.cnt[w.name] > 0) w.count = W.cnt[w.name]; else delete w.count; }
   for (const a of (W.add || [])) { const w = JSON.parse(JSON.stringify(a.w)); w.count = a.count || 1; (a.melee ? u.melee : u.ranged).push(w); }
 }
+/* attach one or more characters to a bodyguard unit (u, a battle-unit copy of its datasheet). ls: [{ l: the leader's datasheet copy with its wargear applied, extra: added abilities such as Warlord }].
+   Each leader keeps its own wounds, saves, weapons and abilities in battle; used by the army builder and the Unit School. */
+function joinLeaders(u, ls) {
+  const parts = ls.map(({ l, extra }, li) => {
+    const ab = (l.abilities || []).filter(a => !/^(leader|support)$/i.test(a.name) && !(a.fx || []).some(f => f.startsWith('reanimation')));
+    for (const a of (extra || [])) ab.push(a);
+    for (const w of (l.ranged || [])) { w.leader = true; w.lid = li; delete w.count; u.ranged.push(w); }
+    for (const w of (l.melee || [])) { w.leader = true; w.lid = li; delete w.count; u.melee.push(w); }
+    return { l, obj: { name: l.name, ds: l.ds || l.name, M: l.M, T: l.T, Sv: l.Sv, inv: l.inv, W: l.W, Ld: l.Ld, OC: l.OC, fnp: l.fnp, kw: l.kw, abilities: ab } };
+  });
+  if (!parts.length) return u;
+  u.leader = parts[0].obj;
+  if (parts.length > 1) u.leaders = parts.map(p => p.obj);
+  if (parts.length > 1) u.name = `${u.name} with ${parts.map(p => p.l.name).slice(0, -1).join(', ')} and ${parts[parts.length - 1].l.name}`; else u.name = `${u.name} with ${parts[0].l.name}`;
+  u.kw = u.kw || [];
+  if (!u.kw.includes('character')) u.kw.push('character');
+  if (parts.some(p => !(p.l.kw || []).includes('deep strike'))) u.kw = u.kw.filter(k => k !== 'deep strike');
+  return u;
+}
 function rosterToUnits() {
   const units = [];
   const tagFor = k => {
@@ -27561,21 +27698,14 @@ function rosterToUnits() {
     let pts = +e.pts || 0;
     for (const a of tagFor(e.key)) { u.abilities.push(a); pts += a.pts || 0; if (a.name === 'Warlord' && !u.kw.includes('warlord')) u.kw.push('warlord'); }
     if (Ls.length) {
-      const parts = Ls.map((Lx, li) => {
+      const ls = Ls.map(Lx => {
         const l = JSON.parse(JSON.stringify(findLib(Lx.id)));
         applyWargear(l, Lx.wpn, Lx.models);
-        const ab = (l.abilities || []).filter(a => !/^(leader|support)$/i.test(a.name) && !(a.fx || []).some(f => f.startsWith('reanimation')));
-        for (const a of tagFor(Lx.key)) { ab.push(a); pts += a.pts || 0; }
-        for (const w of l.ranged) { w.leader = true; w.lid = li; delete w.count; u.ranged.push(w); }
-        for (const w of l.melee) { w.leader = true; w.lid = li; delete w.count; u.melee.push(w); }
+        const extra = tagFor(Lx.key); for (const a of extra) pts += a.pts || 0;
         pts += +Lx.pts || 0;
-        return { l, obj: { name: l.name, ds: l.name, M: l.M, T: l.T, Sv: l.Sv, inv: l.inv, W: l.W, Ld: l.Ld, OC: l.OC, fnp: l.fnp, kw: l.kw, abilities: ab } };
+        return { l, extra };
       });
-      u.leader = parts[0].obj;
-      if (parts.length > 1) u.leaders = parts.map(p => p.obj);       // each one keeps its own wounds, saves, weapons and abilities in battle
-      if (parts.length > 1) u.name = `${u.name} with ${parts.map(p => p.l.name).slice(0, -1).join(', ')} and ${parts[parts.length - 1].l.name}`; else u.name = `${u.name} with ${parts[0].l.name}`;
-      if (!u.kw.includes('character')) u.kw.push('character');
-      if (parts.some(p => !(p.l.kw || []).includes('deep strike'))) u.kw = u.kw.filter(k => k !== 'deep strike');
+      joinLeaders(u, ls);
     }
     u.pts = pts;
     for (const a of u.abilities) delete a.pts;
