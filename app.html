@@ -6232,7 +6232,7 @@ function inferRole(u) {
 const STRATS = [
   { key: 'reroll', name: 'Command Re-roll', cost: '1 CP', when: 'Any phase', text: 'Re-roll one die, or a whole charge roll. Here: advance and charge rolls by button, and hit, wound, save or damage rolls by the "Command Re-roll this phase" selector above the cards (it spends 1 CP on the first failed die of that kind). Not battle-shock rolls.' },
   { key: 'bravery', name: 'Insane Bravery', cost: '1 CP', when: 'Your Command phase', text: 'Just before a unit makes a battle-shock roll in your Command phase, that roll is automatically successful. Once per battle. A battle-shocked unit cannot be targeted.' },
-  { key: 'overwatch', name: 'Fire Overwatch', cost: '1 CP', when: 'End of the enemy Movement phase', text: 'One unengaged unit shoots an enemy unit that moved or arrived this phase (not one that Remained Stationary). Snap shooting: it hits only on unmodified 6s and can\'t re-roll.' },
+  { key: 'overwatch', name: 'Fire Overwatch', cost: '1 CP', when: 'End of the enemy Movement phase', text: 'One unengaged unit shoots one visible enemy unit within 24" (any eligible unit, not only one that moved). Snap shooting: it hits only on unmodified 6s and can\'t re-roll.' },
   { key: 'ingress', name: 'Rapid Ingress', cost: '1 CP', when: 'End of the enemy Movement phase', text: 'Set up one unit from reserves, following the normal arrival rules.' },
   { key: 'explosives', name: 'Explosives', cost: '1 CP', when: 'Your Shooting phase', text: 'A Grenades unit picks a visible enemy within 8": roll 6D6, each 4+ is a mortal wound. It can\'t shoot this phase.' },
   { key: 'smoke', name: 'Smokescreen', cost: '1 CP', when: 'Start of the enemy Shooting phase', text: 'A Smoke unit, and units hidden behind it, gain the benefit of cover against attacks until the end of the phase.' },
@@ -7125,7 +7125,7 @@ async function hotReact(key) {
   if (!G || G.stage !== 'battle') return;
   await hotPass('back'); G.busy = true;
 }
-const hotCanMoveReact = () => (canStrat('ai', 'overwatch', 1) && aliveSide('ai').some(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.ai.units.has(u.id) && aliveSide('player').some(e => owTrig(e) && visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= Math.min(w.range, 24))))) || (G.round >= 2 && reserves('ai').length > 0 && canStrat('ai', 'ingress', 1));
+const hotCanMoveReact = () => (canStrat('ai', 'overwatch', 1) && aliveSide('ai').some(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.ai.units.has(u.id) && aliveSide('player').some(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= Math.min(w.range, 24))))) || (G.round >= 2 && reserves('ai').length > 0 && canStrat('ai', 'ingress', 1));
 const hotCanHeroic = () => [1, 2].some(c => canStrat('ai', 'heroic', c) && aliveSide('ai').some(u => !isEngaged(u) && !G.strat.ai.units.has(u.id) && aliveSide('player').some(e => c === 1 ? (e.charged && edge(u, e) <= 12) : edge(u, e) <= 6)));
 const hotCanSmoke = () => canStrat('ai', 'smoke', 1) && aliveSide('ai').some(u => u.placed && !u.reserve && has(u, 'smoke') && canStrat('ai', 'smoke', 1, u) && aliveSide('player').some(e => e.placed && !e.reserve && e.ranged && e.ranged.length && visible(e, u) && e.ranged.some(w => edge(e, u) <= w.range)));
 /* ============ ONLINE TWO-PLAYER (two devices, peer to peer, no server) ============
@@ -8208,7 +8208,6 @@ async function doShoot(u, t, weapons) {
   try { await rgSentinelStorm(u, t); } catch (e) { }
 }
 async function doOverwatch(u, t) {
-  if (!owTrig(t)) { log(`${t.name} did not move or arrive this phase, so ${u.name} cannot fire Overwatch at it.`, u.side); return; }
   const cover = coverFor(t, u);
   for (const w of firstAlt(u.ranged)) { if (!t.alive) break; if (w.leader && !wLeadUp(u, w)) continue; if (edge(u, t) > owRange(w)) continue; await attack(u, w, t, true, cover, true); }
   await flushHazards();
@@ -8477,14 +8476,12 @@ function askPlayer(p) {
 }
 { const _ask = askPlayer; askPlayer = function (p) { return GREC.offer(p, _ask); }; }   /* the after-action report notes each Stratagem you were offered and whether you used it */
 const owRange = w => Math.min(w.range, 24);
-/* Fire Overwatch may only shoot the enemy unit that triggered it: one that made a Normal, Advance or Fall Back move, or was set up (reserves, disembarking) this phase. Units that Remained Stationary are not eligible targets. */
-const owTrig = t => !!t && !!(t.arrived || t.advanced || t.fellBack || t.disembarked || (t.moved && !t.stayed));
-const owUnits = () => aliveSide('player').filter(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.player.units.has(u.id) && aliveSide('ai').some(e => owTrig(e) && visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= owRange(w))));
-const owTargets = u => aliveSide('ai').filter(e => owTrig(e) && visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= owRange(w)));
+const owUnits = () => aliveSide('player').filter(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.player.units.has(u.id) && aliveSide('ai').some(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= owRange(w))));
+const owTargets = u => aliveSide('ai').filter(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= owRange(w)));
 async function playerEndOfMovementReactions() {
   await embarkEnd('player', 'embark-mount');
   if (canStrat('player', 'overwatch', 1) && owUnits().length) {
-    await askPlayer({ kind: 'overwatch', text: 'The AI\'s Movement phase is over. Fire Overwatch (1 CP)? Click one of your units, then an AI unit that moved or arrived this phase and that it can see and reach. It hits only on 6s.' });
+    await askPlayer({ kind: 'overwatch', text: 'The AI\'s Movement phase is over. Fire Overwatch (1 CP)? Click one of your units, then an AI unit it can see and reach. It hits only on 6s.' });
   }
   if (G.stage !== 'battle') return;
   if (G.round >= 2 && reserves('player').length && canStrat('player', 'ingress', 1)) {
@@ -8518,7 +8515,7 @@ function handlePromptClick(hit, pt) {
       if (useStrat('player', 'overwatch', 1, u)) doOverwatch(u, hit).then(() => { checkEnd(); P.resolve('done'); }); else P.resolve('done');
       return;
     }
-    if (hit && hit.side === 'player') { if (owUnits().includes(hit)) { G.sel = hit; render(); } else flash(`${hit.name} can't fire Overwatch: it needs to be unengaged, with an AI unit that moved or arrived this phase in sight and range.`); return; }
+    if (hit && hit.side === 'player') { if (owUnits().includes(hit)) { G.sel = hit; render(); } else flash(`${hit.name} can't fire Overwatch: it needs to be unengaged with an AI unit in sight and range.`); return; }
     renderSide(); return;
   }
   if (P.kind === 'ingress' || (P.kind === 'arrive')) {
@@ -9003,7 +9000,7 @@ async function aiOverwatch() {
   for (const u of aliveSide('ai')) {
     if (isEngaged(u) || has(u, 'titanic') || !u.ranged.length) continue;
     for (const t of aliveSide('player')) {
-      if (!owTrig(t) || !visible(u, t) || isEngaged(t) || !u.ranged.some(w => edge(u, t) <= owRange(w))) continue;
+      if (!visible(u, t) || isEngaged(t) || !u.ranged.some(w => edge(u, t) <= owRange(w))) continue;
       const v = expDmg(u, u.ranged, t, true, coverFor(t, u), true, true);
       if (!best || v > best.v) best = { u, t, v };
     }
@@ -24664,7 +24661,7 @@ const TUT_CAMP = [
   { n: 3, title: 'Overwatch', place: 'The Approach',
     story: 'The Tactical Squad is advancing again. Your sergeant leans on the wall: "Never charge into a gun line without counting what it can do to you first. And never let them walk up unpunished."',
     outro: 'They paid for every inch. Overwatch is a cheap way to turn their movement into your shooting.',
-    rule: 'Fire Overwatch (1 CP): at the end of the enemy Movement phase one of your unengaged units can shoot a visible enemy unit within 24" that moved or arrived that phase. It hits only on unmodified 6s, and Titanic units cannot use it.',
+    rule: 'Fire Overwatch (1 CP): at the end of the enemy Movement phase one of your unengaged units can shoot a visible enemy within 24". It hits only on unmodified 6s, and Titanic units cannot use it.',
     objective: 'Destroy the Tactical Squad. Use Fire Overwatch once.', win: { kind: 'kill' }, maxRound: 10, cp: 3,
     foes: [{ name: 'Tactical Squad', fac: TUT_FAC, models: 10, d: 22, ang: 0, ai: 'active' }], terrain: [[24, 17], [24, 30]],
     steps: [

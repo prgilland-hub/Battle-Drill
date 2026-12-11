@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-/* Fire Overwatch may only shoot the enemy unit that triggered it (moved, advanced, fell back, arrived from reserves or disembarked).
-   Reported bug: the AI's Doomsday Ark fired Overwatch at Plague Marines that had not moved when Deathshroud Terminators deep struck.
+/* Fire Overwatch targeting, 11th edition: at the end of the enemy Movement phase one unengaged, non-Titanic unit snap-shoots
+   one visible eligible enemy unit within 24". Unlike 10th edition, the target does not have to be the unit that moved or arrived.
+   Report checked: the AI's Doomsday Ark fired Overwatch at Plague Marines that had not moved when Deathshroud Terminators deep struck (legal in 11th).
    Usage: node tools/tests/overwatch-target.js --lib lib.json --dets dets.json [--app index.html]
    Builds a Death Guard vs Necrons game, puts two Death Guard units in front of an AI shooter (one Remained Stationary, one arrived),
-   and checks the AI, the player's target lists and doOverwatch itself all pick only the unit that moved or arrived. */
+   and checks the AI and the player's target lists allow either, and nothing beyond 24". */
 const { openPages } = require('../incursion/page.js');
 const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : null; };
 (async () => {
@@ -23,37 +24,22 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
     G.terrain = []; if (typeof TERR !== 'undefined' && Array.isArray(TERR)) TERR.length = 0;
     const shots = []; const D0 = window.doOverwatch; window.doOverwatch = async (u, t) => { shots.push(t.name); };
     const R0 = Math.random; Math.random = () => 0.01;
-    const run = async () => { shots.length = 0; G.strat.ai.units.clear && G.strat.ai.units.clear(); G.strat.ai.used = {}; G.cp.ai = 5; await aiOverwatch(); return shots.slice(); };
+    const run = async () => { shots.length = 0; G.strat.ai.units.clear(); G.strat.ai.names.clear(); G.cp.ai = 5; await aiOverwatch(); return shots.slice(); };
     try {
       ok('setup: Ark sees both units', visible(ark, pm) && visible(ark, ds), `${edge(ark, pm).toFixed(1)} / ${edge(ark, ds).toFixed(1)}`);
-      /* Plague Marines Remained Stationary, Deathshroud arrived by Deep Strike */
+      /* 11th edition: Fire Overwatch is used at the end of the enemy Movement phase and may target any one visible, eligible enemy unit within 24" (Snap Shooting 15.09), not only a unit that moved. */
       pm.moved = true; pm.stayed = true; ds.moved = true; ds.arrived = true; ds.movedDist = 99;
-      let s = await run(); ok('AI Overwatch shoots only the unit that arrived', s.length === 1 && s[0] === ds.name, s.join(','));
-      /* Plague Marines never selected (stayed set at end of phase) */
-      pm.moved = false; pm.stayed = true;
-      s = await run(); ok('AI Overwatch ignores a unit that never moved', !s.includes(pm.name), s.join(','));
-      /* nothing moved: no Overwatch at all */
-      Object.assign(ds, { moved: true, stayed: true, arrived: false, movedDist: 0 });
-      s = await run(); ok('AI Overwatch not used when no enemy moved', s.length === 0, s.join(','));
-      /* Normal move, Advance, Fall Back, disembark all trigger */
-      for (const [nm, f] of [['normal move', { moved: true, stayed: false, movedDist: 5 }], ['advance', { moved: true, advanced: true, stayed: false }], ['fall back', { moved: true, fellBack: true, stayed: false }], ['disembark', { disembarked: 'tactical', stayed: true }]]) {
-        resetFlags(pm); Object.assign(pm, f); pm.stayed = f.stayed;
-        ok('owTrig: ' + nm, owTrig(pm));
-      }
-      resetFlags(pm); pm.moved = true; pm.stayed = true; ok('owTrig: Remain Stationary is not a trigger', !owTrig(pm));
-      /* player side: AI moved its Ark, a second AI unit stayed */
+      let s = await run(); ok('AI Overwatch fires once', s.length === 1, s.join(','));
+      ds.x = 120; ds.y = 120;
+      s = await run(); ok('AI Overwatch may shoot a unit that Remained Stationary', s.length === 1 && s[0] === pm.name, s.join(','));
+      pm.x = 30; pm.y = 60;
+      s = await run(); ok('AI Overwatch not used beyond 24"', s.length === 0, `${edge(ark, pm).toFixed(1)}" ${s.join(',')}`);
+      pm.x = 30; pm.y = 34; ds.x = 42; ds.y = 30;
       const sk = add('Skorpekh Destroyers', 'ai'); sk.x = 34; sk.y = 22;
-      resetFlags(pm); resetFlags(ds);
       Object.assign(ark, { moved: true, stayed: false, movedDist: 6 }); Object.assign(sk, { moved: true, stayed: true, movedDist: 0 });
       const tg = owTargets(pm).map(e => e.name);
-      ok('player Overwatch targets only the AI unit that moved', tg.includes(ark.name) && !tg.includes(sk.name), tg.join(','));
-      Object.assign(ark, { stayed: true, movedDist: 0 });
-      ok('player has no Overwatch shooters when no AI unit moved', owUnits().length === 0, owUnits().map(u => u.name).join(','));
-      window.doOverwatch = D0;
-      let logged = ''; const L0 = window.log; window.log = h => { logged += h; };
-      await doOverwatch(pm, sk);
-      window.log = L0;
-      ok('doOverwatch refuses a stationary target', /cannot fire Overwatch/.test(logged), logged.replace(/<[^>]+>/g, '').slice(0, 160));
+      ok('player Overwatch may target moved and stationary AI units', tg.includes(ark.name) && tg.includes(sk.name), tg.join(','));
+      ok('player has Overwatch shooters', owUnits().length > 0);
     } finally { Math.random = R0; window.doOverwatch = D0; }
     return res;
   });
