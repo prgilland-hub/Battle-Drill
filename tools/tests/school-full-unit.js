@@ -19,7 +19,8 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
     /* a plain Leader without the dual rule: only the Putrifier may join */
     SCH.sel.leader = 'Malignant Plaguecaster'; schRender();
     info.secondPc = opts('sch-lead2');
-    if (info.secondPc.some(n => n !== 'Biologus Putrifier')) fails.push('plain leaders offered as a pair: ' + info.secondPc.join(', '));
+    /* 11th-ed datasheets: Biologus, Blightspawn, Icon Bearer, Plague Surgeon, Tallyman and Blightbringer may join a led unit; plain Leaders may not */
+    if (!info.secondPc.includes('Biologus Putrifier') || info.secondPc.some(n => /Plaguecaster|Lord|Typhus/.test(n))) fails.push('plain leaders offered as a pair: ' + info.secondPc.join(', '));
     SCH.anyLead = true; schRender(); info.secondAny = opts('sch-lead2'); SCH.anyLead = false;
     if (info.secondAny.length <= info.secondPc.length) fails.push('Ignore attach limits does not widen the choice');
     SCH.sel.leader = 'Biologus Putrifier'; SCH.sel.leader2 = 'Malignant Plaguecaster'; schRender();
