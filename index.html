@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.09-0039';
+  const VERSION = '2026.12.11-0059';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -26758,7 +26758,9 @@ function rosterUnit(sel) {
   for (const key of ['ranged', 'melee']) { const bases = {}; u[key].forEach(w => { if (w.name.includes(' - ')) { const b = w.name.split(' - ')[0]; bases[b] = (bases[b] || 0) + 1; } }); u[key].forEach(w => { const b = w.name.split(' - ')[0]; if (bases[b] > 1) w.alt = b; }); }
   for (const a of u.abilities) if (!a.fx.length) a.fx = autoFx(a.name, a.text, all);
   const lead = u.abilities.find(a => /^(leader|support)$/i.test(a.name));
-  u.leads = lead ? [...lead.text.matchAll(/^\s*-\s*(.+)$/gm)].map(m => m[1].trim()).map(x => x.replace(/\b\w/g, c => c.toUpperCase())) : [];
+  const tc = x => x.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  u.leads = lead ? [...lead.text.matchAll(/^\s*-\s*(.+)$/gm)].map(m => tc(m[1].trim())) : [];
+  u._leadItems = lead ? leadItems(lead.text).map(tc) : [];   /* any other layout ("■ POXWALKERS ■ PLAGUE MARINES"): kept only if it names a datasheet */
   const single = u.models === 1;
   u.size = single && u.W >= 12 ? 'large' : single && u.W >= 6 ? 'medium' : '';
   return { u, id: sel.id, assoc: (sel.associations || []).filter(a => /lead|support/i.test(a.name || '')).map(a => a.to) };
@@ -26795,11 +26797,11 @@ function rosterToBuild(o) {
   }
   const byId = new Map(parsed.map(p => [p.id, p]));
   const ledBy = new Map();
-  for (const p of parsed) for (const to of p.assoc) if (byId.has(to) && !ledBy.has(to)) ledBy.set(to, p);
+  for (const p of parsed) for (const to of p.assoc) if (byId.has(to)) { const a = ledBy.get(to) || []; if (a.length < 3 && !a.includes(p)) a.push(p); ledBy.set(to, a); }   /* a unit can carry a Leader plus a second Leader (Biologus Putrifier) or a Support */
   const leaderGrants = u => { const g = {}; for (const a of u.abilities) for (const f of a.fx) { let m; if ((m = f.match(/^grant-sustained (\d)/))) g.sustained = +m[1]; if (f === 'grant-lethal') g.lethal = 'all'; if (f === 'lethal-melee') g.lethal = g.lethal || 'melee'; } return g; };
   const strip = (u, g) => { for (const key of ['ranged', 'melee']) for (const w of u[key]) { if (g.sustained && w.sustained === g.sustained) delete w.sustained; if (g.lethal && (g.lethal === 'all' || key === 'melee')) delete w.lethal; } };
   for (const p of parsed) { const g = leaderGrants(p.u); if (Object.keys(g).length && p.assoc.length) strip(p.u, g); }
-  for (const [to, L] of ledBy) { const g = leaderGrants(L.u); if (Object.keys(g).length) strip(byId.get(to).u, g); }
+  for (const [to, Ls] of ledBy) for (const L of Ls) { const g = leaderGrants(L.u); if (Object.keys(g).length) strip(byId.get(to).u, g); }
   // library entries (one per datasheet)
   const seen = new Set();
   for (const p of parsed) {
@@ -26813,24 +26815,35 @@ function rosterToBuild(o) {
     out.lib.push(L);
   }
   const libNames = out.lib.map(l => l.name);
-  for (const L of out.lib) L.leads = L.leads.map(n => libNames.find(x => x.toLowerCase() === n.toLowerCase()) || LIB.filter(x => x.faction === out.faction).map(x => x.name).find(x => x.toLowerCase() === n.toLowerCase()) || n);
+  { const facNames = LIB.filter(x => x.faction === out.faction).map(x => x.name), resolve = n => libNames.find(x => ldNorm(x) === ldNorm(n)) || facNames.find(x => ldNorm(x) === ldNorm(n));
+    for (const L of out.lib) {
+      const v = L.leads.map(n => resolve(n) || n);
+      for (const n of L._leadItems || []) { const r = resolve(n); if (r && !v.includes(r)) v.push(r); }
+      /* the roster's own attachments prove a pairing, even when the ability text was not readable */
+      for (const p of parsed) if (p.u.name === L.name) for (const to of p.assoc) { const b = byId.get(to); if (b && !v.includes(b.u.name)) v.push(b.u.name); }
+      L.leads = v; delete L._leadItems;
+    } }
   // build units, merging leaders into their bodyguards
-  const leaders = new Set([...ledBy.values()]);
+  const leaders = new Set([...ledBy.values()].flat());
   const finish = (u, parts) => { for (const e of u.enh) u.abilities.push({ name: `Enhancement: ${e.name}`, text: e.text, fx: [] }); if (u.warlord) { u.abilities.push({ name: 'Warlord', text: 'This model is your army\'s Warlord.', fx: [] }); if (!u.kw.includes('warlord')) u.kw.push('warlord'); } };
   for (const p of parsed) {
     if (leaders.has(p)) continue;
     const u = JSON.parse(JSON.stringify(p.u)); finish(u); u.ds = p.u.name;
-    const L = ledBy.get(p.id);
-    if (L) {
-      const l = JSON.parse(JSON.stringify(L.u)); finish(l);
+    const Ls = ledBy.get(p.id) || [];
+    if (Ls.length) {
       // strip keywords the roster baked in from the leader's aura (e.g. "Fleshborer (Alpha Warrior)"); the leader's ability grants them in battle instead
-      u.leader = { name: l.name, ds: l.name, M: l.M, T: l.T, Sv: l.Sv, inv: l.inv, W: l.W, Ld: l.Ld, OC: l.OC, fnp: l.fnp, kw: l.kw, abilities: l.abilities.filter(a => !/^(leader|support)$/i.test(a.name)) };
-      for (const w of l.ranged) { w.leader = true; delete w.count; delete w.per; u.ranged.push(w); }
-      for (const w of l.melee) { w.leader = true; delete w.count; delete w.per; u.melee.push(w); }
-      u.name = `${u.name} with ${l.name}`; u.pts += l.pts;
+      const objs = Ls.map((L, li) => {
+        const l = JSON.parse(JSON.stringify(L.u)); finish(l);
+        for (const w of l.ranged) { w.leader = true; if (Ls.length > 1) w.lid = li; delete w.count; delete w.per; u.ranged.push(w); }
+        for (const w of l.melee) { w.leader = true; if (Ls.length > 1) w.lid = li; delete w.count; delete w.per; u.melee.push(w); }
+        u.pts += l.pts;
+        return { name: l.name, ds: l.name, M: l.M, T: l.T, Sv: l.Sv, inv: l.inv, W: l.W, Ld: l.Ld, OC: l.OC, fnp: l.fnp, kw: l.kw, abilities: l.abilities.filter(a => !/^(leader|support)$/i.test(a.name)) };
+      });
+      u.leader = objs[0]; if (objs.length > 1) u.leaders = objs;
+      u.name = objs.length > 1 ? `${u.name} with ${objs.slice(0, -1).map(o => o.name).join(', ')} and ${objs[objs.length - 1].name}` : `${u.name} with ${objs[0].name}`;
       if (!u.kw.includes('character')) u.kw.push('character');
     }
-    for (const k of ['enh', 'warlord', 'leads', 'role', 'rules', 'legends', 'crucible', '_unk']) delete u[k];
+    for (const k of ['enh', 'warlord', 'leads', '_leadItems', 'role', 'rules', 'legends', 'crucible', '_unk']) delete u[k];
     out.units.push(u);
   }
   if (parsed.some(p => p.u.leads.length) && !ledBy.size) notes.push('No leaders were attached in the roster, so characters are separate units.');
@@ -26857,7 +26870,14 @@ async function addToLibrary(r) {
   const stats = { added: 0, updated: 0 };
   for (const L of r.lib) {
     L.features = detectFeatures(L); L.roles = unitRoles(L);
-    const i = LIB.findIndex(x => x.id === L.id); if (i >= 0) { LIB[i] = L; stats.updated++; } else { LIB.push(L); stats.added++; }
+    const i = LIB.findIndex(x => x.id === L.id);
+    if (i >= 0) {   /* a roster can carry a shorter Leader list than the library had: keep every unit the old entry could lead */
+      const old = LIB[i], was = leadsOf(old);
+      L.leads = [...(L.leads || [])]; for (const n of was) if (!L.leads.some(x => ldNorm(x) === ldNorm(n))) L.leads.push(n);
+      const oa = (old.abilities || []).find(a => /^(leader|support)$/i.test(a.name)), na = (L.abilities || []).find(a => /^(leader|support)$/i.test(a.name));
+      if (L.leads.length && !na) L.abilities.push(oa ? JSON.parse(JSON.stringify(oa)) : { name: 'Leader', text: 'This model can be attached to the following units:\n' + L.leads.map(n => '- ' + n).join('\n'), fx: [] });
+      LIB[i] = L; stats.updated++;
+    } else { LIB.push(L); stats.added++; }
     if (Store.mode === 'db') { try { await Store.db.collection('datasheets').doc(L.id).set(JSON.parse(JSON.stringify(L))); } catch (e) { } }
   }
   fixLibSizes(); fixLibStats();
@@ -27536,13 +27556,18 @@ function armyLegality(b) {
   }
   for (const [ds, e] of cnt) { const cap = capFor({ role: e.role, name: ds, kw: e.kw || [] }, size, b.detachment); if (e.n > cap) issues.push(cap === 1 ? `${ds} is an Epic Hero, so only 1 is allowed (this army has ${e.n}).` : `${e.n} × ${ds}: the limit at ${size.name} is ${cap}.`); }
   const enh = [];
+  const dlE = (b.detachments && b.detachments.length) ? b.detachments : (b.detachment ? [b.detachment] : []);
+  const isUpg = a => { const nm = a.name.replace(/^enhancement:\s*/i, ''); for (const d of [...dlE, ...dlE.map(d => typeof findDet === 'function' ? findDet(b.faction, d.name) : null), ...detsFor(b.faction)]) { const x = enhDefIn(d, nm); if (x) return enhIsUpgrade(x); } return enhIsUpgrade({ text: a.text }); };
   for (const u of b.units) {
-    const mine = (u.abilities || []).filter(a => /^enhancement:/i.test(a.name)), lm = u.leader ? (u.leader.abilities || []).filter(a => /^enhancement:/i.test(a.name)) : [];
-    if (mine.length + lm.length > 1) issues.push(`${u.name} carries more than one enhancement.`);
-    enh.push(...mine, ...lm);
+    /* one per model-carrier: the unit itself (an Upgrade) and each attached Character may each have one */
+    const mine = (u.abilities || []).filter(a => /^enhancement:/i.test(a.name)), lds = u.leaders && u.leaders.length ? u.leaders : (u.leader ? [u.leader] : []);
+    if (mine.length > 1 || lds.some(l => (l.abilities || []).filter(a => /^enhancement:/i.test(a.name)).length > 1)) issues.push(`${u.name} carries more than one enhancement.`);
+    enh.push(...mine, ...lds.flatMap(l => (l.abilities || []).filter(a => /^enhancement:/i.test(a.name))));
   }
-  if (enh.length > size.enh) issues.push(`${enh.length} enhancements: the limit at ${size.name} is ${size.enh}.`);
-  const names = enh.map(a => a.name.toLowerCase()); if (new Set(names).size < names.length) issues.push('The same enhancement is taken more than once.');
+  const slot = a => enhNorm(a.name.replace(/^enhancement:\s*/i, '')), slots = new Set(enh.map(slot));
+  if (slots.size > size.enh) issues.push(`${slots.size} enhancements: the limit at ${size.name} is ${size.enh}.`);
+  { const cnt = {}; for (const a of enh) cnt[slot(a)] = (cnt[slot(a)] || 0) + 1;
+    for (const a of enh) { const c = cnt[slot(a)]; if (c > 1) { const up = isUpg(a); if (!up) { issues.push('The same enhancement is taken more than once.'); break; } if (c > ENH_UPG_MAX) { issues.push(`${a.name.replace(/^enhancement:\s*/i, '')} is on ${c} units: an Upgrade can be taken at most ${ENH_UPG_MAX} times.`); break; } } } }
   const sum = b.units.length && b.units.every(u => +u.pts > 0) ? b.units.reduce((a, u) => a + u.pts, 0) : null;
   if (b.limit && sum && sum > b.limit) issues.push(`${sum} pts is over the ${b.limit} pt limit.`);
   const dl = (b.detachments && b.detachments.length) ? b.detachments : (b.detachment ? [b.detachment] : []);
@@ -27682,7 +27707,7 @@ function closeBuilder() { if (B.editId) { B.editId = null; Object.assign(B, { st
 function resetBuilder() { Object.assign(B, { step: 0, roster: [], det: null, dets: [], warlord: null, enh: {}, q: '', chapter: '', sort: 'role', dir: 'desc', nameEdited: false, editId: null, wOpen: new Set() }); B.name = `${B.faction} ${B.limit} pts`; renderBuilder(); }
 const libOf = e => findLib(e.id);
 const isChar = u => CHAR_ROLES.includes(u.role);
-function enhPts() { const d = curDet(); if (!d) return 0; return Object.keys(B.enh).reduce((a, n) => { const x = d.enh.find(z => z.name === n); return a + (x && B.enh[n] ? (+x.pts || 0) : 0); }, 0); }
+function enhPts() { const d = curDet(); if (!d) return 0; return Object.keys(B.enh).reduce((a, n) => { const x = enhDefIn(d, n); return a + (x && B.enh[n] ? (+x.pts || 0) : 0); }, 0); }
 const rosterPts = () => B.roster.reduce((a, e) => a + (+e.pts || 0), 0) + enhPts();
 const maxModelsOf = u => u.maxModels || (u.models > 1 ? u.models * 2 : u.models || 1);
 function estPts(u, models) { return Math.round(u.pts * models / (u.baseModels || 1) / 5) * 5; }
@@ -27711,21 +27736,56 @@ function removeFromRoster(k) {
 /* who can a Leader join? the datasheet's own list, or (when it is empty) the Leader ability text */
 const LD_FACS = ['khorne', 'nurgle', 'slaanesh', 'tzeentch'];
 const ldNorm = x => String(x || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(w => w && w !== 'squad').map(w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w).join(' ');
+/* The unit names a Leader/Support ability lists, in whatever layout the source used:
+   "- Plague Marines" lines, "■ POXWALKERS ■ PLAGUE MARINES", or "...units: Poxwalkers, Plague Marines and Blightlords". */
+function leadItems(text) {
+  const t = String(text || '');
+  const m = /attached to (?:the )?(?:following )?(?:units?|one of the following units)?:?\s*([\s\S]*)/i.exec(t), body = (m ? m[1] : t).replace(/^(the following )?units?:\s*/i, '');
+  return body.split(/,|\n|■|•|▪|●|\*|;| - |\band\b/).map(x => x.replace(/\([^)]*\)/g, '').replace(/^[\s.\-■•*]+|[\s.\-■•*]+$/g, '').replace(/^(the following )?units?:\s*/i, '').trim()).filter(x => x && x.length <= 60);
+}
 function leadsFromText(u) {
-  const ab = (u.abilities || []).find(a => /^leader$/i.test(a.name)); if (!ab) return [];
+  const ab = (u.abilities || []).find(a => /^(leader|support)$/i.test(a.name)); if (!ab) return [];
   const lib = LIB.filter(x => x.faction === u.faction), t = ab.text || '', idx = new Map(); for (const x of lib) if (!idx.has(ldNorm(x.name))) idx.set(ldNorm(x.name), x.name);
   if (/share one of the following keywords/i.test(t)) {
     const need = ['infantry', 'mounted'].filter(k => new RegExp(k, 'i').test(t)), excl = /excluding possessed/i.test(t), mine = (u.kw || []).filter(k => LD_FACS.includes(k));
     return lib.filter(x => !(x.kw || []).includes('character') && x.name !== u.name && (x.kw || []).includes('daemon') && (!need.length || need.some(k => x.kw.includes(k))) && !(excl && /possessed/i.test(x.name)) && (mine.length ? mine : ['nurgle']).some(k => x.kw.includes(k))).map(x => x.name);
   }
-  const m = /attached to (?:the )?(?:following )?(?:units?|one of the following units)?:?\s*([\s\S]*)/i.exec(t), body = (m ? m[1] : t).replace(/^(the following )?units?:\s*/i, '');
-  const out = []; for (let r of body.split(/,|\n|■|•| - |;/).map(x => x.replace(/^[\s.\-■•*]+|[\s.\-■•*]+$/g, '')).filter(Boolean)) { r = r.replace(/^(the following )?units?:\s*/i, ''); const n = idx.get(ldNorm(r)); if (n && !out.includes(n)) out.push(n); }
+  const out = []; for (const r of leadItems(t)) { const n = idx.get(ldNorm(r)); if (n && !out.includes(n)) out.push(n); }
   return out;
 }
-const leadsOf = u => (u && u.leads && u.leads.length) ? u.leads : (u ? (u._ld = u._ld || leadsFromText(u)) : []);
+/* Every unit a character can lead: its stored list plus what its Leader ability text names. A library entry imported from a roster
+   can carry a short stored list (a Malignant Plaguecaster listing only Poxwalkers) while its ability text still names Plague Marines. */
+/* Leader lists as printed on the 11th-edition datasheets (Wahapedia, Dec 2026). Added to whatever a library entry stores, because a
+   library built from a roster import (or an older import) can be missing targets: Pete's desktop library had a Malignant Plaguecaster
+   that could only lead Poxwalkers. Keyed by faction, then datasheet name; names are matched loosely (ldNorm). */
+const KNOWN_LEADS = {
+  'Death Guard': {
+    'Typhus': ['Blightlord Terminators', 'Deathshroud Terminators', 'Poxwalkers'],
+    'Biologus Putrifier': ['Plague Marines'], 'Foul Blightspawn': ['Plague Marines'], 'Icon Bearer': ['Plague Marines'], 'Plague Surgeon': ['Plague Marines'], 'Tallyman': ['Plague Marines'],
+    'Lord of Poxes': ['Plague Marines'], 'Death Guard Chaos Lord': ['Plague Marines'], 'Chaos Lord': ['Plague Marines'],
+    'Malignant Plaguecaster': ['Plague Marines', 'Poxwalkers'], 'Noxious Blightbringer': ['Plague Marines', 'Poxwalkers'],
+    'Lord of Contagion': ['Blightlord Terminators', 'Deathshroud Terminators'], 'Lord of Virulence': ['Blightlord Terminators', 'Deathshroud Terminators'],
+    'Chaos Lord in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'], 'Death Guard Chaos Lord in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'],
+    'Sorcerer in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'], 'Death Guard Sorcerer in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'],
+  },
+};
+/* "may join a unit that already has one other Leader" (same datasheets) */
+const KNOWN_DUAL = { 'Death Guard': ['Biologus Putrifier', 'Foul Blightspawn', 'Icon Bearer', 'Death Guard Icon Bearer', 'Plague Surgeon', 'Tallyman', 'Noxious Blightbringer'] };
+const knownLeads = u => { const t = u && KNOWN_LEADS[u.faction]; if (!t) return []; const k = Object.keys(t).find(n => ldNorm(n) === ldNorm(u.name)); return k ? t[k] : []; };
+const LEADS_CACHE = new WeakMap();
+const leadsOf = u => {
+  if (!u) return [];
+  const ab = (u.abilities || []).find(a => /^(leader|support)$/i.test(a.name)), key = (u.leads || []).join('|') + '§' + (ab ? ab.text : '') + '§' + LIB.length;
+  const c = LEADS_CACHE.get(u); if (c && c.key === key) return c.v;
+  const v = [...(u.leads || [])]; for (const n of [...leadsFromText(u), ...knownLeads(u)]) if (!v.some(x => ldNorm(x) === ldNorm(n))) v.push(n);
+  /* names must match the bodyguard datasheets in this library (canAttach compares names) */
+  const facNames = LIB.filter(x => x.faction === u.faction).map(x => x.name);
+  for (let i = 0; i < v.length; i++) { const m = facNames.find(x => ldNorm(x) === ldNorm(v[i])); if (m) v[i] = m; }
+  LEADS_CACHE.set(u, { key, v }); return v;
+};
 /* Some leaders may join a unit that already has one other (different) leader. Biologus Putrifier: "You can attach this model to a PLAGUE MARINES unit, even if one other Leader unit has already been attached to it." */
 const DUAL_LEADERS = new Set(['Death Guard|Biologus Putrifier']);
-const dualLeader = u => !!u && (DUAL_LEADERS.has(u.faction + '|' + u.name) || (u.abilities || []).some(a => /even if one other leader/i.test(a.text || '')));
+const dualLeader = u => !!u && (DUAL_LEADERS.has(u.faction + '|' + u.name) || (KNOWN_DUAL[u.faction] || []).some(n => ldNorm(n) === ldNorm(u.name)) || (u.abilities || []).some(a => /even if one other leader/i.test(a.text || '')));
 const isSupportLib = u => !!u && ((u.kw || []).includes('support') || (u.abilities || []).some(a => /^support$/i.test(a.name)));
 function canAttach(l, o) {
   const u = libOf(l), b = libOf(o); if (!u || !b || l === o || isChar(b) || o.leadTo) return false;
@@ -27749,7 +27809,26 @@ function overCap() {
   for (const e of B.roster) { const u = libOf(e); seen[e.id] = (seen[e.id] || 0) + 1; if (seen[e.id] > capFor(u, size, curDet())) extra.push(e); }
   return extra;
 }
-const enhCount = () => Object.values(B.enh).filter(Boolean).length;
+/* Upgrade enhancements (11th edition, e.g. Insectile Murmuration: "PLAGUE MARINES unit only") go on non-Character units. The same Upgrade
+   can be taken up to 3 times, each copy paying its points, and all copies together use one Enhancement slot. Extra copies live in B.enh
+   as "Name#2" and "Name#3". */
+const ENH_UPG_MAX = 3;
+const enhBase = n => String(n || '').replace(/#\d+$/, '');
+const enhNorm = n => enhBase(n).toLowerCase().replace(/[\u2010-\u2015\-]/g, '-').replace(/\s+/g, ' ').trim();
+const enhDefIn = (d, n) => d ? (d.enh || []).find(z => enhNorm(z.name) === enhNorm(n)) : null;
+const enhCount = () => new Set(Object.entries(B.enh).filter(([, k]) => k).map(([n]) => enhNorm(n))).size;
+/* give an enhancement to a unit: the first free copy slot (an Upgrade can fill three) */
+function enhAssign(name, key, d) {
+  const x = enhDefIn(d || curDet(), name), base = x ? x.name : enhBase(name);
+  if (!B.enh[base]) { B.enh[base] = key; return true; }
+  if (x && enhIsUpgrade(x)) for (let i = 2; i <= ENH_UPG_MAX; i++) if (!B.enh[`${base}#${i}`]) { B.enh[`${base}#${i}`] = key; return true; }
+  return false;
+}
+/* close the gaps after a copy is removed, so copies are always Name, Name#2, Name#3 */
+function enhCompact() {
+  const by = {}; for (const [n, k] of Object.entries(B.enh)) { if (k) (by[enhBase(n)] = by[enhBase(n)] || []).push(k); delete B.enh[n]; }
+  for (const [b, ks] of Object.entries(by)) [...new Set(ks)].forEach((k, i) => { B.enh[i ? `${b}#${i + 1}` : b] = k; });
+}
 function trimToCaps() {
   const drop = new Set(overCap().map(e => e.key));
   if (!drop.size) return;
@@ -27782,11 +27861,23 @@ function checks() {
     if (counts[id] > cap) out.push({ e: true, t: cap === 1 ? `${u.name} is an Epic Hero and can only be taken once.` : `${counts[id]} × ${u.name}: the limit at ${size.name} is ${cap}.` });
   }
   const n = enhCount();
-  if (n > size.enh) out.push({ e: true, t: `${n} enhancements: the limit at ${size.name} is ${size.enh}.` });
+  if (n > size.enh) out.push({ e: true, t: `${n} enhancements: the limit at ${size.name} is ${size.enh} (copies of one Upgrade count once).` });
   const d = curDet();
+  { const per = {}; for (const [nm, k] of Object.entries(B.enh)) if (k) (per[k] = per[k] || []).push(enhBase(nm));
+    for (const [k, ns] of Object.entries(per)) if (ns.length > 1) { const e = B.roster.find(x => x.key === +k); out.push({ e: true, t: `${e ? libOf(e).name : 'A unit'} carries ${ns.join(' and ')}: each unit or Character can have only one Enhancement.` }); } }
   if (B.faction === 'Death Guard') { const pl = plLegionsIssue(B.roster.map(e => findLib(e.id)).filter(u => u && (u.kw || []).some(k => k === 'summoned' || k === 'plague legions')).map(u => Object.assign({}, u, { pts: u.pts })), curDets().some(x => x.name === 'Tallyband Summoners') ? 'Tallyband Summoners' : '', size); if (pl) out.push({ e: true, t: pl }); }
   if (d && dpOver(d, size)) out.push({ e: true, t: `${(d.names || [d.name]).join(' + ')} ${(d.names || []).length > 1 ? 'cost' : 'costs'} ${d.dp} DP, but ${size.name} games only allow ${size.dp} Detachment Points. Drop a detachment or pick a bigger battle size.` });
   if (size.assumed) out.push({ e: false, t: 'Onslaught is not one of the battle sizes in the 11th edition Core Rules (only Incursion at 1000 and Strike Force at 2000), so these limits are assumed to match Strike Force. Check your event pack.' });
+  return out;
+}
+/* Keywords a chosen detachment gives units, e.g. Contagion Engines: "Friendly FOETID BLOAT-DRONE/HELBRUTE/... units have CONTAGION ENGINE."
+   (so the Bloat-drone can take the Parasitic Woe-reaper Upgrade, "CONTAGION ENGINE unit only") */
+function detGrantedKw(lu) {
+  if (!lu || typeof B === 'undefined' || !B.faction || lu.faction !== B.faction) return [];
+  const out = [], kw = (lu.kw || []).map(k => String(k).toLowerCase()), nm = String(lu.name || '').toLowerCase();
+  const ok = a => { a = a.trim().toLowerCase(); return !!a && (a.split(/\s+/).every(w => kw.includes(w)) || kw.includes(a) || nm === a || nm.startsWith(a + ' ')); };
+  for (const d of curDets()) for (const m of String(d.ruleText || '').matchAll(/(?:[Ff]riendly|FRIENDLY) ([A-Z0-9][A-Z0-9 \/\-\u2010-\u2015'’]+?) units? (?:have|gains?) (?:the )?([A-Z][A-Z \-]+?)(?: keyword)?\s*[.\n]/g))
+    if (m[1].split('/').some(ok)) out.push(m[2].trim().toLowerCase());
   return out;
 }
 /* Who may carry an enhancement: read from the opening words of its text ("CAPTAIN model only", "TERMINATOR or GRAVIS model only", ...) */
@@ -27794,14 +27885,14 @@ function enhEligible(text, lu) {
   if (!lu) return true;
   const t = String(text || '').replace(/^Upgrade\.\s*/i, ''), cut = t.search(/\s(?:model|unit)s?\s+only|\sonly[.\s]/i);
   if (cut < 2 || cut > 90) return true;
-  let pre = t.slice(0, cut).trim();
+  let pre = t.slice(0, cut).trim().replace(/^friendly\s+/i, '');
   if (/[a-z]/.test(pre)) return true;
   const fac = String(lu.faction || '').toUpperCase();
   pre = pre.replace(/^(ADEPTUS ASTARTES|DEATH GUARD|NECRONS|TYRANIDS|SPACE MARINES|ORKS|BLACK TEMPLARS)\s*/, '').trim();
   if (fac && pre.startsWith(fac)) pre = pre.slice(fac.length).trim();
   if (!pre) return true;
-  const kw = (lu.kw || []).map(k => String(k).toLowerCase()), nm = String(lu.name || '').toLowerCase();
-  const ok = a => { a = a.trim().toLowerCase(); return !!a && (a.split(/\s+/).every(w => kw.includes(w)) || nm.includes(a) || nm === a); };
+  const kw = [...(lu.kw || []), ...detGrantedKw(lu)].map(k => String(k).toLowerCase()), nm = String(lu.name || '').toLowerCase();
+  const ok = a => { a = a.trim().toLowerCase(); return !!a && (a.split(/\s+/).every(w => kw.includes(w)) || kw.includes(a) || nm.includes(a) || nm === a); };
   /* "BIG MEK/WARBOSS INFANTRY" or "A OR B": any one of the alternatives */
   return pre.split(/\s+OR\s+|\//).some(ok) || (/\//.test(pre) && ok(pre.replace(/\//g, ' ')));
 }
@@ -27816,7 +27907,7 @@ function builderExtras(box) {
   if (B.step === 5) {
     const n = enhCount(), atCap = n >= size.enh, g = box.querySelector('.bld-body .guide');
     if (g) g.insertAdjacentHTML('afterend', `<p style="margin:6px 0;${n > size.enh ? 'color:var(--bad)' : 'color:var(--muted)'}">${n} of ${size.enh} enhancements used at ${size.name}.${atCap ? ' The limit is reached: remove one before giving out another.' : ''}</p>`);
-    if (atCap) box.querySelectorAll('select[data-enh]').forEach(el => { if (!el.value) { el.disabled = true; el.title = 'Enhancement limit reached'; } });
+    if (atCap) box.querySelectorAll('select[data-enh]').forEach(el => { if (!el.value && !el.dataset.free) { el.disabled = true; el.title = 'Enhancement limit reached'; } });
   }
   if (B.step === 6) {
     const m = box.querySelector('.bld-body .msgs');
@@ -27951,7 +28042,7 @@ function setDet(id) {   /* click a detachment card: add it to, or take it out of
   const old = curDet(); B.dets = next; syncDet(); const nd = curDet(), notes = [], dropped = [];
   for (const n of Object.keys(B.enh)) {
     const k = B.enh[n]; if (!k) { delete B.enh[n]; continue; }
-    const x = nd && nd.enh.find(z => z.name === n), holder = B.roster.find(e => e.key === k);
+    const x = enhDefIn(nd, n), holder = B.roster.find(e => e.key === k);
     if (!x) { dropped.push(n); delete B.enh[n]; }
     else if (!holder || !enhEligible(x.text, libOf(holder))) { dropped.push(n + ' (the bearer can\'t carry it)'); delete B.enh[n]; }
   }
@@ -27975,7 +28066,7 @@ function swapUnit(k, nid) {
   if (e.leadTo) { const bg = B.roster.find(x => x.key === e.leadTo); if (!bg || !leadsOf(nu).includes(libOf(bg).name)) { if (bg) notes.push(`${nu.name} can't lead ${libOf(bg).name}, so it's on its own now.`); e.leadTo = null; } else notes.push(`${nu.name} still leads ${libOf(bg).name}.`); }
   if (B.warlord === k && !isChar(nu)) { const c = B.roster.find(x => x !== e && isChar(libOf(x))); B.warlord = c ? c.key : null; }
   const d = curDet();
-  for (const n of Object.keys(B.enh)) if (B.enh[n] === k) { const x = d && d.enh.find(z => z.name === n); if (!x || (!isChar(nu) && !enhIsUpgrade(x)) || !enhEligible(x.text, nu)) { delete B.enh[n]; notes.push(`${nu.name} can't carry ${n}, so it was removed.`); } }
+  for (const n of Object.keys(B.enh)) if (B.enh[n] === k) { const x = enhDefIn(d, n); if (!x || (!isChar(nu) && !enhIsUpgrade(x)) || !enhEligible(x.text, nu)) { delete B.enh[n]; notes.push(`${nu.name} can't carry ${n}, so it was removed.`); } }
   bMsg = notes.join(' '); renderBuilder();
 }
 const wpnList = u => [...(u.ranged || []).map(w => ({ w, melee: false })), ...(u.melee || []).map(w => ({ w, melee: true }))].filter(x => !x.w.leader);
@@ -28085,12 +28176,17 @@ function stepContent() {
     case 5: {
       if (!d) return guide('Step 6: Enhancements', 'Enhancements come from your detachment. You haven\'t picked one, so there are none to give out. Go back to step 2 if you want one.');
       const chars = B.roster.filter(e => libOf(e).role === 'Character'), anyUnits = B.roster.filter(e => !e.leadTo || true);
-      return guide('Step 6: Enhancements', `Enhancements are upgrades from the ${escH(d.name)} detachment that cost points. Each one can be given to one of your Characters (not Epic Heroes), and each Character can only have one. Most games allow up to three.`) + totalBar() +
+      return guide('Step 6: Enhancements', `Enhancements are upgrades from the ${escH(d.name)} detachment that cost points. Each one can be given to one of your Characters (not Epic Heroes), and each Character can only have one. Upgrades go on units instead: the same Upgrade can go on up to three units, each copy costs its points, and all copies count as one Enhancement. Incursion allows two Enhancements, Strike Force three.`) + totalBar() +
         (d.enh.length ? `<div class="bld-roster">${d.enh.map(x => {
-          const taken = Object.entries(B.enh).filter(([n, k]) => n !== x.name && k).map(([, k]) => k);
-          return `<div class="bld-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><span class="nm" data-tip="${escH(x.name + '\n' + (x.text || 'No description entered.'))}">${escH(x.name)} <small class="muted">${x.pts} pts</small></span>
-            <select data-enh="${escH(x.name)}"><option value="">Not taken</option>${(enhIsUpgrade(x) ? anyUnits : chars).filter(c => !taken.includes(c.key) && libOf(c).role !== 'Epic Hero' && (enhEligible(x.text, libOf(c)) || B.enh[x.name] === c.key)).map(c => `<option value="${c.key}"${B.enh[x.name] === c.key ? ' selected' : ''}>${escH(libOf(c).name)} #${c.key}</option>`).join('')}</select>
-            ${x.text ? `<div class="sub">${escH(x.text)}</div>` : ''}</div>`;
+          const upg = enhIsUpgrade(x), have = upg ? [1, 2, 3].filter(i => B.enh[i > 1 ? `${x.name}#${i}` : x.name]).length : 0;
+          const slots = upg ? Array.from({ length: Math.min(ENH_UPG_MAX, have + 1) }, (_, i) => i ? `${x.name}#${i + 1}` : x.name) : [x.name];
+          const sel = sn => {
+            const taken = Object.entries(B.enh).filter(([n, k]) => n !== sn && k).map(([, k]) => k);
+            return `<select data-enh="${escH(sn)}"${sn !== x.name ? ' data-free="1"' : ''} aria-label="${escH(x.name)}${sn !== x.name ? ' (another copy)' : ''}"><option value="">${sn !== x.name ? 'Another copy? Not taken' : 'Not taken'}</option>${(upg ? anyUnits : chars).filter(c => !taken.includes(c.key) && libOf(c).role !== 'Epic Hero' && (enhEligible(x.text, libOf(c)) || B.enh[sn] === c.key)).map(c => `<option value="${c.key}"${B.enh[sn] === c.key ? ' selected' : ''}>${escH(libOf(c).name)} #${c.key}</option>`).join('')}</select>`;
+          };
+          return `<div class="bld-row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><span class="nm" data-tip="${escH(x.name + '\n' + (x.text || 'No description entered.'))}">${escH(x.name)} <small class="muted">${x.pts} pts${upg ? ' · Upgrade, up to 3 units' : ''}</small></span>
+            <div style="display:grid;gap:4px">${slots.map(sel).join('')}</div>
+            ${x.text ? `<div class="sub">${escH(x.text)}${upg ? ' <i>Upgrade: give it to up to 3 units. Each copy costs its points; all copies use one Enhancement slot.</i>' : ''}</div>` : ''}</div>`;
         }).join('')}</div>${!chars.length ? '<p class="muted">You have no (non-Epic Hero) Characters to give enhancements to.</p>' : ''}` : `<p class="muted">No enhancements have been entered for ${escH(d.name)}. Edit the detachment on step 2 to add them.</p>`);
     }
     case 6: {
@@ -28105,7 +28201,7 @@ function stepContent() {
       return guide('Step 7: Review and save', 'Check the list and fix anything flagged in red. Warnings in grey follow the usual muster rules; your 11th-edition mission pack may differ, so treat them as reminders. Saving creates an army you can edit, use in Combat math and play in Solo battle.') + totalBar() + `
         <h3>${escH(B.name)}</h3><p class="muted">${escH(B.faction)} · ${d ? escH(d.name) + ' (' + escH(d.rule || 'rule') + ')' : 'No detachment'} · ${B.limit} pt limit</p>
         <ul class="bld-review">${lines || '<li class="muted">No units.</li>'}</ul>
-        ${Object.keys(B.enh).filter(n => B.enh[n]).length ? `<p>Enhancements: ${Object.keys(B.enh).filter(n => B.enh[n]).map(n => escH(n) + ' → ' + escH(libOf(byKey(B.enh[n])).name)).join('; ')} (${enhPts()} pts)</p>` : ''}
+        ${Object.keys(B.enh).filter(n => B.enh[n]).length ? `<p>Enhancements: ${Object.keys(B.enh).filter(n => B.enh[n]).map(n => escH(enhBase(n)) + ' → ' + escH(libOf(byKey(B.enh[n])).name)).join('; ')} (${enhPts()} pts)</p>` : ''}
         <div class="msgs">${cs.map(c => `<div class="${c.e ? 'e' : 'w'}">${escH(c.t)}</div>`).join('') || '<div class="ok">Everything checks out.</div>'}</div>
         <button class="btn primary" id="bl-save"${errs.length ? ' disabled' : ''}>Save army</button>`;
     }
@@ -28150,7 +28246,7 @@ function bcState() {
     faction: B.faction, chapter: curChapter() || undefined, battle_size: size.name, points_limit: B.limit, points_used: rosterPts(), points_left: B.limit - rosterPts(),
     max_units_per_datasheet: size.unit, enhancements_allowed: size.enh, detachment_points_allowed: size.dp,
     detachments: curDets().map(x => x.name), warlord_key: B.warlord || null, legends_allowed: !!B.legends,
-    enhancements_taken: Object.entries(B.enh).filter(([, k]) => k).map(([n, k]) => { const e = B.roster.find(x => x.key === k); return { enhancement: n, on_key: k, on: e ? libOf(e).name : '?' }; }),
+    enhancements_taken: Object.entries(B.enh).filter(([, k]) => k).map(([n, k]) => { const e = B.roster.find(x => x.key === k); return { enhancement: enhBase(n), on_key: k, on: e ? libOf(e).name : '?' }; }),
     roster: B.roster.map(e => { const u = libOf(e) || {}; return { key: e.key, id: e.id, name: u.name, role: u.role, models: e.models, pts: e.pts, leads_key: e.leadTo || undefined, can_lead: isChar(u) ? leadsOf(u).slice(0, 6) : undefined }; }),
   };
 }
@@ -28196,7 +28292,7 @@ function bcTools() {
         if (inp.unit_key == null) { delete B.enh[x.name]; bcRefresh(); return { ok: true }; }
         const e = B.roster.find(z => z.key === +inp.unit_key); if (!e) return fail('no unit with that key'); const l = libOf(e);
         if (l.role === 'Epic Hero') return fail('Epic Heroes cannot take Enhancements'); if (!isChar(l) && !enhIsUpgrade(x)) return fail('only characters can take that Enhancement'); if (!enhEligible(x.text, l)) return fail(`${l.name} does not meet that Enhancement\'s restriction`);
-        if (Object.values(B.enh).filter(Boolean).length >= bcSize().enh && !B.enh[x.name]) return fail(`${bcSize().name} allows ${bcSize().enh} Enhancements`); if (Object.entries(B.enh).some(([n, k]) => k === e.key && n !== x.name)) return fail(`${l.name} already carries an Enhancement`);
+        if (enhCount() >= bcSize().enh && !Object.entries(B.enh).some(([n, k]) => k && enhNorm(n) === enhNorm(x.name))) return fail(`${bcSize().name} allows ${bcSize().enh} Enhancements`); if (Object.entries(B.enh).some(([n, k]) => k === e.key && n !== x.name)) return fail(`${l.name} already carries an Enhancement`);
         if (rosterPts() - (B.enh[x.name] ? (+x.pts || 0) : 0) + (+x.pts || 0) > B.limit) return fail('that would take the list over the points limit');
         B.enh[x.name] = e.key; bcRefresh(); return { ok: true, enhancement: x.name, on: l.name, pts: x.pts };
       } },
@@ -28296,7 +28392,7 @@ function renderBuilder() {
   on('[data-lead]', 'change', ev => { const el = ev.currentTarget, e = B.roster.find(x => x.key === +el.dataset.lead); e.leadTo = el.value ? +el.value : null; renderBuilder(); });
   on('[data-attach]', 'change', ev => { const el = ev.currentTarget, o = B.roster.find(x => x.key === +el.dataset.attach), l = el.value ? B.roster.find(x => x.key === +el.value) : null; if (l && o && canAttach(l, o)) { l.leadTo = o.key; renderBuilder(); } });
   on('[data-unlead]', 'click', ev => { const l = B.roster.find(x => x.key === +ev.currentTarget.dataset.unlead); if (l) { l.leadTo = null; renderBuilder(); } });
-  on('[data-enh]', 'change', ev => { const el = ev.currentTarget; B.enh[el.dataset.enh] = el.value ? +el.value : null; renderBuilder(); });
+  on('[data-enh]', 'change', ev => { const el = ev.currentTarget; B.enh[el.dataset.enh] = el.value ? +el.value : null; enhCompact(); renderBuilder(); });
   builderExtras(box);
   const sv = $('#bl-save'); if (sv) sv.addEventListener('click', saveRoster);
   const bp = $('#bl-paste'); if (bp) bp.addEventListener('click', () => openPasteRoster('library', rep => { const r = (rep || []).find(x => x.faction); if (r) B.faction = r.faction; renderBuilder(); refreshTheme(B.faction); }));
@@ -28431,7 +28527,7 @@ function rosterToUnits() {
     const t = [];
     if (B.warlord === k) t.push({ name: 'Warlord', text: 'This model is your army\'s Warlord.', fx: [] });
     const d = curDet();
-    for (const [n, kk] of Object.entries(B.enh)) if (kk === k && d) { const x = d.enh.find(z => z.name === n); if (x) t.push({ name: `Enhancement: ${x.name}`, text: x.text || '', fx: [], pts: x.pts }); }
+    for (const [n, kk] of Object.entries(B.enh)) if (kk === k && d) { const x = enhDefIn(d, n); if (x) t.push({ name: `Enhancement: ${x.name}`, text: x.text || '', fx: [], pts: x.pts }); }
     return t;
   };
   for (const e of B.roster) {
@@ -28455,7 +28551,7 @@ function rosterToUnits() {
     u.pts = pts;
     for (const a of u.abilities) delete a.pts;
     for (const LD of leadersOf(u)) for (const a of LD.abilities) delete a.pts;
-    u.bld = { id: e.id, models: e.models, pts: +e.pts || 0, wpn: e.wpn || null, warlord: B.warlord === e.key, enh: Object.entries(B.enh).filter(([, k]) => k === e.key).map(([n]) => n), lead: L ? { id: L.id, models: L.models, pts: +L.pts || 0, wpn: L.wpn || null, warlord: B.warlord === L.key, enh: Object.entries(B.enh).filter(([, k]) => k === L.key).map(([n]) => n) } : null, lead2: Ls[1] ? { id: Ls[1].id, models: Ls[1].models, pts: +Ls[1].pts || 0, wpn: Ls[1].wpn || null, warlord: B.warlord === Ls[1].key, enh: Object.entries(B.enh).filter(([, k]) => k === Ls[1].key).map(([n]) => n) } : null, lead3: Ls[2] ? { id: Ls[2].id, models: Ls[2].models, pts: +Ls[2].pts || 0, wpn: Ls[2].wpn || null, warlord: B.warlord === Ls[2].key, enh: Object.entries(B.enh).filter(([, k]) => k === Ls[2].key).map(([n]) => n) } : null };
+    u.bld = { id: e.id, models: e.models, pts: +e.pts || 0, wpn: e.wpn || null, warlord: B.warlord === e.key, enh: Object.entries(B.enh).filter(([, k]) => k === e.key).map(([n]) => enhBase(n)), lead: L ? { id: L.id, models: L.models, pts: +L.pts || 0, wpn: L.wpn || null, warlord: B.warlord === L.key, enh: Object.entries(B.enh).filter(([, k]) => k === L.key).map(([n]) => enhBase(n)) } : null, lead2: Ls[1] ? { id: Ls[1].id, models: Ls[1].models, pts: +Ls[1].pts || 0, wpn: Ls[1].wpn || null, warlord: B.warlord === Ls[1].key, enh: Object.entries(B.enh).filter(([, k]) => k === Ls[1].key).map(([n]) => n) } : null, lead3: Ls[2] ? { id: Ls[2].id, models: Ls[2].models, pts: +Ls[2].pts || 0, wpn: Ls[2].wpn || null, warlord: B.warlord === Ls[2].key, enh: Object.entries(B.enh).filter(([, k]) => k === Ls[2].key).map(([n]) => n) } : null };
     delete u.id; delete u.page; delete u.leads; delete u.baseModels; delete u.role; delete u.crucible;
     if (e.looks) u.looks = JSON.parse(JSON.stringify(e.looks));
     units.push(u);
@@ -28471,7 +28567,7 @@ function loadBuildIntoBuilder(b) {
   Object.assign(B, { step: 1, faction: b.faction, chapter: b.chapter || '', name: b.name, nameEdited: true, limit: lim, roster: [], seq: 1, det: null, dets: dds.map(d => d.id), warlord: null, enh: {}, q: '', editId: b.id, wOpen: new Set(), sort: 'role', dir: 'desc' });
   syncDet();
   const skipped = [], libFor = (ds, name) => LIB.find(x => x.faction === b.faction && x.name.toLowerCase() === String(ds || name).toLowerCase()) || LIB.find(x => x.faction === b.faction && x.name.toLowerCase() === inferDs(name, b.faction).toLowerCase());
-  const enhOf = (abil, key) => { for (const a of (abil || [])) { const m = /^Enhancement:\s*(.+)$/i.exec(a.name || ''); if (m && dds.some(dd => dd.enh.some(z => z.name === m[1]))) B.enh[m[1]] = key; } };
+  const enhOf = (abil, key) => { for (const a of (abil || [])) { const m = /^Enhancement:\s*(.+)$/i.exec(a.name || ''); const dd = m && dds.find(dd => enhDefIn(dd, m[1])); if (dd) enhAssign(m[1], key, dd); } };
   for (const u of b.units) {
     const m = u.bld, lu = m ? findLib(m.id) : libFor(u.ds, u.name);
     if (!lu) { skipped.push(u.name); continue; }
@@ -28486,14 +28582,16 @@ function loadBuildIntoBuilder(b) {
           const ll = findLib(mm.id); if (!ll) { skipped.push(idx === 0 ? u.leader.name : 'an attached character'); return; }
           const L = { key: B.seq++, id: ll.id, models: ll.models, pts: mm.pts, leadTo: e.key, wpn: mm.wpn || null };
           B.roster.push(L);
-          if (mm.enh) for (const n of mm.enh) { if (dds.some(dd => dd.enh.some(z => z.name === n))) B.enh[n] = L.key; }
+          if (mm.enh) for (const n of mm.enh) { const dd = dds.find(dd => enhDefIn(dd, n)); if (dd) enhAssign(n, L.key, dd); }
           else if (idx === 0) enhOf(u.leader.abilities, L.key);
           if (mm.warlord || (!mm.enh && idx === 0 && (u.leader.abilities || []).some(a => /^warlord$/i.test(a.name)))) B.warlord = L.key;
         });
       } else {
-        const ll = libFor(u.leader.ds, u.leader.name);
-        if (!ll) skipped.push(u.leader.name);
-        else { const L = { key: B.seq++, id: ll.id, models: ll.models, pts: ll.pts, leadTo: e.key, wpn: null }; B.roster.push(L); enhOf(u.leader.abilities, L.key); if ((u.leader.abilities || []).some(a => /^warlord$/i.test(a.name))) B.warlord = L.key; }
+        for (const ld of (u.leaders && u.leaders.length ? u.leaders : [u.leader])) {   /* an imported unit can carry two leaders (Plaguecaster + Biologus Putrifier) */
+          const ll = libFor(ld.ds, ld.name);
+          if (!ll) { skipped.push(ld.name); continue; }
+          const L = { key: B.seq++, id: ll.id, models: ll.models, pts: ll.pts, leadTo: e.key, wpn: null }; B.roster.push(L); enhOf(ld.abilities, L.key); if ((ld.abilities || []).some(a => /^warlord$/i.test(a.name))) B.warlord = L.key;
+        }
       }
     }
   }
