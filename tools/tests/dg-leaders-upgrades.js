@@ -77,6 +77,24 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
     bio.leads = []; bio.abilities.find(a => a.name === 'Leader').text = 'This model can be attached to the following unit:\n■ PLAGUE MARINES\nYou can attach this model to a PLAGUE MARINES unit, even if one other Leader unit has already been attached to it.';
     ok(leadsOf(pc).includes('Plague Marines') && leadsOf(pc).includes('Poxwalkers'), 'Plaguecaster leads from text: ' + leadsOf(pc).join(', '));
     ok(leadsOf(bio).length === 1 && leadsOf(bio)[0] === 'Plague Marines', 'Biologus leads from text: ' + leadsOf(bio).join(', '));
+    /* 2b. a damaged library (Pete's desktop app): Leader text names only Poxwalkers, Biologus has no Leader ability at all */
+    { const P = LIB.find(x => x.id === f('Malignant Plaguecaster').id), Bi = LIB.find(x => x.id === f('Biologus Putrifier').id), sv = [JSON.stringify(P), JSON.stringify(Bi)];
+      P.leads = ['Poxwalkers']; P.abilities.find(a => a.name === 'Leader').text = 'This model can be attached to the following units:\n- Poxwalkers';
+      Bi.leads = []; Bi.abilities = Bi.abilities.filter(a => a.name !== 'Leader' && !/even if one other leader/i.test(a.text || ''));
+      const A2 = army();
+      ok(canAttach(A2.pc1, A2.pm1), 'damaged library: Plaguecaster can still lead Plague Marines (datasheet table)');
+      A2.pc1.leadTo = A2.pm1.key;
+      ok(canAttach(A2.bio1, A2.pm1), 'damaged library: Biologus can still join a led Plague Marines unit');
+      B.step = 4; renderBuilder(); const txt = document.body.innerText;
+      ok(!/Can lead: Poxwalkers \(/.test(txt), 'step 5 no longer says the Plaguecaster can only lead Poxwalkers');
+      Object.assign(P, JSON.parse(sv[0])); Object.assign(Bi, JSON.parse(sv[1])); }
+    /* 2c. a saved army whose detachment list lost Flyblown Host and whose Upgrade text has no "unit only" (an import) */
+    { const A3 = army(); A3.pc1.leadTo = A3.pm1.key; A3.bio1.leadTo = A3.pm1.key; A3.pc2.leadTo = A3.pm2.key; A3.bio2.leadTo = A3.pm2.key;
+      const d3 = curDet(), im3 = d3.enh.find(x => /insectile/i.test(x.name)), wr3 = d3.enh.find(x => /woe/i.test(x.name));
+      enhAssign(im3.name, A3.pm1.key); enhAssign(im3.name, A3.pm2.key); enhAssign(wr3.name, A3.bd.key);
+      const units = rosterToUnits(); for (const u of units) for (const a of u.abilities) if (/insectile/i.test(a.name)) a.text = 'If this unit attacks an enemy within Contagion Range of a friendly unit, re-roll wound rolls of 1.';
+      const ce = curDets().find(x => /contagion/i.test(x.name)), b5 = { faction: F, limit: 1000, units, detachment: { name: ce.name, enh: ce.enh } };
+      const iss = armyLegality(b5).issues; ok(!iss.length, 'imported-style saved army is legal: ' + iss.join(' | ')); }
     /* 3. roster import */
     const prof = (n, ch) => ({ typeName: 'Unit', name: n, characteristics: Object.entries(ch).map(([k, v]) => ({ name: k, $text: String(v) })) });
     const abil = (n, t) => ({ typeName: 'Abilities', name: n, characteristics: [{ name: 'Description', $text: t }] });

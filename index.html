@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.10-2327';
+  const VERSION = '2026.12.11-0056';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -27439,7 +27439,7 @@ function armyLegality(b) {
   for (const [ds, e] of cnt) { const cap = capFor({ role: e.role, name: ds, kw: e.kw || [] }, size, b.detachment); if (e.n > cap) issues.push(cap === 1 ? `${ds} is an Epic Hero, so only 1 is allowed (this army has ${e.n}).` : `${e.n} × ${ds}: the limit at ${size.name} is ${cap}.`); }
   const enh = [];
   const dlE = (b.detachments && b.detachments.length) ? b.detachments : (b.detachment ? [b.detachment] : []);
-  const isUpg = a => { const nm = a.name.replace(/^enhancement:\s*/i, ''); for (const d of dlE) { const x = enhDefIn(d, nm) || enhDefIn(typeof findDet === 'function' ? findDet(b.faction, d.name) : null, nm); if (x) return enhIsUpgrade(x); } return enhIsUpgrade({ text: a.text }); };
+  const isUpg = a => { const nm = a.name.replace(/^enhancement:\s*/i, ''); for (const d of [...dlE, ...dlE.map(d => typeof findDet === 'function' ? findDet(b.faction, d.name) : null), ...detsFor(b.faction)]) { const x = enhDefIn(d, nm); if (x) return enhIsUpgrade(x); } return enhIsUpgrade({ text: a.text }); };
   for (const u of b.units) {
     /* one per model-carrier: the unit itself (an Upgrade) and each attached Character may each have one */
     const mine = (u.abilities || []).filter(a => /^enhancement:/i.test(a.name)), lds = u.leaders && u.leaders.length ? u.leaders : (u.leader ? [u.leader] : []);
@@ -27637,17 +27637,37 @@ function leadsFromText(u) {
 }
 /* Every unit a character can lead: its stored list plus what its Leader ability text names. A library entry imported from a roster
    can carry a short stored list (a Malignant Plaguecaster listing only Poxwalkers) while its ability text still names Plague Marines. */
+/* Leader lists as printed on the 11th-edition datasheets (Wahapedia, Dec 2026). Added to whatever a library entry stores, because a
+   library built from a roster import (or an older import) can be missing targets: Pete's desktop library had a Malignant Plaguecaster
+   that could only lead Poxwalkers. Keyed by faction, then datasheet name; names are matched loosely (ldNorm). */
+const KNOWN_LEADS = {
+  'Death Guard': {
+    'Typhus': ['Blightlord Terminators', 'Deathshroud Terminators', 'Poxwalkers'],
+    'Biologus Putrifier': ['Plague Marines'], 'Foul Blightspawn': ['Plague Marines'], 'Icon Bearer': ['Plague Marines'], 'Plague Surgeon': ['Plague Marines'], 'Tallyman': ['Plague Marines'],
+    'Lord of Poxes': ['Plague Marines'], 'Death Guard Chaos Lord': ['Plague Marines'], 'Chaos Lord': ['Plague Marines'],
+    'Malignant Plaguecaster': ['Plague Marines', 'Poxwalkers'], 'Noxious Blightbringer': ['Plague Marines', 'Poxwalkers'],
+    'Lord of Contagion': ['Blightlord Terminators', 'Deathshroud Terminators'], 'Lord of Virulence': ['Blightlord Terminators', 'Deathshroud Terminators'],
+    'Chaos Lord in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'], 'Death Guard Chaos Lord in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'],
+    'Sorcerer in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'], 'Death Guard Sorcerer in Terminator Armour': ['Blightlord Terminators', 'Deathshroud Terminators'],
+  },
+};
+/* "may join a unit that already has one other Leader" (same datasheets) */
+const KNOWN_DUAL = { 'Death Guard': ['Biologus Putrifier', 'Foul Blightspawn', 'Icon Bearer', 'Death Guard Icon Bearer', 'Plague Surgeon', 'Tallyman', 'Noxious Blightbringer'] };
+const knownLeads = u => { const t = u && KNOWN_LEADS[u.faction]; if (!t) return []; const k = Object.keys(t).find(n => ldNorm(n) === ldNorm(u.name)); return k ? t[k] : []; };
 const LEADS_CACHE = new WeakMap();
 const leadsOf = u => {
   if (!u) return [];
   const ab = (u.abilities || []).find(a => /^(leader|support)$/i.test(a.name)), key = (u.leads || []).join('|') + '§' + (ab ? ab.text : '') + '§' + LIB.length;
   const c = LEADS_CACHE.get(u); if (c && c.key === key) return c.v;
-  const v = [...(u.leads || [])]; for (const n of leadsFromText(u)) if (!v.some(x => ldNorm(x) === ldNorm(n))) v.push(n);
+  const v = [...(u.leads || [])]; for (const n of [...leadsFromText(u), ...knownLeads(u)]) if (!v.some(x => ldNorm(x) === ldNorm(n))) v.push(n);
+  /* names must match the bodyguard datasheets in this library (canAttach compares names) */
+  const facNames = LIB.filter(x => x.faction === u.faction).map(x => x.name);
+  for (let i = 0; i < v.length; i++) { const m = facNames.find(x => ldNorm(x) === ldNorm(v[i])); if (m) v[i] = m; }
   LEADS_CACHE.set(u, { key, v }); return v;
 };
 /* Some leaders may join a unit that already has one other (different) leader. Biologus Putrifier: "You can attach this model to a PLAGUE MARINES unit, even if one other Leader unit has already been attached to it." */
 const DUAL_LEADERS = new Set(['Death Guard|Biologus Putrifier']);
-const dualLeader = u => !!u && (DUAL_LEADERS.has(u.faction + '|' + u.name) || (u.abilities || []).some(a => /even if one other leader/i.test(a.text || '')));
+const dualLeader = u => !!u && (DUAL_LEADERS.has(u.faction + '|' + u.name) || (KNOWN_DUAL[u.faction] || []).some(n => ldNorm(n) === ldNorm(u.name)) || (u.abilities || []).some(a => /even if one other leader/i.test(a.text || '')));
 const isSupportLib = u => !!u && ((u.kw || []).includes('support') || (u.abilities || []).some(a => /^support$/i.test(a.name)));
 function canAttach(l, o) {
   const u = libOf(l), b = libOf(o); if (!u || !b || l === o || isChar(b) || o.leadTo) return false;
