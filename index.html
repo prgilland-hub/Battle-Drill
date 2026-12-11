@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.11-0104';
+  const VERSION = '2026.12.11-0130';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -2747,6 +2747,7 @@ function rollExpr(e) {
   for (let i = 0; i < e.n; i++) t += e.sides === 3 ? Math.ceil(d6() / 2) : d6();
   return Math.max(0, t);
 }
+const aExprTxt = e => e ? `${e.n > 1 ? e.n : ''}D${e.sides}${e.flat ? (e.flat > 0 ? '+' : '') + e.flat : ''}` : '';
 function avgDice(e) { return e.flat + e.n * (e.sides === 3 ? 2 : e.sides === 6 ? 3.5 : 0); }
 function woundNeed(S, T) {
   if (S >= 2 * T) return 2;
@@ -2825,7 +2826,10 @@ function rrActive(p) {
 function resolve(p, def, rec) {
   const st = { A: 0, hits: 0, extra: 0, auto: 0, wounds: 0, dev: 0, unsaved: 0, dmg: 0, start: def.models, used: { hit: 0, wound: 0, dmg: 0, wrath: 0 } };
   const bud = Object.assign({ hit: 0, wound: 0, dmg: 0, wrath: 0, hw: 0 }, p.budget || {});
-  for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr ? (() => { const a0 = rollExpr(p.Aexpr); if (a0 >= avgDice(p.Aexpr)) return rollExpr(p.Aexpr); const a1 = Math.max(rollExpr(p.Aexpr), rollExpr(p.Aexpr)); if (rec) (rec.a = rec.a || []).push({ r0: a0, v: a1, rrBy: rrBy(p, 'a') }); return a1; })() : rollExpr(p.Aexpr)) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
+  /* variable Attacks (D6, D3+1, 2D6...) are rolled for each model that fires; rec.aRoll keeps every die so the dice tray can show the Attacks roll */
+  const aDice = rec && p.Aexpr && p.Aexpr.n ? (rec.aRoll = []) : null;
+  const rollA = () => { if (!aDice) return rollExpr(p.Aexpr); let t = p.Aexpr.flat; for (let i = 0; i < p.Aexpr.n; i++) { const r = p.Aexpr.sides === 3 ? Math.ceil(d6() / 2) : d6(); aDice.push({ v: r }); t += r; } return Math.max(0, t); };
+  for (let m = 0; m < p.models; m++) st.A += (p.rrA && p.Aexpr ? (() => { const k = aDice ? aDice.length : 0, a0 = rollA(); if (a0 >= avgDice(p.Aexpr)) return a0; if (aDice) aDice.splice(k); const a1 = rollA(); if (rec) (rec.a = rec.a || []).push({ r0: a0, v: a1, rrBy: rrBy(p, 'a') }); return a1; })() : rollA()) + ((p.halfN === undefined || m < p.halfN) ? (p.bonusA || 0) : 0) + (p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0) + (p.cleave ? p.cleave * Math.floor((p.selModels !== undefined ? p.selModels : def.models + ((def.leaders || (def.leader ? [def.leader] : [])).filter(x => x.alive).length)) / 5) : 0);
   const afA = p.afU ? asPlanAtk(p, def, st) : null;
   const { skill, mod } = hitNeedOf(p);
   const critAt = p.critAt || 6;
@@ -3041,6 +3045,7 @@ $('#c-roll').addEventListener('click', () => {
   if (st.auto) extra.push(`${st.auto} auto-wound from lethal hits`);
   const dmgArr = rec.dmg.map(x => ({ r: x.d, ok: x.inf > 0, crit: x.mw }));
   $('#c-dice').innerHTML =
+    (rec.aRoll && rec.aRoll.length ? row(`Attacks rolls (${aExprTxt(p.Aexpr)} per model)`, rec.aRoll.map(x => ({ r: x.v, ok: true })), 'hit', `${plural(st.A, 'attack')} in total`) : '') +
     row(`Hit rolls (${st.A})`, rec.hit, 'hit', p.torrent ? 'torrent, all hit' : `need ${h.need >= 7 ? '6' : h.need + '+'}`) +
     (extra.length ? `<p class="muted" style="margin:-4px 0 6px;font-size:.88rem">${extra.join(', ')}</p>` : '') +
     row(`Wound rolls (${rec.wound.length})`, rec.wound, 'wound', `need ${woundNeed(p.S, p.T)}+`) +
@@ -3309,8 +3314,10 @@ function quizSheets(u, t, open, lead) {
 }
 function quizSpec(key, p, st, count, w, t) {
   const who = t ? t.name : 'the target';
+  if (key === 'atk') return { label: `How many dice do you roll for the number of attacks?`, count, why: `The ${w && w.name ? w.name : 'weapon'} has Attacks ${aExprTxt(p.Aexpr)}, and each model firing it rolls its own: ${p.models} ${p.models === 1 ? 'model' : 'models'} × ${p.Aexpr.n} ${p.Aexpr.n === 1 ? 'die' : 'dice'} = ${count}. Add the results together (plus any flat bonus) for the unit's total attacks.` };
   if (key === 'hit') {
-    if (!p.Aexpr || p.Aexpr.n !== 0) return null;
+    if (p.Aexpr && p.Aexpr.n !== 0) return { label: `How many dice do you roll for the hit rolls?`, count, why: `One hit roll per attack, and the Attacks roll for the ${w && w.name ? w.name : 'weapon'} came to ${st.A} = ${count}.` };
+    if (!p.Aexpr) return null;
     const flat = p.Aexpr.flat, bb = p.blast ? Math.floor((p.selModels !== undefined ? p.selModels : st.start) / 5) : 0, per = flat + (p.bonusA || 0) * (p.halfN === undefined ? 1 : p.halfN / Math.max(1, p.models)) + bb;
     const parts = [`${flat} base`, p.bonusA ? `${p.bonusA} from Rapid Fire` : '', bb ? `${bb} from Blast` : ''].filter(Boolean);
     return { label: `How many dice do you roll for the hit rolls?`, count, why: `One hit roll per attack: ${p.models} ${p.models === 1 ? 'model carries' : 'models carry'} the ${w && w.name ? w.name : 'weapon'} (only models armed with it count; the rest of the unit fires its own weapons) × ${per} ${per === 1 ? 'attack' : 'attacks'}${parts.length > 1 ? ' (' + parts.join(' + ') + ')' : ''} = ${count}.` };
@@ -3350,8 +3357,13 @@ function playTray(x) {
     const dieH = (v, cls, rr, d) => `<span class="die ${cls}${rr ? ' rr' : ''}" data-v="${v}"${d && d.rrBy ? ` title="${escH(`Rolled ${d.r0}, re-rolled to ${d.dRaw !== undefined ? d.dRaw : v} by ${d.rrBy}`)}"` : ''}>${v}</span>`;
     const rrRow = k => { const L = rrSummary({ [k]: rec[k] }); return L.length ? '↻ ' + L.join('; ') : ''; };
     const steps = [];
+    if (rec.aRoll && rec.aRoll.length) {
+      const base = rec.aRoll.reduce((a, d) => a + d.v, 0) + p.Aexpr.flat * p.models, more = st.A - base;
+      steps.push({ key: 'atk', btn: 'Roll for attacks', label: `Attacks: ${aExprTxt(p.Aexpr)} for each of ${plural(p.models, 'model')}`, dice: rec.aRoll.map(d => dieH(d.v, 'ok')).join(''), rr: rrRow('a'),
+        sum: `${plural(st.A, 'attack')}${p.Aexpr.flat ? ` (incl. +${p.Aexpr.flat * p.models} flat)` : ''}${more > 0 ? ` (+${more} from Rapid Fire/Blast/other rules)` : ''}` });
+    }
     const hitDice = rec.hit.map(d => d.r === '✓' ? dieH('✓', 'ok') : dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr, d)).join('');
-    steps.push({ key: 'hit', btn: 'Roll to hit', label: p.torrent ? 'Hits (torrent, no roll)' : `Hit rolls: ${snap ? '6s only' : (h.need >= 7 ? '6' : h.need + '+')}${rrTxt(p.rrHit, 'hit')}`, dice: hitDice, rr: rrRow('a') + (rec.a && rec.a.length && rrRow('hit') ? ' · ' : '') + rrRow('hit'),
+    steps.push({ key: 'hit', btn: 'Roll to hit', label: p.torrent ? 'Hits (torrent, no roll)' : `Hit rolls: ${snap ? '6s only' : (h.need >= 7 ? '6' : h.need + '+')}${rrTxt(p.rrHit, 'hit')}`, dice: hitDice, rr: (rec.aRoll && rec.aRoll.length ? '' : rrRow('a') + (rec.a && rec.a.length && rrRow('hit') ? ' · ' : '')) + rrRow('hit'),
       sum: `${st.hits + st.extra} ${st.hits + st.extra === 1 ? 'hit' : 'hits'}${st.extra ? ` (+${st.extra} sustained)` : ''}${st.auto ? `, ${st.auto} lethal` : ''}` });
     if (rec.wound.length || st.auto) steps.push({ key: 'wound', btn: 'Roll to wound', label: `Wound rolls: ${clamp(woundNeed(p.S, p.T) - clamp(p.woundMod, -1, 1), 2, 6)}+${p.woundMod > 0 ? ' (after +1)' : p.woundMod < 0 ? ' (after -1)' : ''}${rrTxt(p.rrWound !== 'none' ? p.rrWound : p.twin ? 'all' : 'none', 'wound')}`, dice: rec.wound.map(d => dieH(d.r, d.ok ? 'ok' + (d.crit ? ' crit' : '') : 'no', d.rr, d)).join(''), rr: rrRow('wound'),
       sum: `${plural(st.wounds, 'wound')}${st.auto ? ` (${st.auto} from Lethal Hits)` : ''}${st.dev ? `, ${st.dev} devastating` : ''}` });
@@ -3362,7 +3374,7 @@ function playTray(x) {
     const killed = x.before - x.after;
     const result = x.after <= 0 ? `${t.name} is wiped out!` : killed ? `${plural(killed, 'model')} slain.` : st.dmg ? `${plural(st.dmg, 'wound')} dealt, no models slain.` : 'No damage.';
     let shown = 0;
-    const head = `<h4><span class="un ${u.side}">${escH(u.name)}</span> → <span class="un ${t.side}">${escH(t.name)}</span>: ${escH(w.name)} <span class="muted" style="font-weight:400">(${plural(st.A, 'attack')})</span></h4>`;
+    const head = `<h4><span class="un ${u.side}">${escH(u.name)}</span> → <span class="un ${t.side}">${escH(t.name)}</span>: ${escH(w.name)} <span class="muted" style="font-weight:400">(${p.Aexpr && p.Aexpr.n ? `A ${aExprTxt(p.Aexpr)} rolled per model${x.manual ? '' : ': '}` : ''}${p.Aexpr && p.Aexpr.n && x.manual ? '' : plural(st.A, 'attack')})</span></h4>`;
     const draw = () => {
       const rows = steps.slice(0, shown).map((s, i) => `<div class="trow" data-row="${i}"><div class="tlabel">${escH(s.label)}</div><div class="dice">${s.dice || '<span class="muted">none</span>'}</div><div class="tsum">${escH(s.sum)}</div>${s.rr ? `<div class="trr">${escH(s.rr)}</div>` : ''}</div>`).join('');
       const done = shown >= steps.length;
@@ -3409,6 +3421,7 @@ function playTray(x) {
       const partial = (s, n) => {
         const arr = s.arr.slice(0, n);
         if (s.key === 'save') { const sv = arr.filter(h => /\bsaved\b/.test(cls(h))).length; return `${n} rolled: ${sv} saved, ${n - sv} failed`; }
+        if (s.key === 'atk') { const tot = arr.reduce((a, h) => a + (+(h.match(/data-v="(\d+)"/) || [, 0])[1]), 0); return `${n} rolled: ${tot} so far`; }
         const ok = arr.filter(h => /\bok\b/.test(cls(h))).length;
         return `${n} rolled: ${ok} ${s.key === 'hit' ? (ok === 1 ? 'hit' : 'hits') : (ok === 1 ? 'wound' : 'wounds')}`;
       };
@@ -3424,7 +3437,7 @@ function playTray(x) {
         const q = quizAt(si); if (q && !q.done) return quizPanel(q);
         if (k === 'batch') {
           const left = s.arr.length - rev[si], n = clamp(manualBatch, 1, left);
-          const who = s.key === 'save' ? `${escH(t.name)} saves` : s.key === 'hit' ? 'Hit rolls' : 'Wound rolls';
+          const who = s.key === 'save' ? `${escH(t.name)} saves` : s.key === 'hit' ? 'Hit rolls' : s.key === 'atk' ? 'Attacks rolls' : 'Wound rolls';
           return `<div class="tbatch"><span class="tleft">${who}: <b>${left}</b> of ${s.arr.length} dice still to roll. How many do you want to roll?</span><span class="tstep"><button class="btn" data-m="dec" aria-label="Fewer dice">−</button><input id="tb-n" type="number" min="1" max="${left}" value="${n}" aria-label="How many dice to roll"><button class="btn" data-m="inc" aria-label="More dice">+</button></span><span class="tpre">${[1, 5, 10].filter(v => v < left).map(v => `<button class="btn" data-m="pre" data-n="${v}">${v}</button>`).join('')}<button class="btn" data-m="pre" data-n="${left}" data-all="1">All ${left}</button></span><button class="btn primary" data-m="roll">Roll ${n} ${n === 1 ? 'die' : 'dice'}</button></div>`;
         }
         if (k === 'button') return `<div class="tbtns"><button class="btn primary" data-m="btn">${escH(s.btn)}</button></div>`;
