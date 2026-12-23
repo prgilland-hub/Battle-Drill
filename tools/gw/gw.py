@@ -6,6 +6,7 @@
   python3 tools/gw/gw.py points [--faction "Death Guard"] [--out points.json]
                                           GW's current points against the app's library, unit by unit
   python3 tools/gw/gw.py embed app.html   put GW's current points into the app (the GW_PTS line), then rebuild with tools/build.py
+  python3 tools/gw/gw.py history          add GW's current points to the app's History tab (embed does this too)
   python3 tools/gw/gw.py diff NAME FILE   diff one document by hand (.pdf, .html, .txt or URL)
   python3 tools/gw/gw.py status           what the baseline is
 
@@ -218,6 +219,12 @@ def cmd_check(a):
         print(f"{'Updated' if k in s['documents'] else 'New'} PDF: {k} ({d['date']})")
     for k in gone:
         print('Withdrawn PDF:', k)
+    if version != s.get('rules_version'):
+        import history
+        try:
+            print('Points history:', history.snapshot_live(a.store, version))
+        except (SystemExit, Exception) as e:   # keeping a copy must never stop the alert
+            print('Points history: could not save this version,', e, file=sys.stderr)
     if not (site or pdfs or gone):
         print(f"No change. Rules site v{version}, newest PDF {max((d['date'] for d in s['documents'].values() if d['source'].startswith(ASSETS)), key=lambda x: x[::-1])}")
         return 0
@@ -275,7 +282,7 @@ def num(t):
 
 def parse_points(text):
     """One faction page -> {'units': {name: [{'from': 1, 'to': 2, 'sizes': [{'squad', 'models', 'pts', 'was'}]}]},
-    'dets': {name: {'dp', 'enh': {name: pts}}}, 'odd': [price lines not understood]}. 'was' undoes the change GW shows next to a price."""
+    'dets': {name: {'dp', 'enh': {name: pts}, 'was': {name: pts}}}, 'odd': [price lines not understood]}. 'was' undoes the change GW shows next to a price."""
     r = {'units': {}, 'dets': {}, 'odd': []}
     unit = det = prev = None
     for ln in text.split('\n'):
@@ -293,13 +300,14 @@ def parse_points(text):
                 unit.append({'from': lo, 'to': hi, 'sizes': []})
             det = None
         elif dp:
-            det = r['dets'].setdefault(dp.group(1), {'dp': int(dp.group(2)), 'enh': {}})
+            det = r['dets'].setdefault(dp.group(1), {'dp': int(dp.group(2)), 'enh': {}, 'was': {}})
         elif size and unit:
             pts = num(size.group(3))
             unit[-1]['sizes'].append({'squad': size.group(1), 'models': sum(map(int, re.findall(r'\d+', size.group(1)))),
                                       'pts': pts, 'was': pts - num(size.group(2) or '0')})
         elif price and det is not None:
-            det['enh'][re.sub(r'\s*\(Upgrade\)$', '', price.group(1))] = num(price.group(3))
+            e, pts = re.sub(r'\s*\(Upgrade\)$', '', price.group(1)), num(price.group(3))
+            det['enh'][e], det['was'][e] = pts, pts - num(price.group(2) or '0')
         elif price and not ln.startswith('per '):
             r['odd'].append(ln)
         prev = name
@@ -417,7 +425,15 @@ def cmd_embed(a):
     if n != 1:
         die(f'{f} has {n} "const GW_PTS = " lines, expected 1')
     f.write_text(new, encoding='utf-8')
+    import history
+    print('Points history:', history.append(a.store))
     print(f'v{version} ({date}): {sum(map(len, units.values()))} units in {f}. Now run python3 tools/build.py {f}')
+    return 0
+
+
+def cmd_history(a):
+    import history
+    print(history.append(a.store))
     return 0
 
 
@@ -448,6 +464,7 @@ def main():
     c.add_argument('--out', help='also save every price, all unit sizes and repeat-unit tiers, as JSON')
     c = sub.add_parser('embed')
     c.add_argument('app')
+    sub.add_parser('history')
     sub.add_parser('status')
     for c in sub.choices.values():
         c.add_argument('--store', default=STORE)
