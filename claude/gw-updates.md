@@ -143,3 +143,9 @@ You get buttons in your own turn and questions in the AI's turn. The AI decides 
 **Two older bugs fixed on the way**
 - Any unit that Advanced could shoot with every weapon, not only [ASSAULT] ones: two functions in the app had the same name, and the wrong one was asked. This one also changes Combat Patrol.
 - Hunting Hounds had stopped working when the second part changed its wording.
+
+**Balance of the third part** (measured before PR #50 was merged in)
+- Combat Patrol, 23 patrols x 40 games, same seeds. The new rules alone: all 920 results identical. With the Advance bug fixed: Maggot Lords average 48.9% to 46.6%. Largest swings: Vow-Sworn 44% to 30%, Amonhotekh's Guard 58% to 44%, Frenzied Reavers 56% to 42%, Gilded Blades 40% to 28%. The extremes are still Vengeful Brethren (8% to 5%) and Claw of Ascension (91% to 89%).
+- Full size, 197 finished pairs of games with the same armies and seeds (about 16 per faction, so 15 to 20 points can be chance). Drukhari 20% to 37%, Imperial Knights 50% to 62%, Chaos Knights 56% to 62%, Genestealer Cults 41% to 38%, Aeldari 31% to 31%, Leagues of Votann 94% to 94%. Largest swings: Black Templars 19% to 44%, Daemons 53% to 33%, Death Guard 81% to 62%. T'au still win none.
+- After those games the AI's threat estimate for Siegecraft, Photon Grenades and Unleash Wrath was corrected (it always came out as 0, so it never used the first and rarely the others). 12 more themed games finished cleanly with it.
+- 40 themed games (one or two per detachment above, with Titanic Knights): 38 finished without an error, 2 hit the time limit in the AI's charge search, the slow spot that was already known. The computer used most of the new rules in them. The ones it had no occasion for were only checked in the test.
