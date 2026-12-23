@@ -2407,7 +2407,7 @@ function sndInit() {
   Snd.ctx = ctx; Snd.master = master; Snd.noise = buf;
 }
 function sfxBoom(vol) {
-  const ctx = Snd.ctx; if (!ctx || !soundOn) return;
+  const ctx = Snd.ctx; if (!ctx || !soundOn || document.hidden) return; // the clock is paused while hidden, so sounds would pile up
   const src = ctx.createBufferSource(); src.buffer = Snd.noise;
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 140 + Math.random() * 120;
   const g = ctx.createGain(), t = ctx.currentTime, v = vol || (.25 + Math.random() * .35);
@@ -2415,7 +2415,7 @@ function sfxBoom(vol) {
   src.connect(f); f.connect(g); g.connect(Snd.master); src.start(t, Math.random() * 3); src.stop(t + 4.5);
 }
 function clatter(n) {
-  const ctx = Snd.ctx; if (!ctx || !soundOn) return;
+  const ctx = Snd.ctx; if (!ctx || !soundOn || document.hidden) return;
   const k = Math.min(10, 2 + Math.floor((n || 3) / 2));
   for (let i = 0; i < k; i++) {
     const t = ctx.currentTime + i * (.03 + Math.random() * .05);
@@ -29651,6 +29651,13 @@ function setMusic(on) {
   let want = false; try { want = localStorage.getItem('battleDrill.music') === 'on'; } catch (e) { }
   if (want) { const once = () => { setMusic(true); document.removeEventListener('pointerdown', once); }; document.addEventListener('pointerdown', once); }
 })();
+/* pause music and ambient sound while the app is minimized or its tab is hidden; on return, resume only what is switched on */
+document.addEventListener('visibilitychange', () => {
+  for (const [ctx, on] of [[Mus.ctx, Mus.on], [Snd.ctx, soundOn]]) {
+    if (!ctx) continue;
+    if (document.hidden) ctx.suspend(); else if (on) ctx.resume();
+  }
+});
 
 
 (function(KT){
