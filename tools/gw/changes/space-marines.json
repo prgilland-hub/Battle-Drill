@@ -1,0 +1,285 @@
+{
+ "faction": "Space Marines (all Chapters)",
+ "units": {
+  "*": {
+   "weapons": {
+    "Auto Boltstorm Gauntlets": "-close-quarters"
+   }
+  },
+  "Chaplain on Bike": {
+   "weapons": {
+    "Twin Bolt Rifle": "+assault"
+   }
+  },
+  "Chief Librarian Tigurius": {
+   "keywords": [
+    "imperium"
+   ]
+  },
+  "Kaius Konorius": {
+   "keywords": [
+    "imperium"
+   ]
+  },
+  "Death Company Captain with Jump Pack": {
+   "keywords": [
+    "imperium"
+   ]
+  },
+  "Company Heroes": {
+   "remove_keywords": [
+    "character"
+   ]
+  },
+  "Land Raider Crusader": {
+   "weapons": {
+    "Multi-melta": "~D=D3+2"
+   }
+  },
+  "Outrider Squad": {
+   "weapons": {
+    "Twin Bolt Rifle": "~BS=3"
+   }
+  },
+  "Chaplain Grimaldus": {
+   "abilities": {
+    "Faithful Cenobytes": {
+     "text": "Each Cenobyte Servitor model in this unit takes up 0 transport capacity."
+    }
+   }
+  },
+  "Chief Librarian Mephiston": {
+   "weapons": {
+    "Plasma Pistol - Supercharge": "+close-quarters +hazardous"
+   }
+  },
+  "Death Company Dreadnought": {
+   "weapons": {
+    "Twin Heavy Bolter": "+rapid fire 2"
+   }
+  },
+  "Lion El'Jonson": {
+   "inv": 4,
+   "abilities": {
+    "Dark Angels Bodyguard": {
+     "sub": [
+      [
+       "Dark Angels",
+       "ADEPTUS ASTARTES"
+      ]
+     ]
+    },
+    "The Emperor's Shield": {
+     "text": "Attacks that target this unit with a S greater than this unit's T have -1 to wound rolls. (Once per battle, per army) When attacks are allocated to this model, you can give it a 3+ InSv against them.",
+     "fx": [
+      "dmod wound-1-sgt"
+     ]
+    },
+    "The Watchers": null,
+    "Martial Exemplar": {
+     "sub": [
+      [
+       "Dark Angels",
+       "ADEPTUS ASTARTES"
+      ]
+     ],
+     "fx": [
+      "aura 6 adeptus-astartes rr-hit-1s melee",
+      "aura 6 adeptus-astartes rr-wound-1s melee"
+     ]
+    },
+    "No Hiding from the Watchers": {
+     "sub": [
+      [
+       "Dark Angels",
+       "ADEPTUS ASTARTES"
+      ]
+     ],
+     "fx": [
+      "aura-fnpm 6 adeptus-astartes 5"
+     ]
+    }
+   }
+  },
+  "Ravenwing Darkshroud": {
+   "abilities": {
+    "Icon of Old Caliban": {
+     "sub": [
+      [
+       "Dark Angels",
+       "ADEPTUS ASTARTES"
+      ]
+     ],
+     "fx": [
+      "da-stealth"
+     ]
+    }
+   }
+  },
+  "Castellan": {
+   "weapons": {
+    "Combi-weapon - Damnatus": "+melta 2",
+    "Combi-weapon - Purgatus": "-melta"
+   }
+  },
+  "Deathwatch Terminator Squad": {
+   "weapons": {
+    "Plasma Cannon - Standard": "~S=7",
+    "Plasma Cannon - Supercharge": "~S=8"
+   }
+  },
+  "Talonstrike Kill Team": {
+   "keywords": [
+    "tacticus",
+    "gravis"
+   ]
+  },
+  "Fenrisian Wolves": {
+   "abilities": {
+    "Hunting Hounds": {
+     "sub": [
+      [
+       "Space Wolves",
+       "ADEPTUS ASTARTES"
+      ]
+     ]
+    }
+   }
+  },
+  "Wolf Guard Headtakers": {
+   "abilities": {
+    "Hunting Hounds": {
+     "sub": [
+      [
+       "Space Wolves",
+       "ADEPTUS ASTARTES"
+      ]
+     ]
+    }
+   }
+  },
+  "Wolf Scouts": {
+   "weapons": {
+    "Combat Knife": "A=4 WS=3 S=5 AP=1 D=1 |"
+   },
+   "abilities": {
+    "Hunting Hounds": {
+     "sub": [
+      [
+       "Space Wolves",
+       "ADEPTUS ASTARTES"
+      ]
+     ]
+    }
+   }
+  },
+  "Logan Grimnar": {
+   "abilities": {
+    "High King of Fenris": {
+     "sub": [
+      [
+       "Space Wolves",
+       "ADEPTUS ASTARTES"
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Angelic Inheritors": {
+   "rule": {
+    "sub": [
+     [
+      "Friendly Blood Angels Character",
+      "Friendly ADEPTUS ASTARTES CHARACTER"
+     ]
+    ]
+   },
+   "effects": [
+    {
+     "who": [
+      "character"
+     ],
+     "fx": "mod rr-hit-1s"
+    },
+    {
+     "who": [
+      "character"
+     ],
+     "fx": "mod rr-wound-1s"
+    }
+   ]
+  },
+  "Medusa's Wrath": {
+   "rule": {
+    "add": "Restrictions: Your army can include Iron Hands units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter."
+   },
+   "stratagems": {
+    "Methodical Brutality": {
+     "sub": [
+      [
+       "\\s*SECONDARY EFFECT:[\\s\\S]*$",
+       ""
+      ]
+     ]
+    }
+   }
+  },
+  "Shadowmark Talon": {
+   "rule": {
+    "text": "In your opponent's Shooting phase, when an enemy unit is selected to shoot, friendly ADEPTUS ASTARTES units more than 12\" from it have Stealth until it has shot.\n\nFriendly PHOBOS/SCOUT SQUAD units have -3\" detection range.\n\nFriendly AETHON SHAAN units have Unparalleled Tactician: (Once per battle round, per army) When you use the Into Darkness stratagem, that use is -1CP.\n\nRestrictions: Your army can include Raven Guard units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter."
+   },
+   "effects": [
+    {
+     "who": "all",
+     "fx": "shroud"
+    },
+    {
+     "who": [
+      "phobos",
+      "scout squad"
+     ],
+     "fx": "det-range -3"
+    }
+   ]
+  },
+  "Champions of Fenris": {
+   "rule": {
+    "add": "Restrictions: Your army can include Space Wolves units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter."
+   }
+  },
+  "Saga of the Beastslayer": {
+   "rule": {
+    "add": "Restrictions: Your army can include Space Wolves units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter."
+   },
+   "enhancements": {
+    "Wolf-Touched": {
+     "text": "ADEPTUS ASTARTES INFANTRY model only. This model has:\n\n- WULFEN.\n- +2\" M."
+    }
+   }
+  },
+  "Saga of the Great Wolf": {
+   "rule": {
+    "add": "Restrictions: Your army can include Space Wolves units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter."
+   }
+  },
+  "Blade of Ultramar": {
+   "rule": {
+    "add": "Restrictions: Your army can include Ultramarines units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter."
+   }
+  },
+  "Deathwatch Support": {
+   "rule": {
+    "add": "Deathwatch allies: you can include up to one DEATHWATCH KILL TEAM unit and up to one DEATHWATCH CHARACTER unit, even though they belong to another Chapter. A DEATHWATCH model cannot be your WARLORD unless a rule says otherwise, and DEATHWATCH units can only take enhancements from this detachment. This overrides the Chapter restrictions of the army rule and of other detachments."
+   }
+  }
+ },
+ "text_only": [
+  "Lion El'Jonson: the once-per-battle 3+ invulnerable save, and Lone Operative near Infantry",
+  "Wolf-Touched: +2\" Move and WULFEN",
+  "Hunting Hounds, High King of Fenris",
+  "Deathwatch Support: the limits on Deathwatch allies",
+  "Shadowmark Talon: Unparalleled Tactician"
+ ]
+}

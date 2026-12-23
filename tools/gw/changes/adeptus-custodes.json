@@ -1,0 +1,21 @@
+{
+ "faction": "Adeptus Custodes",
+ "units": {},
+ "detachments": {
+  "Lions of the Emperor": {
+   "stratagems": {
+    "Unleash the Lions": {
+     "sub": [
+      [
+       "EFFECT:[\\s\\S]*$",
+       "EFFECT: One model stays in your unit (a CHARACTER model if it is an attached unit) and every other model becomes a new unit of one model. Each of these units has a starting strength of 1. Used once-per-battle abilities stay used, effects on your original unit do not carry over to the new units, lost wounds stay lost, enhancements stay with their models, and your WARLORD is still your WARLORD."
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Lions of the Emperor: Unleash the Lions"
+ ]
+}

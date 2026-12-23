@@ -1,0 +1,59 @@
+{
+ "faction": "Thousand Sons",
+ "units": {
+  "Daemon Prince of Tzeentch": {
+   "abilities": {
+    "Glamour of Tzeentch": {
+     "name": "Glamour of Tzeentch (Aura, Psychic)",
+     "text": "While a friendly THOUSAND SONS INFANTRY unit is within 6\" of this unit, that unit is shrouded: when an enemy unit is selected to shoot, shrouded units more than 12\" from it have Stealth until it has shot.",
+     "fx": [
+      "ts-glamour"
+     ]
+    }
+   }
+  },
+  "Defiler": {
+   "abilities": {
+    "Destroyer of Futures": {
+     "name": "Destroyer of Futures",
+     "text": "When you target this unit with the Fire Overwatch or Counteroffensive stratagem, that use is -1CP.",
+     "fx": [
+      "destroyer-fut both"
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Hexwarp Thrallband": {
+   "rule": {
+    "sub": [
+     [
+      "If such a model is wholly",
+      "If such a model (excluding VEHICLE models) is wholly"
+     ]
+    ]
+   },
+   "effects": [
+    {
+     "who": "all",
+     "fx": "mod rr-wound-1s psychic not-in-flow"
+    },
+    {
+     "who": "all",
+     "fx": "mod wound+1 psychic in-flow"
+    }
+   ]
+  },
+  "Grand Coven": {
+   "enhancements": {
+    "Umbralefic Crystal": {
+     "text": "THOUSAND SONS model only. (Once per battle, per army) In your Command phase, if this unit is unengaged, you can use this ability. If you do:\n\n- If this unit is on the battlefield, place it in strategic reserves.\n- It has Deep Strike until the start of your next Shooting phase.\n- It must make an ingress move in your next Movement phase (including in your first turn)."
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Grand Coven: Umbralefic Crystal"
+ ]
+}

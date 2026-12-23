@@ -1,0 +1,78 @@
+{
+ "faction": "Leagues of Votann",
+ "units": {},
+ "detachments": {
+  "Hearthfyre Arsenal": {
+   "rule": {
+    "text": "At the end of your Command phase, you gain 1YP for each objective you control outside your deployment zone.\n\nFriendly BRÔKHYR/IRONKIN STEELJACKS/ARKANYST EVALUATOR units' attacks can re-roll hit rolls of 1.\n\nIn your Shooting phase, when a friendly LEAGUES OF VOTANN unit is selected to shoot, you can spend 1YP. If you do, its attacks can re-roll hit rolls of 1."
+   },
+   "effects": [
+    {
+     "who": [
+      "brôkhyr",
+      "ironkin steeljacks",
+      "arkanyst evaluator"
+     ],
+     "fx": "mod rr-hit-1s"
+    }
+   ],
+   "stratagems": {
+    "First Concern": {
+     "text": "WHEN: Your Shooting phase, when a friendly BRÔKHYR/IRONKIN STEELJACKS unit has shot.\n\nTARGET: That unit.\n\nEFFECT: If your unit is unengaged, it can make a normal move of up to 5\" that must end within range of an objective. It cannot declare a charge or embark this turn."
+    },
+    "Unwavering Accuracy": {
+     "cp": "1",
+     "text": "WHEN: Your Shooting phase, when a friendly BRÔKHYR/IRONKIN STEELJACKS unit is selected to shoot.\n\nTARGET: That unit.\n\nEFFECT: Your unit's attacks can ignore modifiers to BS, to hit rolls and, if you spend 1YP, to wound rolls."
+    }
+   },
+   "enhancements": {
+    "Graviton Vault": {
+     "text": "LEAGUES OF VOTANN model only. In any phase, when this unit has attacked, you can select one enemy unit hit by those attacks. Until the start of your next Command phase it is suppressed: -1 to its hit rolls.",
+     "fx": [
+      "gw-suppress any"
+     ]
+    },
+    "Mantle of Elders": {
+     "text": "IRON-MASTER/MEMNYR STRATEGIST model only. This unit's ranged attacks have [IGNORES COVER].",
+     "fx": [
+      "mod ignore-cover ranged"
+     ]
+    }
+   }
+  },
+  "Persecution Prospect": {
+   "rule": {
+    "text": "Friendly HERNKYN units have the following ability:\n\nGuerrilla Adepts: In your Shooting phase, when this unit has shot, select one enemy unit hit by those attacks. It is assailed: friendly LEAGUES OF VOTANN units' ranged attacks that target it have [IGNORES COVER]."
+   },
+   "effects": [
+    {
+     "who": [
+      "hernkyn"
+     ],
+     "fx": "gw-mark ignore-cover phase hit ranged"
+    }
+   ],
+   "stratagems": {
+    "Dispersed Formation": {
+     "when": "Your turn – Shooting phase",
+     "text": "WHEN: Your Shooting phase, when a friendly LEAGUES OF VOTANN unit has shot.\n\nTARGET: That unit.\n\nEFFECT: Those attacks do not prevent your unit from being eligible to start an action."
+    }
+   },
+   "enhancements": {
+    "Surgical Saboteur": {
+     "text": "LEAGUES OF VOTANN model only. In your Shooting phase, when this unit has shot, select one enemy unit hit by those attacks. It is assailed.",
+     "fx": [
+      "gw-mark ignore-cover phase hit ranged"
+     ]
+    },
+    "Writ of Acquisition": {
+     "text": "LEAGUES OF VOTANN model only. While your army is in Hostile Acquisition, this unit's ranged attacks have [ASSAULT]."
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Hearthfyre Arsenal: Yield Points and what they buy, and First Concern",
+  "Persecution Prospect: Dispersed Formation and Writ of Acquisition"
+ ]
+}

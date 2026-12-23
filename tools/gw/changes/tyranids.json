@@ -1,0 +1,104 @@
+{
+ "faction": "Tyranids",
+ "units": {
+  "Broodlord": {
+   "weapons": {
+    "Broodlord claws and talons": "A=5 WS=2 S=6 AP=2 D=3 | devastating wounds, twin-linked"
+   }
+  },
+  "Carnifexes": {
+   "weapons": {
+    "Heavy venom cannon": "R=36 A=2 BS=4 S=12 AP=3 D=D3+3 |",
+    "Stranglethorn cannon": "R=36 A=4 BS=4 S=8 AP=2 D=2 | blast 2",
+    "Carnifex crushing claws": "A=4 WS=3 S=12 AP=3 D=D6+1 |",
+    "Carnifex scything talons": "A=6 WS=3 S=9 AP=2 D=3 |",
+    "Carnifex extra scything talons": "A=2 WS=3 S=9 AP=2 D=3 | extra attacks"
+   }
+  },
+  "Exocrine": {
+   "weapons": {
+    "Bio-plasmic cannon": "R=36 A=D6+3 BS=3 S=10 AP=3 D=3 | blast, heavy"
+   }
+  },
+  "Genestealers": {
+   "weapons": {
+    "Genestealer claws and talons": "A=4 WS=2 S=6 AP=2 D=1 |"
+   }
+  },
+  "Harpy": {
+   "weapons": {
+    "Twin heavy venom cannon": "R=36 A=2 BS=4 S=12 AP=3 D=D3+3 | twin-linked",
+    "Twin stranglethorn cannon": "R=36 A=4 BS=4 S=8 AP=2 D=2 | blast 2, twin-linked"
+   }
+  },
+  "Hive Tyrant": {
+   "weapons": {
+    "Heavy venom cannon": "R=36 A=2 BS=2 S=12 AP=3 D=D3+3 |",
+    "Stranglethorn cannon": "R=36 A=4 BS=2 S=8 AP=2 D=2 | blast 2"
+   }
+  },
+  "Winged Hive Tyrant": {
+   "weapons": {
+    "Heavy venom cannon": "R=36 A=2 BS=2 S=12 AP=3 D=D3+3 |",
+    "Stranglethorn cannon": "R=36 A=4 BS=2 S=8 AP=2 D=2 | blast 2"
+   }
+  },
+  "Old One Eye": {
+   "weapons": {
+    "Old One Eye's claws and talons – strike": "A=6 WS=2 S=14 AP=3 D=D6+1 |",
+    "Old One Eye's claws and talons – sweep": "A=12 WS=2 S=6 AP=1 D=2 |"
+   }
+  },
+  "Venomthropes": {
+   "abilities": {
+    "Foul Spores": {
+     "name": "Foul Spores (Aura)",
+     "text": "While a friendly TYRANIDS unit is within 6\" of this unit, that unit is shrouded: when an enemy unit is selected to shoot, shrouded units more than 12\" from it have Stealth until it has shot.",
+     "fx": [
+      "ts-spores"
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Crusher Stampede": {
+   "stratagems": {
+    "Massive Impact": {
+     "name": "Subdermal Cysts",
+     "cp": "2",
+     "when": "Opponent's turn – Shooting phase, or either player's turn – Fight phase",
+     "text": "WHEN: Your opponent's Shooting phase or the Fight phase, when an enemy unit targets a friendly TYRANIDS MONSTER unit.\n\nTARGET: That TYRANIDS MONSTER unit.\n\nEFFECT: Attacks that target your unit have -1 D until that enemy unit has attacked."
+    },
+    "Untrammelled Ferocity": {
+     "when": "Your turn – Movement or Charge phase",
+     "text": "WHEN: Your Movement/Charge phase, when a friendly TYRANIDS MONSTER unit is selected to move or declares a charge.\n\nTARGET: That TYRANIDS MONSTER unit.\n\nEFFECT: Your unit has MOBILE."
+    }
+   },
+   "enhancements": {
+    "Enraged Reserves": {
+     "sub": [
+      [
+       "on a 3\\+",
+       "on a 2+"
+      ]
+     ],
+     "fx": [
+      "fight-on 2"
+     ]
+    },
+    "Null Nodules": {
+     "name": "Enhanced Senses",
+     "text": "CARNIFEXES unit only. This unit has +1 BS.",
+     "fx": [
+      "mod skill-1 ranged"
+     ],
+     "upgrade": true
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Untrammelled Ferocity: only the Movement phase use is played out"
+ ]
+}

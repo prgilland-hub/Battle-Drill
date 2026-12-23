@@ -1,0 +1,46 @@
+{
+ "faction": "Necrons",
+ "units": {
+  "Annihilation Barge": {
+   "abilities": {
+    "Malevolent Arcing": {
+     "text": "In your Shooting phase, when this model has shot, select up to one enemy unit hit by its Twin Tesla Destructor. Roll one D6 for it and for every other enemy unit within 3\" of it: on a 5+ that unit suffers D3 mortal wounds.",
+     "fx": [
+      "arcing"
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Annihilation Legion": {
+   "rule": {
+    "add": "Friendly NEKROSOR AMMENTAR models have Strategic Commander."
+   },
+   "effects": [
+    {
+     "who": [
+      "nekrosor ammentar"
+     ],
+     "ab": "Strategic Commander",
+     "abText": "At the start of the battle round, if this model is your WARLORD, gain 1CP."
+    }
+   ]
+  },
+  "Cursed Legion": {
+   "rule": {
+    "add": "Friendly NEKROSOR AMMENTAR models have Strategic Commander."
+   },
+   "effects": [
+    {
+     "who": [
+      "nekrosor ammentar"
+     ],
+     "ab": "Strategic Commander",
+     "abText": "At the start of the battle round, if this model is your WARLORD, gain 1CP."
+    }
+   ]
+  }
+ },
+ "text_only": []
+}

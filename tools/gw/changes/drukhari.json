@@ -1,0 +1,126 @@
+{
+ "faction": "Drukhari",
+ "units": {},
+ "detachments": {
+  "Exhibition of Slaughter": {
+   "rule": {
+    "text": "Friendly WYCH CULT units' melee attacks have [LETHAL HITS: non-MONSTER/VEHICLE].\n\nIf a friendly WYCH CULT unit made a charge move this turn, its melee attacks have +1 S."
+   },
+   "effects": [
+    {
+     "who": [
+      "wych cult"
+     ],
+     "fx": "mod lethal melee vs-not-mv"
+    },
+    {
+     "who": [
+      "wych cult"
+     ],
+     "fx": "mod s+1 melee if-charged"
+    }
+   ],
+   "stratagems": {
+    "Acrobatic Display": {
+     "name": "Archdisruptor Darts",
+     "cp": "1",
+     "when": "Your turn – Charge phase",
+     "text": "WHEN: Your Charge phase, when a friendly WYCH CULT unit ends a charge move.\n\nTARGET: That WYCH CULT unit.\n\nEFFECT: Select one enemy MONSTER/VEHICLE unit engaged with your unit and roll six D6: for each 4+, that enemy unit suffers 1 mortal wound."
+    }
+   },
+   "enhancements": {
+    "Periapt of Torments": {
+     "name": "Prelude Performer",
+     "text": "SUCCUBUS model only. This unit has Scouts 8\".",
+     "fx": [
+      "scouts-set 8"
+     ]
+    }
+   }
+  },
+  "Kabalite Agonysts": {
+   "rule": {
+    "text": "Friendly BLADES FOR HIRE/KABAL units' ranged attacks have [SUSTAINED HITS 1: non-MONSTER/VEHICLE].\n\nIf a friendly BLADES FOR HIRE/KABAL unit made a charge move this turn, its melee attacks have +1 S."
+   },
+   "effects": [
+    {
+     "who": [
+      "blades for hire",
+      "kabal"
+     ],
+     "fx": "mod sus1 ranged vs-not-mv"
+    },
+    {
+     "who": [
+      "blades for hire",
+      "kabal"
+     ],
+     "fx": "mod s+1 melee if-charged"
+    }
+   ]
+  },
+  "Tools of Torment": {
+   "rule": {
+    "text": "Friendly CRONOS/TALOS units have +2 T.\n\nIf a friendly HAEMONCULUS COVENS unit made a charge move this turn, its melee attacks have +1 S."
+   },
+   "effects": [
+    {
+     "who": [
+      "cronos",
+      "talos"
+     ],
+     "T": 2
+    },
+    {
+     "who": [
+      "haemonculus covens"
+     ],
+     "fx": "mod s+1 melee if-charged"
+    }
+   ],
+   "stratagems": {
+    "Salting the Wound": {
+     "name": "Sacrificial Sloughskin",
+     "cp": "1",
+     "when": "Opponent's turn – Shooting phase, or either player's turn – Fight phase",
+     "text": "WHEN: Your opponent's Shooting phase or the Fight phase, when an enemy unit targets a friendly HAEMONCULUS COVENS unit.\n\nTARGET: That HAEMONCULUS COVENS unit.\n\nEFFECT: Attacks that target your unit have -1 AP until that enemy unit has attacked."
+    },
+    "Urgent Metamorphosis": {
+     "sub": [
+      [
+       "from being eligible to declare a charge",
+       "from being eligible to shoot and eligible to declare a charge"
+      ]
+     ]
+    }
+   }
+  },
+  "Realspace Raiders": {
+   "enhancements": {
+    "Labyrinthine Cunning": {
+     "text": "ARCHON model only. This unit's ranged attacks have [ASSAULT].\n\nWhen this unit makes an advance or fall-back move, it is still eligible to shoot, to declare a charge and to start an action this turn.",
+     "fx": [
+      "unit-assault",
+      "perm shoot-fb charge-fb shoot-adv charge-adv"
+     ]
+    }
+   }
+  },
+  "Kabalite Cartel": {
+   "stratagems": {
+    "Double-Cross": {
+     "sub": [
+      [
+       "EFFECT:[\\s\\S]*$",
+       "EFFECT: At the end of the Wound Rolls step of attacks that target your KABAL or BLADES FOR HIRE unit, if your DRUKHARI unit is engaged with the attacking unit, wounds are removed one at a time and your DRUKHARI unit suffers mortal wounds equal to that attack's D for each, until none are left or that unit is destroyed. Any wounds left over carry on as normal."
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Power from Pain: 2 Pain tokens at the start of the battle (full games do not play Pain tokens)",
+  "Kabalite Cartel: Double-Cross"
+ ]
+}

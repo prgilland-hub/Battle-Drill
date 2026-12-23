@@ -1,0 +1,136 @@
+{
+ "faction": "Genestealer Cults",
+ "units": {
+  "Aberrants": {
+   "weapons": {
+    "Aberrant weapons": "A=4 WS=3 S=7 AP=2 D=2 | lance"
+   }
+  },
+  "Abominant": {
+   "weapons": {
+    "Power sledgehammer": "A=4 WS=3 S=12 AP=2 D=D3+3 | lance"
+   }
+  },
+  "Achilles Ridgerunners": {
+   "abilities": {
+    "Crossfire": {
+     "text": "In your Shooting phase, when this unit has shot, select one enemy unit targeted by its ranged weapons. Until the end of the turn, friendly GENESTEALER CULTS attacks that target it improve their AP by 1. The same enemy unit can only be affected once per turn.",
+     "fx": [
+      "gw-mark ap+1 turn target"
+     ]
+    },
+    "Spotter": {
+     "text": "The bearer's ranged weapons have BS 3+. In your Shooting phase, when this unit is selected to shoot, select up to one enemy unit within 24\". It has +6\" detection range until this unit has shot."
+    },
+    "Survey Augur": {
+     "text": "In your Shooting phase, when this unit has shot, select one enemy unit targeted by its ranged weapons. Until the end of the phase, friendly GENESTEALER CULTS attacks against it have [IGNORES COVER].",
+     "fx": [
+      "gw-mark ignore-cover phase target"
+     ]
+    }
+   }
+  },
+  "Acolyte Hybrids with Autopistols": {
+   "weapons": {
+    "Heavy mining tool": "A=3 WS=3 S=5 AP=2 D=3 | anti-monster 4+, anti-vehicle 4+",
+    "Leader's bio-weapons": "A=5 WS=3 S=5 AP=2 D=1 | anti-monster 4+, anti-vehicle 4+"
+   }
+  },
+  "Benefictus": {
+   "abilities": {
+    "Leader": {
+     "name": "Support"
+    }
+   },
+   "keywords": [
+    "support"
+   ]
+  },
+  "Goliath Rockgrinder": {
+   "abilities": {
+    "Grinding Line-breaker": {
+     "name": "Grinding Line-breaker (Once per phase, per unit)",
+     "text": "You can target this unit with the Crushing Impact stratagem even if it was already used this phase. That use is -1CP and does not stop you using it on other units this phase.",
+     "fx": [
+      "brutalis"
+     ]
+    }
+   }
+  },
+  "Patriarch": {
+   "weapons": {
+    "Patriarch's claws": "A=5 WS=2 S=6 AP=2 D=3 | devastating wounds, twin-linked"
+   }
+  },
+  "Primus": {
+   "abilities": {
+    "Cult Demagogue": {
+     "text": "While this model is leading a unit, that unit's attacks can re-roll the Hit roll.",
+     "fx": [
+      "mod rr-hit-all led"
+     ]
+    }
+   }
+  },
+  "Purestrain Genestealers": {
+   "weapons": {
+    "Cult claws and talons": "A=4 WS=2 S=6 AP=2 D=1 |"
+   }
+  }
+ },
+ "detachments": {
+  "Biosanctic Broodsurge": {
+   "rule": {
+    "text": "Add 1 to Charge rolls made for ABERRANTS, BIOPHAGUS and PURESTRAIN GENESTEALERS units from your army. When such a unit is selected to fight, if it made a Charge move this turn, its melee attacks have [SUSTAINED HITS 1] until the end of the phase."
+   },
+   "effects": [
+    {
+     "who": [
+      "aberrants",
+      "biophagus",
+      "purestrain genestealers"
+     ],
+     "fx": "charge+1"
+    },
+    {
+     "who": [
+      "aberrants",
+      "biophagus",
+      "purestrain genestealers"
+     ],
+     "fx": "mod sus1 melee if-charged"
+    }
+   ]
+  },
+  "Host of Ascension": {
+   "stratagems": {
+    "Primed and Readied": {
+     "cp": "1",
+     "text": "WHEN: Your Shooting phase or the Fight phase, when a friendly GENESTEALER CULTS unit is selected to attack.\n\nTARGET: That GENESTEALER CULTS unit.\n\nEFFECT: Your unit's attacks have +1 S."
+    }
+   }
+  },
+  "Outlander Claw": {
+   "stratagems": {
+    "Close-Range Shoot-Out": {
+     "text": "WHEN: Your Shooting phase, when a friendly GENESTEALER CULTS MOUNTED/VEHICLE unit is selected to shoot.\n\nTARGET: That unit.\n\nEFFECT: Your unit's ranged attacks that target an enemy unit within 18\" have [LETHAL HITS] and [SUSTAINED HITS 1]."
+    }
+   }
+  },
+  "Purestrain Broodswarm": {
+   "enhancements": {
+    "Talons of the Sire": {
+     "text": "PATRIARCH model only. This unit's attacks can:\n\n- Re-roll hit rolls of 1.\n- Re-roll wound rolls of 1.",
+     "fx": [
+      "mod rr-hit-1s",
+      "mod rr-wound-1s"
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Cult Ambush: new Resurgence points table and reserves wording (full games do not play Cult Ambush)",
+  "Achilles Ridgerunners: Spotter's +6\" detection range"
+ ]
+}

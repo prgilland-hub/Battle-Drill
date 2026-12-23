@@ -1,0 +1,155 @@
+{
+ "faction": "Astra Militarum",
+ "units": {
+  "Commissar Graves": {
+   "keywords": [
+    "commissar"
+   ],
+   "add_abilities": [
+    {
+     "name": "Rush Them!",
+     "text": "In your Movement phase, select up to one visible friendly REGIMENT unit within 9\" of this model. That unit has +1 to advance and charge rolls until the end of the turn.",
+     "fx": [
+      "aura-ac 9 regiment one"
+     ]
+    },
+    {
+     "name": "Vox-net",
+     "text": "When this model issues an Order, it can issue it to an eligible unit up to 12\" away."
+    }
+   ],
+   "abilities": {
+    "Mechanised Spearhead": {
+     "sub": [
+      [
+       "within 6\" of this model",
+       "within 12\" of this model"
+      ]
+     ]
+    }
+   }
+  },
+  "Commissar Graves on Foot": {
+   "keywords": [
+    "commissar"
+   ],
+   "add_abilities": [
+    {
+     "name": "Rush Them!",
+     "text": "In your Movement phase, select up to one visible friendly REGIMENT unit within 9\" of this model. That unit has +1 to advance and charge rolls until the end of the turn.",
+     "fx": [
+      "aura-ac 9 regiment one"
+     ]
+    }
+   ]
+  },
+  "Commissar Yarrick": {
+   "keywords": [
+    "commissar"
+   ],
+   "abilities": {
+    "Hero of Hades Hive": null,
+    "Counterstrategist": {
+     "text": "In your opponent's Movement phase, if this unit is unengaged, when an enemy unit ends a move within 8\" of it, this unit can do one of these: make a normal move of up to D3+3\"; make a surge move of up to D6\"; or shoot at that enemy unit using snap shooting."
+    },
+    "Decisive Command": {
+     "name": "Decisive Command (Once per battle round, per army)",
+     "text": "When this model issues an Order to a friendly unit, that Order can also be issued to each eligible unit within 6\" of that unit."
+    },
+    "Inspiring Hero": {
+     "text": "Friendly ASTRA MILITARUM units within 6\" of this model can re-roll leadership rolls.",
+     "fx": [
+      "shock-rr 6 astra-militarum"
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Abhuman Auxiliaries": {
+   "rule": {
+    "add": "Friendly COMMISSAR/RATLINGS units have Enemy Position Identified (Once per phase, per army): In your Shooting phase, you can select one visible enemy unit within 18\" of this unit. Friendly ASTRA MILITARUM ranged attacks that target it have [IGNORES COVER]."
+   },
+   "effects": [
+    {
+     "who": [
+      "commissar",
+      "ratlings"
+     ],
+     "fx": "epi"
+    },
+    {
+     "who": "all",
+     "fx": "mod ignore-cover ranged vs-epi"
+    }
+   ]
+  },
+  "Bridgehead Strike": {
+   "rule": {
+    "add": "Friendly MILITARUM TEMPESTUS COMMAND SQUAD units have Enemy Position Identified (Once per phase, per army): In your Shooting phase, you can select one visible enemy unit within 18\" of this unit. Friendly ASTRA MILITARUM ranged attacks that target it have [IGNORES COVER]."
+   },
+   "effects": [
+    {
+     "who": [
+      "militarum tempestus+command squad"
+     ],
+     "fx": "epi"
+    },
+    {
+     "who": "all",
+     "fx": "mod ignore-cover ranged vs-epi"
+    }
+   ]
+  },
+  "Designation Force": {
+   "rule": {
+    "text": "Friendly SCOUT SENTINEL/ASTRA MILITARUM INFANTRY SMOKE units have the following abilities:\n\nSignal Flares: In your Shooting phase, this unit can select one visible enemy unit within 24\". That unit is designated: it has +3\" detection range.\n\nEnemy Position Identified (Once per phase, per army): In your Shooting phase, you can select one visible enemy unit within 18\" of this unit. Friendly ASTRA MILITARUM ranged attacks that target it have [IGNORES COVER]."
+   },
+   "effects": [
+    {
+     "who": [
+      "scout sentinel",
+      "infantry+smoke"
+     ],
+     "fx": "det-mark 24 3"
+    },
+    {
+     "who": [
+      "scout sentinel",
+      "infantry+smoke"
+     ],
+     "fx": "epi"
+    },
+    {
+     "who": "all",
+     "fx": "mod ignore-cover ranged vs-epi"
+    }
+   ]
+  },
+  "Recon Element": {
+   "rule": {
+    "text": "In your opponent's Shooting phase, when an enemy unit is selected to shoot, friendly ASTRA MILITARUM units (excluding TITANIC units) more than 12\" from it have Stealth until it has shot."
+   },
+   "effects": [
+    {
+     "who": "all",
+     "fx": "shroud not-titanic"
+    }
+   ]
+  },
+  "Combined Arms": {
+   "enhancements": {
+    "Drill Commander": {
+     "text": "OFFICER model only. This OFFICER can issue 1 more Order and can issue Orders to:\n\n- REGIMENT units.\n- SQUADRON units.\n- TITANIC units.",
+     "fx": [
+      "info"
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Commissar Yarrick: Counterstrategist and Decisive Command",
+  "Leader section: a destroyed Bodyguard's leaders (wording only)"
+ ]
+}
