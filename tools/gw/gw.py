@@ -5,6 +5,7 @@
   python3 tools/gw/gw.py pull [--accept]  download what changed, diff it against the baseline, write the diffs
   python3 tools/gw/gw.py points [--faction "Death Guard"] [--out points.json]
                                           GW's current points against the app's library, unit by unit
+  python3 tools/gw/gw.py embed app.html   put GW's current points into the app (the GW_PTS line), then rebuild with tools/build.py
   python3 tools/gw/gw.py diff NAME FILE   diff one document by hand (.pdf, .html, .txt or URL)
   python3 tools/gw/gw.py status           what the baseline is
 
@@ -365,6 +366,61 @@ def cmd_points(a):
     return int(total[0] > 0)
 
 
+def leaders_from_log(log):
+    """(names with Strategic Commander, [[unit names], old ability]) for the abilities the update log replaces with Tactical Leader"""
+    lines, sc, tl = log.split('\n'), set(), []
+    for a, b in zip(lines, lines[1:]):
+        a = re.sub(r"^[A-Z' ]+ - ", '', a)
+        if b.startswith("Add 'Strategic Commander'") and a.endswith(' - Faction Abilities'):
+            sc |= {key(n) for n in a[:-len(' - Faction Abilities')].split(', ')}
+        elif b.startswith("Replace with the following: 'Tactical Leader") and a.endswith(' Ability'):
+            *names, last = re.sub(r' - (?=[^-]*$)', ', ', a[:-len(' Ability')]).split(', ')
+            tl.append([sorted(key(n) for n in names), key(last)])
+    return sorted(sc), tl
+
+
+def cmd_embed(a):
+    """Write one line, const GW_PTS = {...}, into the app: prices by faction page, unit size and how many of the unit you already have."""
+    version, pages = rules_home()
+    log = extract(f'{RULES}/update-log')
+    m = re.search(rf'^v{re.escape(version)} - (\w+ \d+, \d{{4}})$', log, re.M)
+    if not m:
+        die(f'the update log has no date for v{version}')
+    date = datetime.datetime.strptime(m.group(1), '%B %d, %Y').date().isoformat()
+    sc, tl = leaders_from_log(log)
+    if not sc:
+        die('no Strategic Commander units found in the update log: its wording changed')
+    units, dets = {}, {}
+    for p in pages:
+        d = parse_points(extract(f'{RULES}/{p}'))
+        if not d['units'] and p not in ('titan-legions', 'chaos-titan-legions'):
+            die(f'no points found on {RULES}/{p}: its layout changed')
+        for x in d['odd']:
+            print(f'warning: {p}: price line not understood: {x}', file=sys.stderr)
+        u = units[p] = {}
+        for n, tiers in d['units'].items():
+            if not tiers or not all(t['sizes'] for t in tiers):
+                die(f'{p}: no price read for {n}')
+            row = []
+            for t in tiers:
+                sizes = {}
+                for z in t['sizes']:
+                    sizes.setdefault(z['models'], z['pts'])
+                row.append([t['from'], [x for kv in sorted(sizes.items()) for x in kv]])
+            u[key(n)] = row
+        dets[p] = {key(n): [x['dp'], {key(e): c for e, c in x['enh'].items()}] for n, x in d['dets'].items()}
+        time.sleep(.3)
+    line = 'const GW_PTS = ' + json.dumps({'v': version, 'date': date, 'u': units, 'd': dets, 'sc': sc, 'tl': tl}, separators=(',', ':'), ensure_ascii=True) + ';'
+    f = pathlib.Path(a.app)
+    old = f.read_text(encoding='utf-8')
+    new, n = re.subn(r'^const GW_PTS = .*$', lambda _: line, old, flags=re.M)
+    if n != 1:
+        die(f'{f} has {n} "const GW_PTS = " lines, expected 1')
+    f.write_text(new, encoding='utf-8')
+    print(f'v{version} ({date}): {sum(map(len, units.values()))} units in {f}. Now run python3 tools/build.py {f}')
+    return 0
+
+
 def cmd_status(a):
     s = load_state()
     print(f"rules site v{s.get('rules_version')}, recorded {s.get('recorded')}")
@@ -390,6 +446,8 @@ def main():
     c.add_argument('--faction')
     c.add_argument('--missing', action='store_true', help="list library units GW's page does not have")
     c.add_argument('--out', help='also save every price, all unit sizes and repeat-unit tiers, as JSON')
+    c = sub.add_parser('embed')
+    c.add_argument('app')
     sub.add_parser('status')
     for c in sub.choices.values():
         c.add_argument('--store', default=STORE)

@@ -34,5 +34,10 @@ class T(unittest.TestCase):
     def test_normalise(self):
         self.assertEqual(gw.normalise('It’s  here ...... 12\n\n 7 \nBloat‐drone\f'), "It's here 12\nBloat-drone\n")
 
+    def test_leaders(self):
+        log = ("ORKS - Warboss, Big Mek - Faction Abilities\nAdd 'Strategic Commander'.\n"
+               "Lord of Rot - Old Trick Ability\nReplace with the following: 'Tactical Leader: ...'\n")
+        self.assertEqual(gw.leaders_from_log(log), (sorted(map(gw.key, ['Warboss', 'Big Mek'])), [[[gw.key('Lord of Rot')], gw.key('Old Trick')]]))
+
 
 unittest.main()

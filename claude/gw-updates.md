@@ -21,7 +21,10 @@ The JSON search is undocumented. If GW changes it, `gw.py` stops with an error i
 
 1. **Alert.** A scheduled task runs `python3 tools/gw/gw.py check` and speaks up only when something changed.
 2. **Pull.** `python3 tools/gw/gw.py pull` downloads only what changed and writes a line-by-line diff per document. `python3 tools/gw/gw.py points` lists every unit and enhancement whose price differs from the library.
-3. **Patch.** Points and detachments go in the library data. Rules changes go in `app.html`. Then `python3 tools/build.py app.html`.
+3. **Patch.**
+   - Points: `python3 tools/gw/gw.py embed app.html`. It writes GW's prices into the app (the `GW_PTS` line), so every copy gets them with the next app update. No library edit and no import needed.
+   - Rules: edit `app.html`.
+   - Then `python3 tools/build.py app.html`.
 4. **Test.**
    - `node tools/selfplay/smoke.js` (one game per patrol) and the scripts in `tools/tests/` that cover what changed.
    - Balance, before and after, same seed: `node tools/sp/run.js --app index.html --p cp-maggot-lords --a <patrol> --n 80 --seed 2001 --defreact 1`, for each patrol. Only needed when rules or datasheets changed: points do not affect Combat Patrol. Look for swings over about 10 points and anything at 0% or 100%.
@@ -30,21 +33,37 @@ The JSON search is undocumented. If GW changes it, `gw.py` stops with an error i
 
 `tools/gw/sources.json` records the version, date and hash of each document. The text itself is GW's copyright and this repository is public, so it stays in the project files under `data/gw-baseline/`.
 
+## How the app uses the prices
+
+`GW_PTS` is laid over the datasheet library each time the app loads, in memory only. It covers every squad size, the higher price of repeat units, detachment points and enhancement prices. A datasheet from a Wahapedia export dated later than GW's list keeps its own points. Saved armies keep their old points until you open them in the builder and press "Use the current points".
+
 ## What the app matches
 
-| | Matches | Evidence |
-|---|---|---|
-| Library points (export of 2026-12-02) | v1.6, 23 October 2026 | 323 of 1,078 matched datasheets differ from v1.7; 258 of those hold exactly the pre-v1.7 price |
-| Core rules in the engine | Not checked against v1.7 | See below |
-| Text baseline for future diffs | v1.7, 9 December 2026 | `tools/gw/sources.json` |
+| | Matches |
+|---|---|
+| Points, detachment points, enhancement prices | v1.7, 9 December 2026 |
+| Core rules | v1.7 changes checked; see the log for what is and is not simulated |
+| Text baseline for future diffs | v1.7, 9 December 2026 (`tools/gw/sources.json`) |
 
-The 9 December text is the starting baseline because GW does not keep the older text online. `pull` will therefore not list the December changes; they are the first entry in the log.
+GW does not keep the older text online, so the 9 December text is the starting baseline.
 
 ## Log
 
-### v1.7, 9 December 2026: NOT APPLIED
+### v1.7, 9 December 2026: applied
 
-- **Points:** run `gw.py points`. Death Guard: Mortarion 375 to 390, Typhus 90 to 105, Plague Marines (5) 90 to 100, Malignant Plaguecaster 60 to 75, Chaos Rhino 75 to 85; Daemon Prince of Nurgle 185 to 170, Great Unclean One 265 to 255 and the other Nurgle daemons down.
-- **Points the library cannot hold yet:** prices for larger squads and for repeat units (for example a third Blightlord Terminators unit costs more). The library keeps one price per datasheet and the builder scales it by model count, so with the new price 10 Plague Marines would come out at 200 instead of 190.
-- **Core rules to check in the engine:** Ignores Cover no longer beats Stealth; Monsters and Vehicles move through friendly Monsters and Vehicles; Super-heavy Walkers through enemy ones (not Titanic); emergency disembark within 3"; ongoing consolidation; the new Warlord CP ability (Strategic Commander).
-- **Death Guard rules:** Strategic Commander for seven characters, reworded Shambling Wall and Unholy Resilience. The update log is cumulative, so some of these may be older than v1.7.
+**Points.** All factions, from the rules site. Before this, 323 of 1,078 matched library datasheets had a different price.
+
+**Rules now in the app** (test: `tools/tests/gw-v17.js`):
+- [IGNORES COVER] has no effect on a unit with Stealth. "Cannot have the benefit of cover" effects still work on it.
+- Monsters and Vehicles move through enemy models that are not Monsters or Vehicles on normal and advance moves (17.01). The app used to block this. Moving through friendly models was already allowed.
+- Strategic Commander: 1 CP at the start of the battle round while your Warlord has it and is alive. Full games only.
+- Tactical Leader (-1 CP on one core stratagem per round) replaces 25 older abilities, for example Fevered Strategist on the Daemon Prince of Nurgle.
+- Emergency disembark: the unit is set up engaged when there is no unengaged spot, instead of being destroyed.
+- Determined Acquisition: the home objective no longer scores, and taking objectives scores 2 VP once.
+
+**Already matched:** Shambling Wall, Unholy Resilience, Death Approaches, the Death Guard weapon changes, dense terrain for Infantry, Beasts and Swarms, ongoing consolidation, moving Super-heavy Walkers through enemy models.
+
+**Not applied:**
+- Datasheet, stratagem and detachment text changes for factions other than Death Guard. They are in the update log and Faction Packs. The app still uses the imported text for them.
+- The new "more than 12 inches away" limit on army-wide and aura Stealth (Be'lakor, Shadow Legion and similar).
+- The Super-heavy Walker's optional MOBILE roll, wargear that costs points (for example the Defiler's lascannons), and the changed map layouts for Force Dispositions.
