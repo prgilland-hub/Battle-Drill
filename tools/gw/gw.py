@@ -6,6 +6,7 @@
   python3 tools/gw/gw.py points [--faction "Death Guard"] [--out points.json]
                                           GW's current points against the app's library, unit by unit
   python3 tools/gw/gw.py embed app.html   put GW's current points into the app (the GW_PTS line), then rebuild with tools/build.py
+  python3 tools/gw/gw.py fixes app.html   put the rule changes in tools/gw/changes/*.json into the app (the GW_FIX line), then rebuild
   python3 tools/gw/gw.py history          add GW's current points to the app's History tab (embed does this too)
   python3 tools/gw/gw.py diff NAME FILE   diff one document by hand (.pdf, .html, .txt or URL)
   python3 tools/gw/gw.py status           what the baseline is
@@ -282,9 +283,9 @@ def num(t):
 
 def parse_points(text):
     """One faction page -> {'units': {name: [{'from': 1, 'to': 2, 'sizes': [{'squad', 'models', 'pts', 'was'}]}]},
-    'dets': {name: {'dp', 'enh': {name: pts}, 'was': {name: pts}}}, 'odd': [price lines not understood]}. 'was' undoes the change GW shows next to a price."""
-    r = {'units': {}, 'dets': {}, 'odd': []}
-    unit = det = prev = None
+    'dets': {name: {'dp', 'enh': {name: pts}, 'was': {name: pts}}}, 'gear': {unit: {weapon: pts each}}, 'odd': [price lines not understood]}. 'was' undoes the change GW shows next to a price."""
+    r = {'units': {}, 'dets': {}, 'gear': {}, 'odd': []}
+    unit = det = prev = name_of = None
     for ln in text.split('\n'):
         name = ln.rstrip('\u25b2\u25bc ')
         tier = re.fullmatch(r'YOUR (?:(\d+)(?:ST|ND|RD|TH) )?(?:TO (\d+)(?:ST|ND|RD|TH) |(\+) )?UNITS? COSTS?', ln)
@@ -294,6 +295,7 @@ def parse_points(text):
         if tier:
             if tier.group(1) in (None, '1'):
                 unit = r['units'].setdefault(prev, [])
+                name_of = prev
             lo = int(tier.group(1) or 1)
             hi = int(tier.group(2)) if tier.group(2) else None if tier.group(3) or not tier.group(1) else lo
             if unit is not None:
@@ -308,7 +310,9 @@ def parse_points(text):
         elif price and det is not None:
             e, pts = re.sub(r'\s*\(Upgrade\)$', '', price.group(1)), num(price.group(3))
             det['enh'][e], det['was'][e] = pts, pts - num(price.group(2) or '0')
-        elif price and not ln.startswith('per '):
+        elif price and ln.startswith('per ') and unit:
+            r['gear'].setdefault(name_of, {})[price.group(1)[4:]] = num(price.group(3))
+        elif price:
             r['odd'].append(ln)
         prev = name
     return r
@@ -387,6 +391,127 @@ def leaders_from_log(log):
     return sorted(sc), tl
 
 
+CHANGES = HERE / 'changes'
+WEAPON_KEY = {'A': 'A', 'BS': 'skill', 'WS': 'skill', 'S': 'S', 'AP': 'AP', 'D': 'D', 'R': 'range'}
+WEAPON_FLAG = {'torrent': 'torrent', 'blast': 'blast', 'heavy': 'heavy', 'assault': 'assault', 'ignores cover': 'ignoresCover', 'twin-linked': 'twin',
+               'devastating wounds': 'dev', 'lethal hits': 'lethal', 'lance': 'lance'}
+WEAPON_NUMBER = {'rapid fire': 'rapid', 'sustained hits': 'sustained', 'melta': 'melta'}
+
+
+def weapon_keyword(k):
+    """'melta 2' -> {'melta': 2}, 'torrent' -> {'torrent': True}, anything else -> an extra keyword kept as text"""
+    m = re.match(r'^(.+?) (\d+)$', k)
+    if m and m.group(1) in WEAPON_NUMBER:
+        return {WEAPON_NUMBER[m.group(1)]: int(m.group(2))}
+    if k in WEAPON_FLAG:
+        return {WEAPON_FLAG[k]: True}
+    if k == 'extra attacks':
+        return {'extra': True, 'xkw': ['Extra Attacks']}
+    if not re.match(r'^(hazardous|pistol|close-quarters|psychic|precision|(blast|cleave) \d|anti-[a-z]+ \d\+)$', k):
+        die(f'weapon keyword not understood: {k}')
+    return {'xkw': [k.upper() if re.match(r'^(blast|cleave) ', k) else k]}
+
+
+def weapon_stats(text):
+    out = {}
+    for t in text.split():
+        k, _, v = t.partition('=')
+        if k not in WEAPON_KEY or not v:
+            die(f'weapon value not understood: {t}')
+        out[WEAPON_KEY[k]] = v if k in ('A', 'D') else int(v)
+    return out
+
+
+def weapon_change(spec):
+    """'A=5 WS=3 S=14 AP=4 D=6 | lance' is a whole profile; '~S=7' changes only that value; '+assault -melta' only keywords"""
+    if spec[0] in '+-':
+        out = {}
+        for sign, k in re.findall(r'([+-])((?:[^+\s-]|-(?=\w)|\s(?![+-]))+)', spec):
+            if sign == '-':
+                out.setdefault('r', []).append(WEAPON_NUMBER.get(k) or WEAPON_FLAG.get(k, k))
+                continue
+            for f, v in weapon_keyword(k).items():
+                if f == 'xkw':
+                    out.setdefault('a', []).extend(v)
+                else:
+                    out.setdefault('s', {})[f] = v
+        return out
+    if spec[0] == '~':
+        return {'s': weapon_stats(spec[1:])}
+    if '|' not in spec:
+        die(f'write a whole weapon profile as "values | keywords": {spec}')
+    stats, _, kws = spec.partition('|')
+    out = weapon_stats(stats)
+    if not {'A', 'skill', 'S', 'AP', 'D'} <= set(out):
+        die(f'weapon profile is missing a value: {spec}')
+    for k in filter(None, (x.strip() for x in kws.split(','))):
+        for f, v in weapon_keyword(k).items():
+            out[f] = out.get(f, []) + v if f == 'xkw' else v
+    return {'z': 1, 's': out}
+
+
+def new_weapon(name, spec):
+    return {'name': name, **weapon_change(spec)['s']}
+
+
+def short(o, names):
+    """rename the readable field names of a change file to the short ones in GW_FIX; an unknown field is an error, not a silent skip"""
+    if o is None:
+        return None
+    for k in o:
+        if k not in names:
+            die(f'unknown field in a change file: {k}')
+    return {names[k]: v for k, v in o.items()}
+
+
+def cmd_fixes(a):
+    """Write one line, const GW_FIX = {...}, into the app from tools/gw/changes/*.json."""
+    out = {}
+    for f in sorted(CHANGES.glob('*.json')):
+        d = json.loads(f.read_text(encoding='utf-8'))
+        units, dets = {}, {}
+        for n, u in d.get('units', {}).items():
+            x = {}
+            for k, v in u.items():
+                if k == 'weapons':
+                    x['w'] = {key(w): weapon_change(s) for w, s in v.items()}
+                elif k == 'swap':
+                    x['sw'] = [{'from': [key(w) for w in z['from']], 'to': [new_weapon(w, s) for w, s in z['to'].items()]} for z in v]
+                elif k == 'options':
+                    x['o'] = {key(c): [{'melee': 'range' not in new_weapon(w, s), 'w': new_weapon(w, s)} for w, s in ws.items()] for c, ws in v.items()}
+                elif k == 'abilities':
+                    x['ab'] = {key(b): short(t, {'name': 'n', 'text': 't', 'fx': 'x', 'sub': 'sub'}) for b, t in v.items()}
+                elif k == 'add_abilities':
+                    x['add'] = [short(t, {'name': 'n', 'text': 't', 'fx': 'x'}) for t in v]
+                elif k in ('keywords', 'remove_keywords', 'inv'):
+                    x[{'keywords': 'kw', 'remove_keywords': 'kwx', 'inv': 'inv'}[k]] = v
+                else:
+                    die(f'{f.name}: {n}: unknown field {k}')
+            units[n if n[0] == '*' else key(n)] = x
+        for n, t in d.get('detachments', {}).items():
+            x = short(t, {'rule': 'r', 'effects': 'e', 'stratagems': 's', 'enhancements': 'h', 'note': 'note'})
+            if 'r' in x:
+                x['r'] = short(x['r'], {'text': 't', 'sub': 'sub', 'add': 'add'})
+            if 's' in x:
+                x['s'] = {key(b): short(v, {'name': 'n', 'cp': 'cp', 'when': 'when', 'text': 't', 'sub': 'sub'}) for b, v in x['s'].items()}
+            if 'h' in x:
+                x['h'] = {key(b): {'k': b, **short(v, {'name': 'n', 'text': 't', 'sub': 'sub', 'fx': 'x', 'upgrade': 'up'})} for b, v in x['h'].items()}
+            dets[key(n)] = x
+        out[f.stem] = {k: v for k, v in (('u', units), ('d', dets)) if v}
+        for o in units.values():
+            for ab in list(o.get('ab', {}).values()) + o.get('add', []):
+                if ab and not (ab.get('t') or ab.get('sub') or ab.get('n') or ab.get('x')):
+                    die(f'{f.name}: an ability change says nothing')
+    line = 'const GW_FIX = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + ';'
+    app = pathlib.Path(a.app)
+    s = app.read_text(encoding='utf-8')
+    s2, n = re.subn(r'^const GW_FIX = .*;$', lambda m: line, s, flags=re.M)
+    if n != 1:
+        die('the GW_FIX line was not found exactly once in the app')
+    app.write_text(s2, encoding='utf-8')
+    print(f'wrote rule changes for {len(out)} factions, {len(line) // 1024} KB. Now run: python3 tools/build.py {a.app}')
+
+
 def cmd_embed(a):
     """Write one line, const GW_PTS = {...}, into the app: prices by faction page, unit size and how many of the unit you already have."""
     version, pages = rules_home()
@@ -398,7 +523,7 @@ def cmd_embed(a):
     sc, tl = leaders_from_log(log)
     if not sc:
         die('no Strategic Commander units found in the update log: its wording changed')
-    units, dets = {}, {}
+    units, dets, gear = {}, {}, {}
     for p in pages:
         d = parse_points(extract(f'{RULES}/{p}'))
         if not d['units'] and p not in ('titan-legions', 'chaos-titan-legions'):
@@ -416,9 +541,11 @@ def cmd_embed(a):
                     sizes.setdefault(z['models'], z['pts'])
                 row.append([t['from'], [x for kv in sorted(sizes.items()) for x in kv]])
             u[key(n)] = row
+        if d['gear']:
+            gear[p] = {key(n): {key(w): c for w, c in x.items()} for n, x in d['gear'].items()}
         dets[p] = {key(n): [x['dp'], {key(e): c for e, c in x['enh'].items()}] for n, x in d['dets'].items()}
         time.sleep(.3)
-    line = 'const GW_PTS = ' + json.dumps({'v': version, 'date': date, 'u': units, 'd': dets, 'sc': sc, 'tl': tl}, separators=(',', ':'), ensure_ascii=True) + ';'
+    line = 'const GW_PTS = ' + json.dumps({'v': version, 'date': date, 'u': units, 'd': dets, 'w': gear, 'sc': sc, 'tl': tl}, separators=(',', ':'), ensure_ascii=True) + ';'
     f = pathlib.Path(a.app)
     old = f.read_text(encoding='utf-8')
     new, n = re.subn(r'^const GW_PTS = .*$', lambda _: line, old, flags=re.M)
@@ -427,7 +554,7 @@ def cmd_embed(a):
     f.write_text(new, encoding='utf-8')
     import history
     print('Points history:', history.append(a.store))
-    print(f'v{version} ({date}): {sum(map(len, units.values()))} units in {f}. Now run python3 tools/build.py {f}')
+    print(f'v{version} ({date}): {sum(map(len, units.values()))} units and {sum(len(x) for g in gear.values() for x in g.values())} wargear prices in {f}. Now run python3 tools/build.py {f}')
     return 0
 
 
@@ -463,6 +590,8 @@ def main():
     c.add_argument('--missing', action='store_true', help="list library units GW's page does not have")
     c.add_argument('--out', help='also save every price, all unit sizes and repeat-unit tiers, as JSON')
     c = sub.add_parser('embed')
+    c.add_argument('app')
+    c = sub.add_parser('fixes')
     c.add_argument('app')
     sub.add_parser('history')
     sub.add_parser('status')

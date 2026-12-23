@@ -1,0 +1,124 @@
+{
+ "faction": "Aeldari",
+ "units": {
+  "Wave Serpent": {
+   "abilities": {
+    "Transport": {
+     "text": "This model has a transport capacity of 12 AELDARI INFANTRY models. It cannot transport JUMP PACK models or YNNARI models (excluding ASURYANI, YVRAINE and THE VISARCH models). Each WRAITH CONSTRUCT model takes the space of 2 models."
+    }
+   }
+  },
+  "Starfangs": {
+   "abilities": {
+    "Hallucinogen Grenades": {
+     "text": "In your Shooting phase, when this unit has shot, select up to one enemy unit (excluding MONSTER/VEHICLE units) hit by its Starfang grenade launchers. Until the start of your next turn, that unit's ranged attacks have -6\" range (to a minimum of 6\")."
+    }
+   }
+  },
+  "Starweaver": {
+   "add_abilities": [
+    {
+     "name": "Acrobatic Escape",
+     "text": "When a unit embarked within this unit makes an emergency disembark move, it has +1 to those hazard rolls."
+    }
+   ]
+  },
+  "Vypers": {
+   "abilities": {
+    "Harassment Fire": {
+     "text": "In your Shooting phase, when this unit has shot, if it is unengaged, it can make a normal move of up to D6\". If it does, it cannot declare a charge this turn.",
+     "fx": [
+      "move-after-shoot d6"
+     ]
+    }
+   }
+  },
+  "Warlock": {
+   "abilities": {
+    "Runes of Fortune": {
+     "name": "Runes of Fortune (Psychic)",
+     "text": "When an enemy unit declares a charge, if one or more units with this ability are targets of that charge, subtract 1 from the Charge roll.",
+     "fx": [
+      "charge-penalty 1"
+     ]
+    }
+   }
+  },
+  "Wraithknight": {
+   "weapons": {
+    "Heavy wraithcannon": "R=36 A=2 BS=3 S=20 AP=4 D=D6+4 | devastating wounds",
+    "Suncannon": "R=48 A=8 BS=3 S=10 AP=3 D=3 | blast 2"
+   },
+   "abilities": {
+    "Point-blank Devastation": {
+     "name": "Relentless Fusillade",
+     "text": "When this unit makes a fall-back move, it is still eligible to shoot this turn.",
+     "fx": [
+      "perm shoot-fb"
+     ]
+    }
+   }
+  },
+  "Wraithknight with Ghostglaive": {
+   "weapons": {
+    "Heavy wraithcannon": "R=36 A=2 BS=3 S=20 AP=4 D=D6+4 | devastating wounds"
+   },
+   "swap": [
+    {
+     "from": [
+      "Titanic ghostglaive – strike",
+      "Titanic ghostglaive – sweep"
+     ],
+     "to": {
+      "Titanic ghostglaive": "A=8 WS=3 S=14 AP=3 D=5 | cleave 2, devastating wounds"
+     }
+    }
+   ]
+  },
+  "Ynnari Incubi": {
+   "weapons": {
+    "Klaive": "A=3 WS=3 S=5 AP=2 D=2 |"
+   },
+   "options": {
+    "1 demilklaives": {
+     "Demiklaives – single blade": "A=4 WS=3 S=5 AP=2 D=2 |",
+     "Demiklaives – dual blades": "A=6 WS=3 S=4 AP=2 D=1 | twin-linked"
+    }
+   }
+  },
+  "Yvraine": {
+   "abilities": {
+    "Herald of Ynnead": {
+     "text": "At the start of the Fight phase, select one enemy unit engaged with this model. Until the end of the phase, friendly AELDARI attacks that target it can re-roll hit rolls of 1 and wound rolls of 1.",
+     "fx": [
+      "mark-rr hit+wound 1s aeldari engaged melee"
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Devoted of Ynnead": {
+   "rule": {
+    "sub": [
+     [
+      "That unit can make a normal move of up to D6\\+1\"?",
+      "That unit can make a normal move of up to 7\""
+     ]
+    ]
+   },
+   "stratagems": {
+    "Parting the Veil": {
+     "cp": "1"
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Battle Focus: Star Engines is D6+1\" again (full games do not play Battle Focus)",
+  "Devoted of Ynnead: Lethal Intent's 7\" move and Parting the Veil at 1CP",
+  "Starfangs: Hallucinogen Grenades",
+  "Starweaver: Acrobatic Escape",
+  "Wave Serpent: transport wording"
+ ]
+}

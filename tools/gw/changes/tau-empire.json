@@ -1,0 +1,54 @@
+{
+ "faction": "T'au Empire",
+ "units": {},
+ "detachments": {
+  "Auxiliary Cadre": {
+   "rule": {
+    "text": "Friendly KROOT/VESPID STINGWINGS units have the following ability:\n\nHarnessed Alien Instincts: In your Shooting phase, this unit can select one visible enemy unit within 24\". That unit is prey-marked: it has +3\" detection range.\n\nFriendly GHOSTKEEL BATTLESUIT/PATHFINDER TEAM/STEALTH BATTLESUITS units have the following ability:\n\nLocalised Stealth Projectors (Aura): When a friendly KROOT/VESPID STINGWINGS unit within 9\" of this unit has shot, those attacks do not prevent it from being hidden.\n\nThis detachment has the AUXILIARIES tag and cannot be taken with another AUXILIARIES detachment."
+   },
+   "effects": [
+    {
+     "who": [
+      "kroot",
+      "vespid stingwings"
+     ],
+     "fx": "det-mark 24 3"
+    }
+   ],
+   "stratagems": {
+    "Alien Expertise": {
+     "sub": [
+      [
+       "WHEN:[^\\n]*",
+       "WHEN: Your Movement phase, when a friendly KROOT/VESPID STINGWINGS unit ends an advance move."
+      ]
+     ]
+    },
+    "Experimental Modifications": {
+     "sub": [
+      [
+       "EFFECT:[\\s\\S]*$",
+       "EFFECT: Your unit's attacks have +1 AP and +1 S."
+      ]
+     ]
+    }
+   }
+  },
+  "Kauyon": {
+   "stratagems": {
+    "Photon Grenades": {
+     "sub": [
+      [
+       "subtract 2 from Charge rolls",
+       "subtract 1 from Charge rolls"
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Auxiliary Cadre: Localised Stealth Projectors, Alien Expertise",
+  "Kauyon: Photon Grenades"
+ ]
+}

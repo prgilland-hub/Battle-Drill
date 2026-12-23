@@ -1,0 +1,50 @@
+{
+ "faction": "Chaos Space Marines",
+ "units": {
+  "Nemesis Claw": {
+   "weapons": {
+    "Close combat weapon": "~S=5"
+   }
+  },
+  "*": {
+   "weapons": {
+    "Combi-weapon": "~S=5 AP=1"
+   }
+  }
+ },
+ "detachments": {
+  "Deceptors": {
+   "stratagems": {
+    "Scrambled Coordinates": {
+     "sub": [
+      [
+       "WHEN:[^\\n]*",
+       "WHEN: Start of your opponent's Movement phase."
+      ]
+     ]
+    }
+   },
+   "enhancements": {
+    "Soul Link": {
+     "text": "HERETIC ASTARTES INFANTRY model only. (Once per battle, per army) At the start of the first battle round, select one other friendly HERETIC ASTARTES CHARACTER model: it is soul-linked. When this model is destroyed, if a friendly soul-linked model is on the battlefield, at the end of the phase set this model back up as close as possible to where it was destroyed, unengaged and with 3 wounds, and the link ends."
+    }
+   }
+  },
+  "Fellhammer Siege-host": {
+   "stratagems": {
+    "Siegecraft": {
+     "sub": [
+      [
+       "subtract 2 from the Charge roll",
+       "subtract 1 from the Charge roll"
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Deceptors: Scrambled Coordinates and Soul Link",
+  "Fellhammer Siege-host: Siegecraft"
+ ]
+}

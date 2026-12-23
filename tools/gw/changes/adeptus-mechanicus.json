@@ -1,0 +1,22 @@
+{
+ "faction": "Adeptus Mechanicus",
+ "units": {},
+ "detachments": {
+  "Skitarii Hunter Cohort": {
+   "rule": {
+    "text": "In your opponent's Shooting phase, when an enemy unit is selected to shoot, friendly SKITARII INFANTRY/SKITARII MOUNTED/IRONSTRIDER BALLISTARII units more than 12\" from it have Stealth until it has shot."
+   },
+   "effects": [
+    {
+     "who": [
+      "skitarii+infantry",
+      "skitarii+mounted",
+      "ironstrider ballistarii"
+     ],
+     "fx": "shroud"
+    }
+   ]
+  }
+ },
+ "text_only": []
+}

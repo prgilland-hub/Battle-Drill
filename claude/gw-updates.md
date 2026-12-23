@@ -24,7 +24,9 @@ The JSON search is undocumented. If GW changes it, `gw.py` stops with an error i
 3. **Patch.**
    - Points: `python3 tools/gw/gw.py embed app.html`. It writes GW's prices into the app (the `GW_PTS` line), so every copy gets them with the next app update. No library edit and no import needed.
    - `embed` also adds the new version to the Points history tab (`tools/gw/points-history.json`). On its own: `python3 tools/gw/gw.py history`.
-   - Rules: edit `app.html`.
+   - Datasheets, stratagems, enhancements and detachment rules: write them, in your own words, in `tools/gw/changes/<faction>.json` (copy an entry that is already there), then `python3 tools/gw/gw.py fixes app.html`. It writes the `GW_FIX` line and stops on a field it does not know. Add `fx` when the app can play the effect; list the rest under `text_only`.
+   - Core rules and new kinds of effect: edit `app.html`.
+   - Maps: the updated layouts in the Event Companion are pictures. The scripts that read them are in the project files, `data/gw-baseline/layout-reader/`.
    - Then `python3 tools/build.py app.html`.
 4. **Test.**
    - `node tools/selfplay/smoke.js` (one game per patrol) and the scripts in `tools/tests/` that cover what changed.
@@ -37,6 +39,10 @@ The JSON search is undocumented. If GW changes it, `gw.py` stops with an error i
 ## How the app uses the prices
 
 `GW_PTS` is laid over the datasheet library each time the app loads, in memory only. It covers every squad size, the higher price of repeat units, detachment points and enhancement prices. A datasheet from a Wahapedia export dated later than GW's list keeps its own points. Saved armies keep their old points until you open them in the builder and press "Use the current points".
+
+Wargear that GW charges for ("per Multi-melta 5 pts") is added to the army total, not to the unit's own points box, from the weapons chosen in the builder. Items the library cannot pick (Shield-Captain's Praesidium Shield, Retributors' multi-meltas, Banner of Macragge) have to be added by hand.
+
+`GW_FIX` works the same way for rules: it is laid over the library, saved armies and saved detachments when they are read, never written back, and skips datasheets from a later export. Combat Patrol armies are never touched: they have their own datasheets.
 
 ## Points history tab
 
@@ -62,6 +68,8 @@ A change made in a missing version shows up in the next one we have. Legends are
 | | Matches |
 |---|---|
 | Points, detachment points, enhancement prices | v1.7, 9 December 2026 |
+| Datasheets, stratagems, enhancements, detachments | v1.7, every faction; see the log for what is text only |
+| Event Companion maps | 9 December 2026, all 45 layouts |
 | Core rules | v1.7 changes checked; see the log for what is and is not simulated |
 | Text baseline for future diffs | v1.7, 9 December 2026 (`tools/gw/sources.json`) |
 
@@ -83,9 +91,39 @@ GW does not keep the older text online, so the 9 December text is the starting b
 
 **Already matched:** Shambling Wall, Unholy Resilience, Death Approaches, the Death Guard weapon changes, dense terrain for Infantry, Beasts and Swarms, ongoing consolidation, moving Super-heavy Walkers through enemy models.
 
-**Not applied:**
-- Datasheet, stratagem and detachment text changes for factions other than Death Guard. They are in the update log and Faction Packs. The app still uses the imported text for them.
-- The new "more than 12 inches away" limit on army-wide and aura Stealth (Be'lakor, Shadow Legion and similar).
-- The Super-heavy Walker's optional MOBILE roll, wargear that costs points (for example the Defiler's lascannons), and the changed map layouts for Force Dispositions.
+**Balance of this first part** (Maggot Lords vs 23 patrols, 40 games each, same seeds, before and after): average win rate 49.5% before, 48.9% after. Biggest swing 6 points (Sanguinary Spearhead 28% to 34%). Nothing at 0% or 100%; the extremes are still Vengeful Brethren 8% and Claw of Ascension 91%. No errors in 1,840 games.
 
-**Balance** (Maggot Lords vs 23 patrols, 40 games each, same seeds, before and after): average win rate 49.5% before, 48.9% after. Biggest swing 6 points (Sanguinary Spearhead 28% to 34%). Nothing at 0% or 100%; the extremes are still Vengeful Brethren 8% and Claw of Ascension 91%. No errors in 1,840 games.
+### v1.7, second part: every other faction
+
+All 187 remaining entries of the update log, 19 factions. Data in `tools/gw/changes/`, test `tools/tests/gw-fixes.js`.
+
+**Shared rules**
+- Stealth auras and detachment Stealth now only work against attackers more than 12" away (Be'lakor, Shadow Legion, Venomthropes, Skitarii Hunter Cohort, Traitoris Lance and others). Printed Stealth is unchanged.
+- [BLAST 2] and [BLAST 3] now give 2 or 3 extra attacks per five models. The app used to ignore the number, and the whole keyword, on 75 weapons.
+- Wargear prices: 156, see above.
+- 26 redrawn Event Companion maps. Terrain is placed to about half an inch. An objective that spans two touching footprints counts for one of them, as in the earlier maps. On Priority Assets (mirror) A the two outer objectives carry the central symbol in GW's picture; the app treats them as expansion objectives, as on maps B and C.
+
+**Text only: shown in the app, not played out**
+- adeptus-custodes: Lions of the Emperor: Unleash the Lions.
+- aeldari: Battle Focus: Star Engines is D6+1" again (full games do not play Battle Focus); Devoted of Ynnead: Lethal Intent's 7" move and Parting the Veil at 1CP; Starfangs: Hallucinogen Grenades; Starweaver: Acrobatic Escape; Wave Serpent: transport wording.
+- astra-militarum: Commissar Yarrick: Counterstrategist and Decisive Command; Leader section: a destroyed Bodyguard's leaders (wording only).
+- chaos-knights: Harbingers of Dread: Despair, Dismay and Delirium, and picking Dread abilities each round; Super-heavy Walker: the MOBILE option; Helhunt Lance: Merciless Fusillade; Houndpack Lance: Lethal Hits as the alternative to Sustained Hits 1; picking a War Dog as Warlord in the builder.
+- chaos-space-marines: Deceptors: Scrambled Coordinates and Soul Link; Fellhammer Siege-host: Siegecraft.
+- drukhari: Power from Pain: 2 Pain tokens at the start of the battle (full games do not play Pain tokens); Kabalite Cartel: Double-Cross.
+- genestealer-cults: Cult Ambush: new Resurgence points table and reserves wording (full games do not play Cult Ambush); Achilles Ridgerunners: Spotter's +6" detection range.
+- imperial-agents: Assigned Agents: you can take one or more detachments as normal; Watch Captain Artemis: CAPTAIN keyword (already in the library).
+- imperial-knights: Code Chivalric: 1CP when your Oath is fulfilled, 2CP if you rolled for it (the app does not play Code Chivalric); Super-heavy Walker: the MOBILE option; Canis Rex: Using Sir Hekhtur.
+- leagues-of-votann: Hearthfyre Arsenal: Yield Points and what they buy, and First Concern; Persecution Prospect: Dispersed Formation and Writ of Acquisition.
+- orks: Runt Swarm: Grot Shields; Wreckas: Grab It.
+- space-marines: Lion El'Jonson: the once-per-battle 3+ invulnerable save, and Lone Operative near Infantry; Wolf-Touched: +2" Move and WULFEN; Hunting Hounds, High King of Fenris; Deathwatch Support: the limits on Deathwatch allies; Shadowmark Talon: Unparalleled Tactician.
+- tau-empire: Auxiliary Cadre: Localised Stealth Projectors, Alien Expertise; Kauyon: Photon Grenades.
+- thousand-sons: Grand Coven: Umbralefic Crystal.
+- tyranids: Untrammelled Ferocity: only the Movement phase use is played out.
+- world-eaters: Chaos Rhino: Meet Any Challenge; Defiler: Unleash Wrath.
+- Not in our library, so nothing to change: heavy wraithcannon on the Wraithknight with Ghostglaive, the Acolyte Leader's bio-weapons, the Winged Hive Tyrant's gun options, the Auxiliary Cadre's stratagems.
+
+**Balance of the second part**
+- Combat Patrol: 920 games on the same seeds, every result identical.
+- Full size: 100 random 1,000 pt armies from 25 factions, 190 finished games on each version with the same armies and seeds (about 15 per faction, so a faction can move 15 to 20 points by chance). Largest swings: Drukhari 40% to 20%, Daemons 43% to 57%, Grey Knights 57% to 43%, Astra Militarum 47% to 60%, Black Templars 33% to 20%. Nothing newly at 0% or 100%. T'au won 0 of 13 both before and after: that is older than this update and needs its own look.
+- Knights bigger than War Dogs and Armigers were tested rule by rule, not in these games: the army generator leaves Titanic units out.
+- 9 games on the two versions together (7 old, 2 new) hit the 3-minute limit in the AI's charge search, a known slow spot.

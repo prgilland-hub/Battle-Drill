@@ -1,0 +1,39 @@
+{
+ "faction": "Chaos Daemons",
+ "units": {
+  "Daemon Prince of Chaos": {
+   "abilities": {
+    "Prince of Darkness": {
+     "name": "Prince of Darkness (Aura)",
+     "text": "While a friendly LEGIONES DAEMONICA unit is within 6\" of this unit, that unit is shrouded: when an enemy unit is selected to shoot, shrouded units more than 12\" from it have Stealth until it has shot.",
+     "fx": [
+      "aura-shroud 6 legiones-daemonica"
+     ]
+    }
+   }
+  }
+ },
+ "detachments": {
+  "Shadow Legion": {
+   "rule": {
+    "add": "Penumbral Puppetry (v1.7): SHADOW LEGION TZEENTCH units have Stealth only against a shooting enemy unit more than 12\" away. Melee attacks that target them have -1 to hit rolls."
+   },
+   "effects": [
+    {
+     "who": [
+      "shadow legion+tzeentch"
+     ],
+     "fx": "shroud"
+    },
+    {
+     "who": [
+      "shadow legion+tzeentch"
+     ],
+     "fx": "dmod hit-1 melee"
+    }
+   ],
+   "note": "Played out: Penumbral Puppetry. The other gifts of the First Prince are text only."
+  }
+ },
+ "text_only": []
+}

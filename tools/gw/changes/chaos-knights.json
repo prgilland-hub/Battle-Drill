@@ -1,0 +1,245 @@
+{
+ "faction": "Chaos Knights",
+ "units": {
+  "*titanic": {
+   "add_abilities": [
+    {
+     "name": "Super-heavy Walker",
+     "text": "When this unit makes a normal, advance or fall-back move, its models can move through enemy models (not Titanic ones) and over terrain sections 4\" or less in height. Before it moves you can give it MOBILE for that move; if you do, roll one D6 when the move ends: on a 1 the unit suffers D3 mortal wounds.",
+     "fx": [
+      "walker-over"
+     ]
+    }
+   ]
+  },
+  "*": {
+   "add_abilities": [
+    {
+     "name": "Harbingers of Dread",
+     "text": "Army rule. Deathly Terror is always active: enemy units within 9\" of this unit have -1 Ld. At the start of battle rounds 1, 2 and 4 you activate one more Dread ability of your choice, or two at random: Despair (Command phase: an enemy within 12\" of a Character makes a battle-shock roll), Doom (+1 to wound battle-shocked units), Darkness (Stealth against shooters more than 12\" away), Dismay (enemies below starting strength within 9\" test in their Battle-shock step), Delirium (enemies within 9\" that fail a battle-shock test suffer D3 mortal wounds), Dominion (+3\" aura range).",
+     "fx": [
+      "ld-aura 9 1"
+     ]
+    }
+   ]
+  },
+  "Knight Desecrator": {
+   "weapons": {
+    "Reaper chainsword – strike": "A=5 WS=3 S=14 AP=4 D=6 |",
+    "Reaper chainsword – sweep": "A=15 WS=3 S=9 AP=3 D=2 |",
+    "Warpstrike claw – strike": "A=5 WS=3 S=20 AP=3 D=8 |",
+    "Warpstrike claw – sweep": "A=10 WS=3 S=10 AP=2 D=3 |"
+   },
+   "abilities": {
+    "Obsessive Ruthlessness": {
+     "text": "This unit's ranged attacks that target a MONSTER/VEHICLE unit can ignore modifiers to this unit's: BS and WS. Hit rolls and wound rolls.",
+     "fx": [
+      "mod ignore-mods ranged vs-mv"
+     ]
+    }
+   }
+  },
+  "Knight Despoiler": {
+   "weapons": {
+    "Reaper chainsword – strike": "A=5 WS=3 S=14 AP=4 D=6 |",
+    "Reaper chainsword – sweep": "A=15 WS=3 S=9 AP=3 D=2 |",
+    "Warpstrike claw – strike": "A=5 WS=3 S=20 AP=3 D=8 |",
+    "Warpstrike claw – sweep": "A=10 WS=3 S=10 AP=2 D=3 |"
+   }
+  },
+  "Knight Ruinator": {
+   "weapons": {
+    "Darkflame lance": "R=18 A=D6+6 BS=6 S=8 AP=2 D=2 | torrent",
+    "Terrorpulse missiles": "R=18 A=D6+6 BS=3 S=10 AP=2 D=2 | blast",
+    "Fellbore – strike": "A=5 WS=3 S=14 AP=3 D=6 | anti-monster 2+, anti-vehicle 2+",
+    "Fellbore – sweep": "A=10 WS=3 S=10 AP=2 D=2 |"
+   }
+  },
+  "Knight Tyrant": {
+   "weapons": {
+    "Darkflame cannon": "R=18 A=D6+6 BS=6 S=10 AP=2 D=2 | torrent",
+    "Ectoplasma decimator – standard": "R=36 A=D6+3 BS=3 S=9 AP=3 D=2 | blast",
+    "Ectoplasma decimator – supercharge": "R=36 A=D6+3 BS=3 S=10 AP=4 D=3 | blast, hazardous"
+   },
+   "abilities": {
+    "Infernal Aegis": {
+     "name": "Infernal Aegis (Aura)",
+     "text": "Friendly WAR DOG units within 6\" of this unit have Feel No Pain 6+.",
+     "fx": [
+      "aura-fnp 6 war-dog 6"
+     ]
+    }
+   }
+  },
+  "Chaos Acastus Knight Asterius": {
+   "add_abilities": [
+    {
+     "name": "A Class of Their Own",
+     "text": "This unit cannot be given an enhancement unless a rule says otherwise."
+    }
+   ],
+   "keywords": [
+    "character"
+   ]
+  },
+  "Chaos Acastus Knight Porphyrion": {
+   "add_abilities": [
+    {
+     "name": "A Class of Their Own",
+     "text": "This unit cannot be given an enhancement unless a rule says otherwise."
+    }
+   ],
+   "keywords": [
+    "character"
+   ]
+  },
+  "Chaos Cerastus Knight Acheron": {
+   "weapons": {
+    "Acheron flame cannon": "R=18 A=D6+6 BS=6 S=10 AP=2 D=2 | torrent",
+    "Reaper chainfist – strike": "A=5 WS=3 S=14 AP=4 D=6 |",
+    "Reaper chainfist – sweep": "A=15 WS=3 S=9 AP=3 D=2 |"
+   }
+  },
+  "Chaos Cerastus Knight Castigator": {
+   "weapons": {
+    "Castigator bolt cannon": "R=36 A=18 BS=3 S=6 AP=2 D=2 | ignores cover, twin-linked",
+    "Tempest warblade – strike": "A=5 WS=3 S=14 AP=4 D=6 |",
+    "Tempest warblade – sweep": "A=15 WS=3 S=9 AP=3 D=2 |"
+   }
+  }
+ },
+ "detachments": {
+  "Bastions of Tyranny": {
+   "rule": {
+    "text": "Friendly KNIGHT TYRANT units' attacks that target a unit below starting strength have +1 to hit rolls."
+   },
+   "effects": [
+    {
+     "who": [
+      "knight tyrant"
+     ],
+     "fx": "mod hit+1 vs-below-start"
+    }
+   ]
+  },
+  "Helhunt Lance": {
+   "rule": {
+    "sub": [
+     [
+      "two or more friendly WAR DOG models",
+      "one or more friendly WAR DOG models"
+     ],
+     [
+      "Example: Two friendly WAR DOG models are",
+      "Example: One or more friendly WAR DOG models are"
+     ]
+    ]
+   },
+   "effects": [
+    {
+     "who": [
+      "titanic"
+     ],
+     "fx": "aura-self"
+    }
+   ],
+   "stratagems": {
+    "Flush the Quarry": {
+     "text": "WHEN: Start of your Movement phase.\n\nTARGET: One TITANIC CHAOS KNIGHTS unit from your army and up to three friendly WAR DOG units within 9\" of it.\n\nEFFECT: Your WAR DOG units have MOBILE until the end of the phase."
+    },
+    "Merciless Fusillade": {
+     "text": "WHEN: Start of your Shooting phase or the start of the Fight phase.\n\nTARGET: One TITANIC CHAOS KNIGHTS unit from your army and up to two friendly WAR DOG units that have not been selected to shoot or fight this phase.\n\nEFFECT: Select one enemy unit that is an eligible target for each of those units. Until the end of the phase, their attacks that target it have [SUSTAINED HITS 1]."
+    }
+   },
+   "enhancements": {
+    "Aspect of the Beast": {
+     "text": "CHAOS KNIGHTS model only. Aspect of the Beast (Aura): While a friendly WAR DOG unit is within 9\" of this unit, that unit's attacks can re-roll wound rolls of 1.",
+     "fx": [
+      "aura 9 war-dog rr-wound-1s"
+     ]
+    }
+   }
+  },
+  "Houndpack Lance": {
+   "rule": {
+    "text": "In your Command phase, select up to one enemy unit. It is marked prey until the end of the turn. When a friendly WAR DOG unit is selected to attack, its attacks that target a marked prey unit have either [LETHAL HITS] or [SUSTAINED HITS 1].\n\nKEYWORDS\nWhile using this Detachment:\n\n- Your army must include three or more WAR DOG units.\n- WAR DOG units from your army have the BATTLELINE keyword.\n- When mustering your army, select three WAR DOG units. Until the end of the battle they have the CHARACTER keyword and Strategic Commander, so they can take Enhancements and one of them can be your WARLORD."
+   },
+   "effects": [
+    {
+     "who": [
+      "war dog"
+     ],
+     "fx": "mod sus1 vs-marked"
+    },
+    {
+     "who": [
+      "war dog"
+     ],
+     "ab": "Strategic Commander",
+     "abText": "At the start of the battle round, if this model is your WARLORD, gain 1CP."
+    }
+   ],
+   "note": "The app marks the most valuable enemy near your War Dogs each turn and uses Sustained Hits 1."
+  },
+  "Hunting Warpack": {
+   "rule": {
+    "text": "Friendly WAR DOG units have the following ability:\n\nScenting Fear: In your Shooting phase, you can select one visible enemy unit within 24\" of this unit. That unit is scented: it has +3\" detection range.\n\nThis detachment has the WAR DOGS tag and cannot be taken with another WAR DOGS detachment."
+   },
+   "effects": [
+    {
+     "who": [
+      "war dog"
+     ],
+     "fx": "det-mark 24 3"
+    }
+   ]
+  },
+  "Lords of Dread": {
+   "stratagems": {
+    "Claimed for the Dark Gods": {
+     "when": "Your turn – Movement phase",
+     "sub": [
+      [
+       "WHEN: Start of your Command phase\\.",
+       "WHEN: End of your Movement phase."
+      ]
+     ]
+    }
+   }
+  },
+  "Traitoris Lance": {
+   "rule": {
+    "text": "Instead of selecting Dread abilities with the Harbingers of Dread army rule, all Dread abilities are active for your army from the start of the first battle round."
+   },
+   "effects": [
+    {
+     "who": "all",
+     "fx": "ld-aura 12 1"
+    },
+    {
+     "who": "all",
+     "fx": "mod wound+1 vs-shocked"
+    },
+    {
+     "who": "all",
+     "fx": "shroud"
+    }
+   ],
+   "note": "Played out: Deathly Terror, Doom, Darkness and Dominion. Despair, Dismay and Delirium are text only.",
+   "enhancements": {
+    "Malevolent Heraldry": {
+     "text": "CHAOS KNIGHTS model only. While an enemy unit is within 9\" of this unit, that enemy unit has -1 Ld.",
+     "fx": [
+      "ld-aura2 9"
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Harbingers of Dread: Despair, Dismay and Delirium, and picking Dread abilities each round",
+  "Super-heavy Walker: the MOBILE option",
+  "Helhunt Lance: Merciless Fusillade",
+  "Houndpack Lance: Lethal Hits as the alternative to Sustained Hits 1; picking a War Dog as Warlord in the builder"
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "faction": "World Eaters",
+ "units": {
+  "Chaos Rhino": {
+   "abilities": {
+    "Meet Any Challenge": {
+     "text": "In your opponent's Movement phase, when an enemy unit ends a move within 8\" of this model, units embarked within it can make a disembark move using the rapid disembark mode."
+    }
+   }
+  },
+  "Defiler": {
+   "abilities": {
+    "Unleash Wrath": {
+     "text": "At the end of your opponent's Movement phase, select one enemy unit that was set up within 12\" of this model this phase. This model can shoot at it if it is an eligible target, or declare a charge that must end engaged with it."
+    }
+   }
+  }
+ },
+ "detachments": {},
+ "text_only": [
+  "Chaos Rhino: Meet Any Challenge",
+  "Defiler: Unleash Wrath"
+ ]
+}

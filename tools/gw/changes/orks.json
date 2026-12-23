@@ -1,0 +1,34 @@
+{
+ "faction": "Orks",
+ "units": {},
+ "detachments": {
+  "Runt Swarm": {
+   "stratagems": {
+    "Grot Shields": {
+     "sub": [
+      [
+       "EFFECT:[\\s\\S]*$",
+       "EFFECT: At the end of the Hit Rolls step of attacks that target that ORKS INFANTRY unit, your opponent removes hits one at a time, and your GRETCHIN unit suffers one mortal wound for each, until there are no hits left or your GRETCHIN unit is destroyed. Any hits left over carry on as normal."
+      ]
+     ]
+    }
+   }
+  },
+  "Wreckas": {
+   "stratagems": {
+    "Grab It": {
+     "sub": [
+      [
+       "- Your unit is not eligible to declare a charge until",
+       "- Your unit is not eligible to declare a charge or embark within a TRANSPORT until"
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "text_only": [
+  "Runt Swarm: Grot Shields",
+  "Wreckas: Grab It"
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "faction": "Imperial Agents",
+ "units": {},
+ "detachments": {},
+ "text_only": [
+  "Assigned Agents: you can take one or more detachments as normal",
+  "Watch Captain Artemis: CAPTAIN keyword (already in the library)"
+ ]
+}

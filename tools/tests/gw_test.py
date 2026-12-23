@@ -20,6 +20,7 @@ class T(unittest.TestCase):
         self.assertEqual((first['from'], first['to'], later['from'], later['to']), (1, 2, 3, None))
         self.assertEqual(first['sizes'][1], {'squad': '10 models', 'models': 10, 'pts': 1390, 'was': 1370})
         self.assertEqual(r['units']['MIXED SQUAD'][0]['sizes'][0]['models'], 10)
+        self.assertEqual(r['gear'], {'BIG WALKERS': {'Big Gun': 15}})
         self.assertEqual(r['odd'], [])
 
     def test_history(self):
@@ -62,6 +63,18 @@ DETACHMENT ENHANCEMENTS\nPlague Company\nThe Droning\ufffd\ufffd 10 pts\nLEGENDS
         log = ("ORKS - Warboss, Big Mek - Faction Abilities\nAdd 'Strategic Commander'.\n"
                "Lord of Rot - Old Trick Ability\nReplace with the following: 'Tactical Leader: ...'\n")
         self.assertEqual(gw.leaders_from_log(log), (sorted(map(gw.key, ['Warboss', 'Big Mek'])), [[[gw.key('Lord of Rot')], gw.key('Old Trick')]]))
+
+
+    def test_fixes(self):
+        ns = lambda a: type('A', (), {'app': str(a)})
+        with tempfile.TemporaryDirectory() as d:
+            app = pathlib.Path(d) / 'app.html'
+            app.write_text('x\nconst GW_FIX = {};\ny\n', encoding='utf-8')
+            gw.cmd_fixes(ns(app))
+            line = app.read_text(encoding='utf-8').split('\n')[1]
+            data = json.loads(line[len('const GW_FIX = '):-1])
+            self.assertGreaterEqual(len(data), 19)
+            self.assertEqual(data["space-marines"]['u']['outrider squad']['w']['twin bolt rifle']['s'], {'skill': 3})
 
 
 unittest.main()
