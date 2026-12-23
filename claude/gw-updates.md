@@ -101,3 +101,9 @@ All 187 remaining entries of the update log, 19 factions. Data in `tools/gw/chan
 - tyranids: Untrammelled Ferocity: only the Movement phase use is played out.
 - world-eaters: Chaos Rhino: Meet Any Challenge; Defiler: Unleash Wrath.
 - Not in our library, so nothing to change: heavy wraithcannon on the Wraithknight with Ghostglaive, the Acolyte Leader's bio-weapons, the Winged Hive Tyrant's gun options, the Auxiliary Cadre's stratagems.
+
+**Balance of the second part**
+- Combat Patrol: 920 games on the same seeds, every result identical.
+- Full size: 100 random 1,000 pt armies from 25 factions, 190 finished games on each version with the same armies and seeds (about 15 per faction, so a faction can move 15 to 20 points by chance). Largest swings: Drukhari 40% to 20%, Daemons 43% to 57%, Grey Knights 57% to 43%, Astra Militarum 47% to 60%, Black Templars 33% to 20%. Nothing newly at 0% or 100%. T'au won 0 of 13 both before and after: that is older than this update and needs its own look.
+- Knights bigger than War Dogs and Armigers were tested rule by rule, not in these games: the army generator leaves Titanic units out.
+- 9 games on the two versions together (7 old, 2 new) hit the 3-minute limit in the AI's charge search, a known slow spot.
