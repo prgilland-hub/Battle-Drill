@@ -103,27 +103,49 @@ All 187 remaining entries of the update log, 19 factions. Data in `tools/gw/chan
 - Wargear prices: 156, see above.
 - 26 redrawn Event Companion maps. Terrain is placed to about half an inch. An objective that spans two touching footprints counts for one of them, as in the earlier maps. On Priority Assets (mirror) A the two outer objectives carry the central symbol in GW's picture; the app treats them as expansion objectives, as on maps B and C.
 
-**Text only: shown in the app, not played out**
-- adeptus-custodes: Lions of the Emperor: Unleash the Lions.
-- aeldari: Battle Focus: Star Engines is D6+1" again (full games do not play Battle Focus); Devoted of Ynnead: Lethal Intent's 7" move and Parting the Veil at 1CP; Starfangs: Hallucinogen Grenades; Starweaver: Acrobatic Escape; Wave Serpent: transport wording.
-- astra-militarum: Commissar Yarrick: Counterstrategist and Decisive Command; Leader section: a destroyed Bodyguard's leaders (wording only).
-- chaos-knights: Harbingers of Dread: Despair, Dismay and Delirium, and picking Dread abilities each round; Super-heavy Walker: the MOBILE option; Helhunt Lance: Merciless Fusillade; Houndpack Lance: Lethal Hits as the alternative to Sustained Hits 1; picking a War Dog as Warlord in the builder.
-- chaos-space-marines: Deceptors: Scrambled Coordinates and Soul Link; Fellhammer Siege-host: Siegecraft.
-- drukhari: Power from Pain: 2 Pain tokens at the start of the battle (full games do not play Pain tokens); Kabalite Cartel: Double-Cross.
-- genestealer-cults: Cult Ambush: new Resurgence points table and reserves wording (full games do not play Cult Ambush); Achilles Ridgerunners: Spotter's +6" detection range.
-- imperial-agents: Assigned Agents: you can take one or more detachments as normal; Watch Captain Artemis: CAPTAIN keyword (already in the library).
-- imperial-knights: Code Chivalric: 1CP when your Oath is fulfilled, 2CP if you rolled for it (the app does not play Code Chivalric); Super-heavy Walker: the MOBILE option; Canis Rex: Using Sir Hekhtur.
-- leagues-of-votann: Hearthfyre Arsenal: Yield Points and what they buy, and First Concern; Persecution Prospect: Dispersed Formation and Writ of Acquisition.
-- orks: Runt Swarm: Grot Shields; Wreckas: Grab It.
-- space-marines: Lion El'Jonson: the once-per-battle 3+ invulnerable save, and Lone Operative near Infantry; Wolf-Touched: +2" Move and WULFEN; Hunting Hounds, High King of Fenris; Deathwatch Support: the limits on Deathwatch allies; Shadowmark Talon: Unparalleled Tactician.
-- tau-empire: Auxiliary Cadre: Localised Stealth Projectors, Alien Expertise; Kauyon: Photon Grenades.
-- thousand-sons: Grand Coven: Umbralefic Crystal.
-- tyranids: Untrammelled Ferocity: only the Movement phase use is played out.
-- world-eaters: Chaos Rhino: Meet Any Challenge; Defiler: Unleash Wrath.
-- Not in our library, so nothing to change: heavy wraithcannon on the Wraithknight with Ghostglaive, the Acolyte Leader's bio-weapons, the Winged Hive Tyrant's gun options, the Auxiliary Cadre's stratagems.
+The rules this part left as text only are played out in the third part, below.
+
+Not in our library, so nothing to change: heavy wraithcannon on the Wraithknight with Ghostglaive, the Acolyte Leader's bio-weapons, the Winged Hive Tyrant's gun options, the Auxiliary Cadre's stratagems.
 
 **Balance of the second part**
 - Combat Patrol: 920 games on the same seeds, every result identical.
 - Full size: 100 random 1,000 pt armies from 25 factions, 190 finished games on each version with the same armies and seeds (about 15 per faction, so a faction can move 15 to 20 points by chance). Largest swings: Drukhari 40% to 20%, Daemons 43% to 57%, Grey Knights 57% to 43%, Astra Militarum 47% to 60%, Black Templars 33% to 20%. Nothing newly at 0% or 100%. T'au won 0 of 13 both before and after: that is older than this update and needs its own look.
 - Knights bigger than War Dogs and Armigers were tested rule by rule, not in these games: the army generator leaves Titanic units out.
 - 9 games on the two versions together (7 old, 2 new) hit the 3-minute limit in the AI's charge search, a known slow spot.
+
+### v1.7, third part: the rules that were text only
+
+Test: `tools/tests/gw-rules3.js` (one group of checks per rule). The code is one block in `app.html`: "GAMES WORKSHOP RULES UPDATE 1.7, third part". Full games only: Combat Patrol keeps its own army rules.
+
+You get buttons in your own turn and questions in the AI's turn. The AI decides for itself. In a hot-seat game the player who is not taking the turn has these optional reactions made for them.
+
+**Army rules**
+- **Battle Focus** (Aeldari): 2, 4 or 6 tokens a round by battle size, all six Agile Manoeuvres, Star Engines at D6+1".
+- **Power from Pain** (Drukhari): 2 tokens to start, the four ways to gain them, and every (Pain) ability in the library. Hit, wound and other bonuses that used to be always on now cost a token (Kabalite Warriors).
+- **Cult Ambush** (Genestealer Cults): 6, 10 or 14 Resurgence points, markers more than 8" from the enemy, units that come back. The app places the marker for you.
+- **Code Chivalric** (Imperial Knights): choose or roll your Oath in round 1, 1 CP when it is done, 2 CP if you rolled. The Quality applies from the start of the battle.
+- **Harbingers of Dread** (Chaos Knights): one Dread ability of your choice or two at random in rounds 1, 2 and 4; all six for the Traitoris Lance.
+- **Super-heavy Walker**: MOBILE for one move, with the D6 afterwards.
+- **Yield Points** (Leagues of Votann): both postures, and what the Hearthfyre Arsenal adds and buys.
+
+**Detachments**: Unleash the Lions, Lethal Intent, Parting the Veil, Merciless Fusillade, Marked Prey (Lethal Hits or Sustained Hits 1, whichever is better for each attack), Scrambled Coordinates, Soul Link, Siegecraft, Double-Cross, First Concern, Dispersed Formation, Writ of Acquisition, Grot Shields, Grab It, Into Darkness and Unparalleled Tactician, Localised Stealth Projectors, Photon Grenades, Umbralefic Crystal, Untrammelled Ferocity in both phases. In the builder: a War Dog can be the Houndpack Lance's Warlord, and Deathwatch Support has its limits.
+
+**Datasheets**: Hallucinogen Grenades, Acrobatic Escape, Yarrick (Counterstrategist, Decisive Command), Spotter, Canis Rex and Sir Hekhtur, the Lion's 3+ save and Lone Operative, Wolf-Touched, Hunting Hounds, High King of Fenris, Meet Any Challenge, Unleash Wrath.
+
+**Still not played out**
+- Auxiliary Cadre: Alien Expertise is a stratagem, and our library holds this detachment without its stratagems.
+- Nothing to play out: Wave Serpent and Leader wording, Assigned Agents, Artemis' CAPTAIN keyword (already in the library).
+
+**Our reading, where GW's text leaves room**
+- Grot Shields: GW's errata says left over hits carry on when the Gretchin are destroyed, one of its FAQs says that weapon's attacks end. The app follows the errata.
+- The AI marks Scrambled Coordinates, Siegecraft and similar cards by a simple estimate of the threat, so it will not always pick the unit you would.
+
+**Two older bugs fixed on the way**
+- Any unit that Advanced could shoot with every weapon, not only [ASSAULT] ones: two functions in the app had the same name, and the wrong one was asked. This one also changes Combat Patrol.
+- Hunting Hounds had stopped working when the second part changed its wording.
+
+**Balance of the third part** (measured before PR #50 was merged in)
+- Combat Patrol, 23 patrols x 40 games, same seeds. The new rules alone: all 920 results identical. With the Advance bug fixed: Maggot Lords average 48.9% to 46.6%. Largest swings: Vow-Sworn 44% to 30%, Amonhotekh's Guard 58% to 44%, Frenzied Reavers 56% to 42%, Gilded Blades 40% to 28%. The extremes are still Vengeful Brethren (8% to 5%) and Claw of Ascension (91% to 89%).
+- Full size, 197 finished pairs of games with the same armies and seeds (about 16 per faction, so 15 to 20 points can be chance). Drukhari 20% to 37%, Imperial Knights 50% to 62%, Chaos Knights 56% to 62%, Genestealer Cults 41% to 38%, Aeldari 31% to 31%, Leagues of Votann 94% to 94%. Largest swings: Black Templars 19% to 44%, Daemons 53% to 33%, Death Guard 81% to 62%. T'au still win none.
+- After those games the AI's threat estimate for Siegecraft, Photon Grenades and Unleash Wrath was corrected (it always came out as 0, so it never used the first and rarely the others). 12 more themed games finished cleanly with it.
+- 40 themed games (one or two per detachment above, with Titanic Knights): 38 finished without an error, 2 hit the time limit in the AI's charge search, the slow spot that was already known. The computer used most of the new rules in them. The ones it had no occasion for were only checked in the test.

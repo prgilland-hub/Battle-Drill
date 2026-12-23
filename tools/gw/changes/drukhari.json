@@ -1,6 +1,211 @@
 {
  "faction": "Drukhari",
- "units": {},
+ "units": {
+  "Beastmaster": {
+   "abilities": {
+    "Goaded Savagery": {
+     "fx": [
+      "pain-emp fight",
+      "mod rr-hit-all melee emp",
+      "mod rr-wound-all melee emp"
+     ]
+    }
+   }
+  },
+  "Drazhar": {
+   "abilities": {
+    "Master of Blades": {
+     "fx": [
+      "pain-emp fight",
+      "mod wound+1 melee emp"
+     ]
+    }
+   }
+  },
+  "Urien Rakarth": {
+   "abilities": {
+    "Sculptor of Torments": {
+     "fx": [
+      "pain-emp fight",
+      "mod wound+1 melee emp"
+     ]
+    }
+   }
+  },
+  "Hand of the Archon": {
+   "abilities": {
+    "Assassins' Poisons": {
+     "fx": [
+      "pain-emp both",
+      "mod lethal emp nwn:blast_pistol nwn:blaster nwn:dark_lance",
+      "mod prec emp nwn:blast_pistol nwn:blaster nwn:dark_lance"
+     ]
+    }
+   }
+  },
+  "Hellions": {
+   "abilities": {
+    "Battlefield Butchery": {
+     "fx": [
+      "pain-emp fight",
+      "mod a+1 melee emp",
+      "mod s+1 melee emp"
+     ]
+    }
+   }
+  },
+  "Incubi": {
+   "abilities": {
+    "Decapitating Strikes": {
+     "fx": [
+      "pain-emp fight",
+      "mod dev melee emp vs-infantry"
+     ]
+    }
+   }
+  },
+  "Kabalite Warriors": {
+   "abilities": {
+    "Sadistic Raiders": {
+     "fx": [
+      "pain-emp both",
+      "mod rr-wound-1s emp",
+      "mod rr-wound-all emp vs-objective"
+     ]
+    }
+   }
+  },
+  "Lelith Hesperax": {
+   "abilities": {
+    "Brides of Death": {
+     "fx": [
+      "pain-emp fight",
+      "mod s+1 melee emp",
+      "mod ap+1 melee emp"
+     ]
+    }
+   }
+  },
+  "Raven Strike Fighter": {
+   "abilities": {
+    "Shredding Fire": {
+     "fx": [
+      "pain-emp shoot",
+      "mod ap+1 ranged emp"
+     ]
+    }
+   }
+  },
+  "Reaper": {
+   "abilities": {
+    "Electromagentic Cascade": {
+     "fx": [
+      "pain-emp shoot",
+      "mod sus2 ranged emp vs-veh",
+      "mod sus1 ranged emp vs-not-veh"
+     ]
+    }
+   }
+  },
+  "Grotesques": {
+   "abilities": {
+    "Macro-steroids": {
+     "fx": [
+      "pain-emp fight",
+      "mod lethal melee emp"
+     ]
+    }
+   }
+  },
+  "Lady Malys": {
+   "abilities": {
+    "Archon of the Poisoned Tongue": {
+     "fx": [
+      "pain-emp both"
+     ]
+    }
+   }
+  },
+  "Court of the Archon": {
+   "abilities": {
+    "Deadly Retinue": {
+     "fx": [
+      "pain-emp shoot",
+      "mod lethal melee emp",
+      "mod ignore-cover ranged emp"
+     ]
+    }
+   }
+  },
+  "Cronos": {
+   "abilities": {
+    "Pain Parasite": {
+     "fx": [
+      "pain-emp both"
+     ]
+    },
+    "Pain Engine": {
+     "fx": [
+      "ca-pain-engine-aura"
+     ]
+    }
+   }
+  },
+  "Ravager": {
+   "abilities": {
+    "Agonising Suppression": {
+     "fx": [
+      "pain-emp shoot",
+      "gw-suppress emp"
+     ]
+    }
+   }
+  },
+  "Razorwing Jetfighter": {
+   "abilities": {
+    "Nowhere to Run": {
+     "fx": [
+      "pain-emp shoot"
+     ]
+    }
+   }
+  },
+  "Voidraven Bomber": {
+   "abilities": {
+    "Nowhere to Hide": {
+     "fx": [
+      "pain-emp shoot"
+     ]
+    }
+   }
+  },
+  "Tantalus": {
+   "abilities": {
+    "Engine of Destruction": {
+     "fx": [
+      "pain-emp shoot"
+     ]
+    }
+   }
+  },
+  "Wracks": {
+   "abilities": {
+    "Experimental Enhancements": {
+     "fx": [
+      "pain-emp fight"
+     ]
+    }
+   }
+  },
+  "*": {
+   "add_abilities": [
+    {
+     "name": "Power from Pain",
+     "text": "Army rule. You start the battle with 2 Pain tokens and gain 1 in each of your Command phases, 1 each time an enemy unit is destroyed and 1 each time an enemy unit fails a battle-shock test. Spend them to Empower units through their own (Pain) abilities."
+    }
+   ]
+  }
+ },
  "detachments": {
   "Exhibition of Slaughter": {
    "rule": {
@@ -119,8 +324,5 @@
    }
   }
  },
- "text_only": [
-  "Power from Pain: 2 Pain tokens at the start of the battle (full games do not play Pain tokens)",
-  "Kabalite Cartel: Double-Cross"
- ]
+ "text_only": []
 }

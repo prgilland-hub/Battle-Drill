@@ -169,7 +169,7 @@
      "who": [
       "war dog"
      ],
-     "fx": "mod sus1 vs-marked"
+     "fx": "mod prey vs-marked"
     },
     {
      "who": [
@@ -179,7 +179,7 @@
      "abText": "At the start of the battle round, if this model is your WARLORD, gain 1CP."
     }
    ],
-   "note": "The app marks the most valuable enemy near your War Dogs each turn and uses Sustained Hits 1."
+   "note": "The app marks the most valuable enemy near your War Dogs each turn (you can change the target in your Command phase). Each attack uses Lethal Hits or Sustained Hits 1, whichever is better against that target."
   },
   "Hunting Warpack": {
    "rule": {
@@ -211,21 +211,8 @@
    "rule": {
     "text": "Instead of selecting Dread abilities with the Harbingers of Dread army rule, all Dread abilities are active for your army from the start of the first battle round."
    },
-   "effects": [
-    {
-     "who": "all",
-     "fx": "ld-aura 12 1"
-    },
-    {
-     "who": "all",
-     "fx": "mod wound+1 vs-shocked"
-    },
-    {
-     "who": "all",
-     "fx": "shroud"
-    }
-   ],
-   "note": "Played out: Deathly Terror, Doom, Darkness and Dominion. Despair, Dismay and Delirium are text only.",
+   "effects": [],
+   "note": "Played out: all six Dread abilities are active from the first battle round.",
    "enhancements": {
     "Malevolent Heraldry": {
      "text": "CHAOS KNIGHTS model only. While an enemy unit is within 9\" of this unit, that enemy unit has -1 Ld.",
@@ -236,10 +223,5 @@
    }
   }
  },
- "text_only": [
-  "Harbingers of Dread: Despair, Dismay and Delirium, and picking Dread abilities each round",
-  "Super-heavy Walker: the MOBILE option",
-  "Helhunt Lance: Merciless Fusillade",
-  "Houndpack Lance: Lethal Hits as the alternative to Sustained Hits 1; picking a War Dog as Warlord in the builder"
- ]
+ "text_only": []
 }
