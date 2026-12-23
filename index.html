@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.23-2136';
+  const VERSION = '2026.12.23-2238';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -5260,7 +5260,14 @@ amRule(/^while a friendly necrons unit \(excluding monster and titanic units\) i
 amRule(/^each time a model in this unit makes a ranged attack that targets a unit within 12", you can ignore any or all modifiers/, ['mod ignore-mods ranged within-12']);
 amRule(/^while this model is leading a unit, add 1" to the move characteristic of models in that unit/, ['move+1-led']);
 amRule(/^while a friendly necrons unit \(excluding monster units\) is within 6" of this unit.s szarekh model, each time a model in that unit makes an attack, re-roll a hit roll of 1 and re-roll a wound roll of 1/, ['aura 6 faction-nomonster rr-hit-1s', 'aura 6 faction-nomonster rr-wound-1s']);
-amRule(/^while a friendly necrons unit is within 6" of this unit.s szarekh model, add 2" to the move characteristic/, ['nc-march']);
+amRule(/^while a friendly necrons unit (?:\(excluding monster units\) )?is within 6" of this unit.s szarekh model, add 2" to the move characteristic/, ['nc-march']);
+/* leaders that give the unit they lead a set Move: Sorcerer on Steed of Slaanesh (14"), Lord on Juggernaut (10"; his terrain clause adds nothing, the units he leads are Infantry) */
+amRule(/^while this model is leading a unit, change the move characteristic of models in that unit to (\d+)"/, m => [`move-set-led ${m[1]}`]);
+amRule(/^while this model is leading a unit, models in that unit have a move characteristic of (\d+)" and each time a model in that unit makes a normal, advance, fall back or charge move, it can move horizontally through terrain features/, m => [`move-set-led ${m[1]}`]);
+/* shooting that slows the unit it hits: slow-hit <inf|nomv> <adv|noadv: also -2 to Advance rolls> <D6 needed, 0 = none> <one|each unit hit> <weapon|-> */
+amRule(/^in your shooting phase, after this (?:model|unit) has shot, (?:select one (?:enemy )?(infantry )?unit (\(excluding monsters and vehicles\) )?hit by one or more of those attacks|if an enemy (infantry) unit was hit by one or more (?:of those attacks|attacks made by this unit's thunderfire cannon))( made with (?:its|a) [a-z ]+?)?(?: this phase)?(, and roll one d6\. on a 4\+)?[,.] until the (?:start of your next turn|end of your opponent.s next turn), that (?:enemy )?unit is [a-z -]+\. while a unit is [a-z -]+, subtract 2"? from (?:its|that unit's) move characteristic,? and subtract 2 from (advance and )?charge rolls/,
+  m => m[1] || m[2] || m[3] ? [`slow-hit ${m[2] ? 'nomv' : 'inf'} ${m[6] ? 'adv' : 'noadv'} ${m[5] ? 4 : 0} ${m[3] ? 'each' : 'one'} ${(m[4] ? m[4].replace(/^ made with (?:its|a) /, '') : /thunderfire cannon/.test(m[0]) ? 'thunderfire cannon' : '-').replace(/ /g, '_')}`] : []);
+amRule(/^in your movement phase, you can select one enemy unit within 18" of and visible to this model\. until the start of your next movement phase that enemy unit is pinned/, ['pin-move 18']);
 amRule(/^each time an attack targets this model, if the strength characteristic of that attack is greater than this model.s toughness characteristic, subtract 1 from the wound roll/, ['nc-shield']);
 amRule(/^while a friendly necrons unit is within 6" of this model, add 1 to the objective control characteristic of models in that unit/, ['nc-carrier']);
 amRule(/^in your shooting phase, after this model has shot, select one enemy unit hit by one or more of those attacks\. until the end of the phase, that unit cannot have the benefit of cover/, ['nc-relay']);
@@ -5500,7 +5507,7 @@ function autoMods(name, text) {
   amRule(new RegExp(L + 'you can re-roll advance rolls made for that unit\\.?$'), ['reroll-advance']);
   amRule(new RegExp(L + 'models in that unit have the fights first ability\\.?$'), ['grant-ff']);
   amRule(new RegExp(L + 'improve the leadership and objective control characteristics of models in that unit by 1\\.?$'), ['oc+1']);
-  amRule(new RegExp(L + 'add 1 to the move characteristic of models in that unit and you can re-roll advance rolls made for that unit\\.?$'), ['reroll-advance']);
+  amRule(new RegExp(L + 'add 1 to the move characteristic of models in that unit and you can re-roll advance rolls made for that unit\\.?$'), ['reroll-advance', 'move+1-led']);
   /* batches 67-74: the model's own attacks against named target types */
   amRule(new RegExp('^each time this model makes (an|a ranged|a melee) attack that targets (?:a|an) ' + vsRe + ' unit, add 1 to the wound roll\\.?$'), m => ['mod wound+1' + scOf(m[1]) + ' ' + VS[m[2]] + ' self']);
   amRule(new RegExp('^each time this model makes (an|a ranged|a melee) attack that targets (?:a|an) ' + vsRe + ' unit, you can re-roll the damage roll\\.?$'), m => ['mod rr-dmg' + scOf(m[1]) + ' ' + VS[m[2]] + ' self']);
@@ -7259,6 +7266,7 @@ async function attack(u, w, t, shooting, cover, snap) {
   for (const rf of diedL) { t.leader = rf; log(`${rf.name} is slain.`, t.side); queueRevenant(t, 'leader'); dgLeaderSlain(t); }
   try { rr2AfterAttack(u, w, t, shooting, st); } catch (e) { }
   gwAfterAttack(u, w, t, shooting, st);
+  slowAfterAttack(u, w, t, shooting, st);
   dgAfterAttack(u, w, t, shooting, st, killed, before);
   dgAfterAttack2(u, w, t, shooting, st, killed, before, leaderDied);
   smAfterAttack(u, w, t, shooting, st);
@@ -7301,6 +7309,10 @@ function iconExcessEnd() {
   if (G.phase === 'movement') for (const u of G.units.filter(x => x.alive && x.placed && !x.reserve && x.side === G.active && hasFx(x, 'drone-harass'))) {
     const t = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && edge(u, e) <= 12).sort((a, b) => b.W * totalModels(b) - a.W * totalModels(a))[0];
     if (t) { log(`Drone Harassment Tactics: ${t.name} must take a Battle-shock test.`, u.side); btShockTest(t, 'Drone Harassment Tactics', 0); }
+  }
+  if (G.phase === 'movement') for (const u of G.units.filter(x => x.alive && x.placed && !x.reserve && x.side === G.active && hasFx(x, 'pin-move'))) {   /* the game picks the target: the visible unit with the most wounds in range that is not slowed already */
+    const f = fxGet(u, 'pin-move')[0], t = aliveSide(other(u.side)).filter(e => e.placed && !e.reserve && !(e.pinnedUntil > G.turnNo) && edge(u, e) <= +f.t[1] && visible(u, e)).sort((a, b) => b.W * totalModels(b) - a.W * totalModels(a))[0];
+    if (t) { t.pinnedUntil = G.turnNo + 1; log(`${f.a.name}: ${t.name} is pinned (-2" Move and -2 to Charge rolls) until the start of ${u.side === 'player' ? 'your' : "the AI's"} next Movement phase.`, u.side); }
   }
   for (const u of G.units.filter(x => !x.alive && hasFx(x, 'revive') && !x.reviveUsed && x.diedPh === G.phaseNo && !x.fled)) {
     u.reviveUsed = true; const r = d6(), k = fxGet(u, 'revive')[0].t[1];
@@ -11598,10 +11610,11 @@ const dgSvWorse = t => hasPlague(t, 'rattlejoint') ? 1 : 0;
 const smStoic = t => (typeof G !== 'undefined' && G && G.units && enhHolder(t, /stoic defender/i) === 'leader' && leaderUp(t) && OBJ.some(o => objIn(t, o) && controller(o) === t.side)) ? 6 : 7;
 const scab = u => hasPlague(u, 'scabrous') ? 1 : 0;
 function moveOf(u) {
-  let m = u.M - scab(u) + ((u.dg && u.dg.mvPlus) || 0) - ((G && u.smashedUntil && G.turnNo <= u.smashedUntil) ? 2 : 0) - ((G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) + (G && G.pb && asIs(u) ? ((isRighteous(u) ? 1 : 0) + (asVow(u.side, 'path') && has(u, 'penitent') ? 3 : 0) + (asRelic(u, 'fiery-heart') ? 2 : 0)) : 0);
+  const ms = G && ledFx(u, 'move-set-led')[0];   /* a set Move replaces the datasheet value first, then the bonuses and penalties apply (core rules 02.02.01) */
+  let m = (ms ? +ms.t[1] : u.M) - scab(u) + ((u.dg && u.dg.mvPlus) || 0) - ((G && u.smashedUntil && G.turnNo <= u.smashedUntil) ? 2 : 0) - ((G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) + (G && G.pb && asIs(u) ? ((isRighteous(u) ? 1 : 0) + (asVow(u.side, 'path') && has(u, 'penitent') ? 3 : 0) + (asRelic(u, 'fiery-heart') ? 2 : 0)) : 0);
   if (dgFaction(u.side) && enhHolder(u, /vile vigour/i)) m += 1;
   if (u.dgt && u.dgt.hunger) m += 1;
-  if (dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u)) m += 1;
+  if (dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u) && !ledFx(u, 'move+1-led').length) m += 1; /* the datasheet text usually maps to move+1-led below: count it once */
   if (nearAb(u, /^deluge of nurgle/i, 6, true)) m -= 2;
   if (enfeebled(u)) m -= 2;
   if (G && u.flickerTurn === G.turnNo) m = Math.max(m, 24);
@@ -11611,8 +11624,7 @@ function moveOf(u) {
   if (tsSnared(u)) m -= 2;
   m += caMove(u);
   if (tsFlux(u)) m += 2;
-  if (G && u.side) { m += ledFx(u, 'move+1-led').length; if (u.faction === 'Necrons' && aliveSide(u.side).some(v => v !== u && hasFx(v, 'nc-march') && edge(u, v) <= 6)) m += 2; }
-  { const ms = G && ledFx(u, 'move-set-led')[0]; if (ms) m = Math.max(m, +ms.t[1]); }
+  if (G && u.side) { m += ledFx(u, 'move+1-led').length; if (u.faction === 'Necrons' && !has(u, 'monster') && aliveSide(u.side).some(v => v !== u && hasFx(v, 'nc-march') && edge(u, v) <= 6)) m += 2; }
   return Math.max(0, m);
 }
 function ocOf(u, base, isLeader) {
@@ -11648,6 +11660,22 @@ function dgShockMod(u) {
   return m;
 }
 /* ---- attack modifiers ---- */
+/* shooting that slows the unit it hits (slow-hit): -2" Move, -2 to Charge rolls and, for some, -2 to Advance rolls, through the opponent's next turn */
+function slowAfterAttack(u, w, t, shooting, st) {
+  if (!shooting || !(st.hits > 0) || !t.alive || (t.models <= 0 && !leaderUp(t)) || u.side !== G.active) return;
+  for (const x of fxGet(u, 'slow-hit')) {
+    const [, who, adv, need, one, wpn] = x.t, k = x.a.name;
+    if (x.src === 'leader' && (!w.leader || (w.lid || 0) !== x.lid)) continue;
+    if (wpn !== '-' && !String(w.name || '').toLowerCase().includes(wpn.replace(/_/g, ' '))) continue;
+    if (who === 'inf' ? !has(t, 'infantry') : isMV(t)) continue;
+    const nm = k.replace(/ \(.*$/, ''), was = u.slowPh && u.slowPh.ph === G.phaseNo && u.slowPh.k === k ? u.slowPh.ids : [];
+    if (was.includes(t.id) || (one === 'one' && was.length)) continue;
+    u.slowPh = { ph: G.phaseNo, k, ids: was.concat(t.id) };
+    if (+need) { const r = d6(); if (r < +need) { log(`${nm}: rolled ${r} against ${t.name}, needs ${need}+: no effect.`, u.side); continue; } }
+    if (adv === 'adv') t.shakenTurn = G.turnNo || 0; else t.pinnedUntil = (G.turnNo || 0) + 1;
+    log(`${nm}: ${t.name} is slowed (-2" Move, -2 to ${adv === 'adv' ? 'Advance and ' : ''}Charge rolls) until the end of ${u.side === 'player' ? "the opponent's" : 'your'} next turn.`, u.side);
+  }
+}
 function dgAttackMods(u, w, t, shooting) {
   const r = { hit: 0, wound: 0, s: 0, a: 0, ap: 0, d: 0, skill: 0, rrA: false, ignoreMods: false, precision: false, rrDmg: false, forged: false, budget: { wrath: 0, hit: 0, wound: 0, dmg: 0 }, lethal: false, rrHit: 'none', rrWound: 'none', dev: false, crit: 6, noCover: false, cover: false, sus: 0, notes: [] };
   const N = rrNoter(r);
@@ -24067,7 +24095,7 @@ function schBasics(lib) {
 function schBasicLesson(lib) {
   const rngs = (lib.ranged || []).map(w => +w.range || 0), far = rngs.length ? Math.max.apply(null, rngs) : 0;
   const d = far ? Math.max(5, Math.min(12, far - 3)) : 8;
-  const steps = [{ text: `Move: select the unit, press Move and place it ahead. It can go up to ${lib.M}" (edge to edge).`, hint: 'Click the unit, then Move, then click on the board.', done: c => Math.hypot(c.me.x - c.G.school.spec.x, c.me.y - c.G.school.spec.y) >= 1 }];
+  const steps = [{ text: `Move: select the unit, press Move and place it ahead. Its Move is ${lib.M}" (edge to edge); the move button shows the total with any bonuses, such as a leader ability.`, hint: 'Click the unit, then Move, then click on the board.', done: c => Math.hypot(c.me.x - c.G.school.spec.x, c.me.y - c.G.school.spec.y) >= 1 }];
   if (far) steps.push({ text: `Shoot: your longest weapon reaches ${far}". Target the Tactical Squad, then read the log line by line: attacks, hits, wounds, saves, damage.`, hint: 'In the Shooting phase select the unit and the enemy. If nothing is in range, move closer first.', done: c => c.shot });
   steps.push({ text: `Defend: end your turn and let the Tactical Squad shoot back. Look for your unit's ${lib.Sv}+ save${lib.inv ? ' and ' + lib.inv + '+ invulnerable' : ''} in the log.`, hint: 'Use End until the enemy phases run.', done: c => c.S.volleys >= 1 });
   steps.push({ text: 'Fight: charge the squad (12" or less) and fight. Compare the melee weapon\'s attacks and skill to what you read earlier.', hint: 'Charge phase, then Fight phase.', done: c => c.meleed });
