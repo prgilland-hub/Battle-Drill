@@ -1,0 +1,316 @@
+{
+ "rules_version": "1.7",
+ "documents": {
+  "site-core-rules": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/core-rules",
+   "sha256": "fdcdae1d5fe521abeb49d0d5dfc5a26b3cb4990c62302b0611a882902ac124f4"
+  },
+  "site-update-log": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/update-log",
+   "sha256": "f879b2b14e3e4601ea740f3e7351e4f7a4abcca2bdd3032fd8ea97f3295e4691"
+  },
+  "site-adepta-sororitas": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/adepta-sororitas",
+   "sha256": "cc5907272f906bbf6f86ca632c68ac66e7060e5202c39254dd3be6db6f649c3f"
+  },
+  "site-adeptus-custodes": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/adeptus-custodes",
+   "sha256": "99b75fce1d1295f48cdeb30e18d3191a58c41dc4ede83736fadb169a31d33ed3"
+  },
+  "site-adeptus-mechanicus": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/adeptus-mechanicus",
+   "sha256": "07ee2c03769ef4f7a1c042856b0bf0521e990ac0e62d605cafe04a83888208ba"
+  },
+  "site-aeldari": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/aeldari",
+   "sha256": "6e163575606d1a73f42f4468627a91d0ef497c4e6b4e7c7f36f73c6a6dc1319d"
+  },
+  "site-astra-militarum": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/astra-militarum",
+   "sha256": "3742719092d907dfbed6d7addf565f6aeacff835c6e31b30bc78bc434744921e"
+  },
+  "site-black-templars": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/black-templars",
+   "sha256": "82937917b3d0445beaa875091022f0fcf4da0a4481a8891120260e248db1d7f0"
+  },
+  "site-blood-angels": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/blood-angels",
+   "sha256": "7435da3d366dc2135edeaf97efcab886c91952af76d3f9a0a198a38a616faf3e"
+  },
+  "site-chaos-daemons": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/chaos-daemons",
+   "sha256": "5a2b63277dfc09904358b5116d816b48b0b9a2b3abfd40860dd7a1778100de54"
+  },
+  "site-chaos-knights": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/chaos-knights",
+   "sha256": "93567dc6080ede9651d680f5d0fadb70befd86359ed63fce5681e6cdd61b6724"
+  },
+  "site-chaos-space-marines": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/chaos-space-marines",
+   "sha256": "8388cc2145b16fc4581588c8c046f7c860d64c1cf009452aa6b56e6aa21f2896"
+  },
+  "site-chaos-titan-legions": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/chaos-titan-legions",
+   "sha256": "0b0b2f1d60ff1077959dc02940fa191cf48e64b508078a9ff34943fdff534f59"
+  },
+  "site-dark-angels": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/dark-angels",
+   "sha256": "77ffc05537f17d4437d32914e15d8c95c542e14e022bc43d2f41f945e3b334e9"
+  },
+  "site-death-guard": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/death-guard",
+   "sha256": "4999c95714519fcc3c88e6f7e9f258d62f76bfca038bb075012cd763ce720957"
+  },
+  "site-deathwatch": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/deathwatch",
+   "sha256": "4fb9966fb062c47502cdcda15c4fab145edcf1854e10ba0ef981ffc53249f710"
+  },
+  "site-drukhari": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/drukhari",
+   "sha256": "9379499c09c4453f9a7e25730a42f508b58c45799d155dabab23b5c214085d24"
+  },
+  "site-emperors-children": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/emperors-children",
+   "sha256": "ba5e96e3b2836acde2071b9715ef2092a66cd1d1126f0c7788f34703ff92e2eb"
+  },
+  "site-genestealer-cults": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/genestealer-cults",
+   "sha256": "b2a28814c77e68483bfff58860cc40cc4450f04f3b22b21fda3f6680da933d16"
+  },
+  "site-grey-knights": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/grey-knights",
+   "sha256": "dd40129b82a1c43e18f83f0f5c877bf3223de7ce6444803fc05e329b3fed1081"
+  },
+  "site-imperial-agents": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/imperial-agents",
+   "sha256": "65893218f5fbf10b25b95397e0227c1e77d1c6fb23e31fe1dee698f944d4899d"
+  },
+  "site-imperial-knights": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/imperial-knights",
+   "sha256": "ba89939c481571645685b9b95e714691bf06e83b4ad454b92b4abf0898724078"
+  },
+  "site-leagues-of-votann": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/leagues-of-votann",
+   "sha256": "b1931e78e76be3077e9ad149b18e190c376636059d33df361633aee7cb3c3ba0"
+  },
+  "site-necrons": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/necrons",
+   "sha256": "7089913f57afe68bcac340f9f745eb9409c6b212ec6dd459f7264d58abb975f8"
+  },
+  "site-orks": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/orks",
+   "sha256": "58a47fdea077bd4f790a6585bf26943050bdc510ed76142a6a17ce307149a038"
+  },
+  "site-space-marines": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/space-marines",
+   "sha256": "1723f970b9d7b03c61126118453c333f72a396ca25004f7db474bb98748f8f67"
+  },
+  "site-space-wolves": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/space-wolves",
+   "sha256": "eb9aced1699fb3e494e1aecb91e0cdfde1d45e53933afb3e2e87aa384a08dfca"
+  },
+  "site-tau-empire": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/tau-empire",
+   "sha256": "ebd2087c904af65f6a10df96de2113108176e5ad849b3b52f667b2dcd31f7e5e"
+  },
+  "site-thousand-sons": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/thousand-sons",
+   "sha256": "8f8f9fbad94bc35ae879553a8bf8d8de8ae3391b704e454d3897bad61a7f700f"
+  },
+  "site-titan-legions": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/titan-legions",
+   "sha256": "b71440512070cbcb547093619ec7e13e61c5a2a42dfa4928ee338d462174c3ae"
+  },
+  "site-tyranids": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/tyranids",
+   "sha256": "69bb261fbd72f35e8df2391713345eea95120b2c8edc3a94f443e4e15f11d6ec"
+  },
+  "site-world-eaters": {
+   "date": "v1.7",
+   "source": "https://40k-rules.warhammer-community.com/en/world-eaters",
+   "sha256": "83f5c0724470748f0b884e14697898775aa376450487536aac181caa759eacba"
+  },
+  "blood-angels-legends": {
+   "date": "30/09/2026",
+   "source": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_blood_angels-klcdcz9zip-wgf7iqk1vd.pdf",
+   "sha256": "44cb21b19c4b90f22c8d116d993d3ed659a74b8b080e5216c439e5fb456efcaa"
+  },
+  "core-rules": {
+   "date": "01/06/2026",
+   "source": "https://assets.warhammer-community.com/eng_01-06_warhammer40k_new40k_core_rules-was6fbu1ix-hfewhmxyiy.pdf",
+   "sha256": "e08e6e1d6a2e0ee2cee1145c21c869acf2c41f2344a42dcf8f7794a8f43fcb1c"
+  },
+  "dark-angels-legends": {
+   "date": "30/09/2026",
+   "source": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_dark_angels-grkkeaxdr3-zkavqgpgvq.pdf",
+   "sha256": "34ccfc014925f19859414d5c1f812ecd8b730abc67b9b5e6d27a90550dc73bd3"
+  },
+  "faction-pack-adepta-sororitas": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_adepta_sororitas-brgttadtnd-o7uqj1145n.pdf",
+   "sha256": "f0b4f7de5d029a58a896140a83663df882de6fd04c527a17b26fb5f6d6ddca8c"
+  },
+  "faction-pack-adeptus-mechanicus": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_adeptus_mechanicus-xoeetyfxlh-cecjoqfmx0.pdf",
+   "sha256": "32204f9cd7ed2006a6a3d6c691e0c015aaaff47952384abd6f02a647c2cea080"
+  },
+  "faction-pack-adeptus-titanicus": {
+   "date": "22/07/2026",
+   "source": "https://assets.warhammer-community.com/eng_22-07_warhammer_40,000_faction_pack_adeptus_titanicus-pkhrobh6xn-nmtoszeaxw.pdf",
+   "sha256": "5b68f6cc574bc6f958ba824e9db91e1cf0c096c4b69042b2d9c113b02abe7e41"
+  },
+  "faction-pack-aeldari": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_aeldari-zpmzj7sm3z-unipcf0jh5.pdf",
+   "sha256": "ee5bfb39598c744c8b62d11fd2f93aaa6ee1b220fe8850c8aee011f6769962b1"
+  },
+  "faction-pack-astra-militarum": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_astra_militarum-o8vxvu0qv9-wfeykk95wd.pdf",
+   "sha256": "8b76b454cedccabd109a71a01861ad80af7d187d5bc1c551f93a41da8b501a3d"
+  },
+  "faction-pack-chaos-daemons": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_chaos_daemons-rvibmnb3g1-t9nu1ouxda.pdf",
+   "sha256": "13faa6a1b82dfb0338c6785b000b8d838cb365fb9c630579f2f077ab92e4501d"
+  },
+  "faction-pack-chaos-knights": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_chaos_knights-bhrr78q4tc-a8ipwgohad.pdf",
+   "sha256": "5b42dc6875f44aa4801f79a546402872fd028ce98e8851a4d9079bd97001879b"
+  },
+  "faction-pack-chaos-space-marines": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_chaos_space_marines-ogecatfbce-zfeeb9fpbp.pdf",
+   "sha256": "8f4efccd61398245348c8a2f0b9ab73db57b22eddf04b4797e55ca6425082817"
+  },
+  "faction-pack-death-guard": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_death_guard-htbogv6ded-qlv3ptlitn.pdf",
+   "sha256": "3517ac71dc3a082984d3b8dfadd16ee455b11383b7e9b77c6ef2c3cb64442aa4"
+  },
+  "faction-pack-drukhari": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_drukhari-mku1rj8bdw-vipevrhlyd.pdf",
+   "sha256": "78c3c3b3e2f1ca3fae3252befd66c0d34d6a1c531043b3e2207419eed278c132"
+  },
+  "faction-pack-emperors-children": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_emperor_s_children-o6qrh1sdv7-x6x4lzlllh.pdf",
+   "sha256": "fe4f8f96d656a1d57279f2172f0031098e53800d55bf04c029a18c252e147a60"
+  },
+  "faction-pack-genestealer-cults": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_genestealer_cults-3kpytoxbg1-lewrrquitj.pdf",
+   "sha256": "af1ea130d79f416dc4d5a8a7a24489cbe16f6cf54a87debf08b83cc247cd5c59"
+  },
+  "faction-pack-grey-knights": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_grey_knights-r8eqv1lhwz-eowsyoemht.pdf",
+   "sha256": "5756e915d9957cd00b7d9d82a08587d7735ffeb505cfac221cb752dfe4cc33ae"
+  },
+  "faction-pack-imperial-agents": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_imperial_agents-a078mjjkhs-7aqwf9mpbr.pdf",
+   "sha256": "4ccf0848f8538cce49fe7ff14440f4336d69b026f565772914861f7ec11e92ed"
+  },
+  "faction-pack-imperial-knights": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_imperial_knights-wo4czeuoum-h6blilf4a0.pdf",
+   "sha256": "eea53689f78d19f709c1fd518a88a7d73a830b512ee21eb875f2a683b050cb69"
+  },
+  "faction-pack-leagues-of-votann": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_leagues_of_votann-vz9hxjarxv-jbt8fzanu4.pdf",
+   "sha256": "aadf1f4c2aab8867ad5c3165c9296416048e1fdf3df5845366301c0ff06e487d"
+  },
+  "faction-pack-necrons": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_necrons-pkiznjz5rf-w2rh5jkc5r.pdf",
+   "sha256": "88e75bc42a7af55f6caeb5c76de755d3e02a22ee941effeaf251f34c10008d2d"
+  },
+  "faction-pack-tau-empire": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_tau_empire-5nj5glatuz-4sghjd4hlq.pdf",
+   "sha256": "688d1c47ed70d56681e7d720e17ebeb59305a04253430a1b69bd8b67d7d11a10"
+  },
+  "faction-pack-thousand-sons": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_thousand_sons-9luon1qxnc-5upbggcjr3.pdf",
+   "sha256": "526b6da65c506bf4dc11a2a9f226944d19c95834703c20022720cd3c678e1e93"
+  },
+  "faction-pack-tyranids": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_tyranids-yy7qi2avxd-rbuenp5xtj.pdf",
+   "sha256": "225377d482e94a1c8b6139050eb25c80010b910ecdd5587605cc2889b7db37f3"
+  },
+  "faction-pack-world-eaters": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer_40000_faction_pack_world_eaters-skqu1nmdkm-0cafykrggh.pdf",
+   "sha256": "f2ee713fde423dbddc8e4930a316e615266adbf1a47cf77be3b460f29a90d45c"
+  },
+  "space-wolves-legends": {
+   "date": "30/09/2026",
+   "source": "https://assets.warhammer-community.com/eng_30-09_wh40k_faction_pack_space_wolves-zb02n7jqrg-4gggpsmndk.pdf",
+   "sha256": "1392f3f6f62724134bcd211cbff641e546746f81747936876d4138ecb7c6c9dd"
+  },
+  "universal-rules-updates": {
+   "date": "26/08/2026",
+   "source": "https://assets.warhammer-community.com/eng_wh40k_core&key_universal_rules_updates-lu3grocned-rphh78bl6k.pdf",
+   "sha256": "682dcd9737a971b9306055954d912aabbf06cf416e74da0942d51d7f4d89be21"
+  },
+  "warhammer-dominatus-event-companion": {
+   "date": "22/07/2026",
+   "source": "https://assets.warhammer-community.com/eng_22-07_warhammer_40,000_warhammer_dominatus_event_companion-qltehqtely-atbn2qffac.pdf",
+   "sha256": "5803e3411b63ac54f072b3074ab274ce19f776c290ed729cce675541a676f3f2"
+  },
+  "warhammer-doubles-event-companion": {
+   "date": "26/08/2026",
+   "source": "https://assets.warhammer-community.com/eng_wh40k_doubles_event_companion-x8bakj0hba-chdctfbcoc.pdf",
+   "sha256": "54ca20da8bbb011d45273cf5a466f1dae317dfbcf5398b3ac4bc5247f1bfbff4"
+  },
+  "warhammer-event-companion": {
+   "date": "09/12/2026",
+   "source": "https://assets.warhammer-community.com/eng_09-12_warhammer40k_event_companion-nhuujbdwr1-bkjc4crzf4.pdf",
+   "sha256": "1387e3a5fc8224d7451c3f6c80542d969d6e513c848fd51ebb5946049c35071e"
+  },
+  "warhammer-teams-event-companion": {
+   "date": "22/07/2026",
+   "source": "https://assets.warhammer-community.com/eng_22-07_warhammer_40,000_teams_event_companion-7ow8c92xdm-dyf3i4qpst.pdf",
+   "sha256": "941ec9220efd20e91d9dafeecc3c06919b19575794ce05cb259efc4ffa7e2dad"
+  }
+ },
+ "recorded": "2026-12-23"
+}
