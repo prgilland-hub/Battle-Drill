@@ -67,3 +67,5 @@ GW does not keep the older text online, so the 9 December text is the starting b
 - Datasheet, stratagem and detachment text changes for factions other than Death Guard. They are in the update log and Faction Packs. The app still uses the imported text for them.
 - The new "more than 12 inches away" limit on army-wide and aura Stealth (Be'lakor, Shadow Legion and similar).
 - The Super-heavy Walker's optional MOBILE roll, wargear that costs points (for example the Defiler's lascannons), and the changed map layouts for Force Dispositions.
+
+**Balance** (Maggot Lords vs 23 patrols, 40 games each, same seeds, before and after): average win rate 49.5% before, 48.9% after. Biggest swing 6 points (Sanguinary Spearhead 28% to 34%). Nothing at 0% or 100%; the extremes are still Vengeful Brethren 8% and Claw of Ascension 91%. No errors in 1,840 games.
