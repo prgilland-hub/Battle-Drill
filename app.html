@@ -10569,7 +10569,7 @@ function moveOf(u) {
   let m = u.M - scab(u) + ((u.dg && u.dg.mvPlus) || 0) - ((G && u.smashedUntil && G.turnNo <= u.smashedUntil) ? 2 : 0) - ((G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) + (G && G.pb && asIs(u) ? ((isRighteous(u) ? 1 : 0) + (asVow(u.side, 'path') && has(u, 'penitent') ? 3 : 0) + (asRelic(u, 'fiery-heart') ? 2 : 0)) : 0);
   if (dgFaction(u.side) && enhHolder(u, /vile vigour/i)) m += 1;
   if (u.dgt && u.dgt.hunger) m += 1;
-  if (dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u)) m += 1;
+  if (dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u) && !ledFx(u, 'move+1-led').length) m += 1; /* the datasheet text usually maps to move+1-led below: count it once */
   if (nearAb(u, /^deluge of nurgle/i, 6, true)) m -= 2;
   if (enfeebled(u)) m -= 2;
   if (G && u.flickerTurn === G.turnNo) m = Math.max(m, 24);
@@ -23035,7 +23035,7 @@ function schBasics(lib) {
 function schBasicLesson(lib) {
   const rngs = (lib.ranged || []).map(w => +w.range || 0), far = rngs.length ? Math.max.apply(null, rngs) : 0;
   const d = far ? Math.max(5, Math.min(12, far - 3)) : 8;
-  const steps = [{ text: `Move: select the unit, press Move and place it ahead. It can go up to ${lib.M}" (edge to edge).`, hint: 'Click the unit, then Move, then click on the board.', done: c => Math.hypot(c.me.x - c.G.school.spec.x, c.me.y - c.G.school.spec.y) >= 1 }];
+  const steps = [{ text: `Move: select the unit, press Move and place it ahead. Its Move is ${lib.M}" (edge to edge); the move button shows the total with any bonuses, such as a leader ability.`, hint: 'Click the unit, then Move, then click on the board.', done: c => Math.hypot(c.me.x - c.G.school.spec.x, c.me.y - c.G.school.spec.y) >= 1 }];
   if (far) steps.push({ text: `Shoot: your longest weapon reaches ${far}". Target the Tactical Squad, then read the log line by line: attacks, hits, wounds, saves, damage.`, hint: 'In the Shooting phase select the unit and the enemy. If nothing is in range, move closer first.', done: c => c.shot });
   steps.push({ text: `Defend: end your turn and let the Tactical Squad shoot back. Look for your unit's ${lib.Sv}+ save${lib.inv ? ' and ' + lib.inv + '+ invulnerable' : ''} in the log.`, hint: 'Use End until the enemy phases run.', done: c => c.S.volleys >= 1 });
   steps.push({ text: 'Fight: charge the squad (12" or less) and fight. Compare the melee weapon\'s attacks and skill to what you read earlier.', hint: 'Charge phase, then Fight phase.', done: c => c.meleed });
