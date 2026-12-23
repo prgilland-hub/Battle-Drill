@@ -20,7 +20,10 @@
      ]
     },
     "Spotter": {
-     "text": "The bearer's ranged weapons have BS 3+. In your Shooting phase, when this unit is selected to shoot, select up to one enemy unit within 24\". It has +6\" detection range until this unit has shot."
+     "text": "The bearer's ranged weapons have BS 3+. In your Shooting phase, when this unit is selected to shoot, select up to one enemy unit within 24\". It has +6\" detection range until this unit has shot.",
+     "fx": [
+      "det-mark 24 6"
+     ]
     },
     "Survey Augur": {
      "text": "In your Shooting phase, when this unit has shot, select one enemy unit targeted by its ranged weapons. Until the end of the phase, friendly GENESTEALER CULTS attacks against it have [IGNORES COVER].",
@@ -129,8 +132,5 @@
    }
   }
  },
- "text_only": [
-  "Cult Ambush: new Resurgence points table and reserves wording (full games do not play Cult Ambush)",
-  "Achilles Ridgerunners: Spotter's +6\" detection range"
- ]
+ "text_only": []
 }
