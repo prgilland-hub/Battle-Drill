@@ -23,6 +23,7 @@ The JSON search is undocumented. If GW changes it, `gw.py` stops with an error i
 2. **Pull.** `python3 tools/gw/gw.py pull` downloads only what changed and writes a line-by-line diff per document. `python3 tools/gw/gw.py points` lists every unit and enhancement whose price differs from the library.
 3. **Patch.**
    - Points: `python3 tools/gw/gw.py embed app.html`. It writes GW's prices into the app (the `GW_PTS` line), so every copy gets them with the next app update. No library edit and no import needed.
+   - `embed` also adds the new version to the Points history tab (`tools/gw/points-history.json`). On its own: `python3 tools/gw/gw.py history`.
    - Datasheets, stratagems, enhancements and detachment rules: write them, in your own words, in `tools/gw/changes/<faction>.json` (copy an entry that is already there), then `python3 tools/gw/gw.py fixes app.html`. It writes the `GW_FIX` line and stops on a field it does not know. Add `fx` when the app can play the effect; list the rest under `text_only`.
    - Core rules and new kinds of effect: edit `app.html`.
    - Maps: the updated layouts in the Event Companion are pictures. The scripts that read them are in the project files, `data/gw-baseline/layout-reader/`.
@@ -42,6 +43,25 @@ The JSON search is undocumented. If GW changes it, `gw.py` stops with an error i
 Wargear that GW charges for ("per Multi-melta 5 pts") is added to the army total, not to the unit's own points box, from the weapons chosen in the builder. Items the library cannot pick (Shield-Captain's Praesidium Shield, Retributors' multi-meltas, Banner of Macragge) have to be added by hand.
 
 `GW_FIX` works the same way for rules: it is laid over the library, saved armies and saved detachments when they are read, never written back, and skips datasheets from a later export. Combat Patrol armies are never touched: they have their own datasheets.
+
+## Points history tab
+
+Pick a faction to see every unit's price from list to list, the faction's average, and a change log per version. The data is `tools/gw/points-history.json`, the page is `tools/bd-history.js`; `tools/build.py` puts both into `index.html`.
+
+It grows with the routine above. `gw.py check` saves a copy of each new version in the project files (`data/gw-baseline/history/`), so a version that GW replaces before we apply it is not lost. `embed` then writes every saved version into the history file. GW's site also prints the change next to each new price, so the version just before the current one can always be worked out.
+
+What GW still has online (checked 2026-12-23):
+
+| Lists | Status |
+|---|---|
+| 11th edition v1.7 | On the rules site |
+| 11th edition v1.6 | Worked out from the changes printed with v1.7. 1,321 of 1,331 prices agree with the 2 December library; the rest are mostly Black Templars units, which the library prices separately |
+| 11th edition v1.0 to v1.5 (June to October 2026) | Gone. The unofficial site mfmdiff.com has them |
+| 10th edition v1.13 to v4.3 (October 2024 to May 2026) | 20 PDFs still on GW's server, addresses in `tools/gw/history.py` |
+| 10th edition v2.2, v2.8, v3.4, v3.9 | Not found. v3.0 and v3.1 only in Japanese |
+| 10th edition v1.0 to v1.12 (June 2023 to autumn 2024) | Gone |
+
+A change made in a missing version shows up in the next one we have. Legends are left out. `python3 tools/gw/history.py backfill` rebuilds the file from these sources. Tests: `python3 tools/tests/gw_test.py`, `node tools/tests/points-history.js`.
 
 ## What the app matches
 

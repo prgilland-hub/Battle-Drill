@@ -1,7 +1,7 @@
 """Offline checks for tools/gw/gw.py: python3 tools/tests/gw_test.py"""
 import json, pathlib, sys, tempfile, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'gw'))
-import gw
+import gw, history
 
 PAGE = '''<html><body><h2>DETACHMENTS</h2><div><span>CHAMPIONS OF ROT</span><span>2DP</span></div><div>ENHANCEMENTS</div>
 <ul><li><span>Old Horn</span><span>▼ (-15) 20 pts</span></li><li><span>Rusty Bell (Upgrade)</span><span>15 pts</span></li></ul><h2>UNITS</h2>
@@ -14,7 +14,7 @@ PAGE = '''<html><body><h2>DETACHMENTS</h2><div><span>CHAMPIONS OF ROT</span><spa
 class T(unittest.TestCase):
     def test_points(self):
         r = gw.parse_points(gw.normalise(gw.read_page(PAGE)[0]))
-        self.assertEqual(r['dets'], {'CHAMPIONS OF ROT': {'dp': 2, 'enh': {'Old Horn': 20, 'Rusty Bell': 15}}})
+        self.assertEqual(r['dets'], {'CHAMPIONS OF ROT': {'dp': 2, 'enh': {'Old Horn': 20, 'Rusty Bell': 15}, 'was': {'Old Horn': 35, 'Rusty Bell': 15}}})
         self.assertEqual(sorted(r['units']), ['BIG WALKERS', 'MIXED SQUAD'])
         first, later = r['units']['BIG WALKERS']
         self.assertEqual((first['from'], first['to'], later['from'], later['to']), (1, 2, 3, None))
@@ -22,6 +22,30 @@ class T(unittest.TestCase):
         self.assertEqual(r['units']['MIXED SQUAD'][0]['sizes'][0]['models'], 10)
         self.assertEqual(r['gear'], {'BIG WALKERS': {'Big Gun': 15}})
         self.assertEqual(r['odd'], [])
+
+    def test_history(self):
+        pdf = """CODEX: DEATH GUARD
+Plague Marines\n5 models\ufffd\ufffd\ufffd 90 pts\n10 models\ufffd\ufffd\ufffd(+10) 180 pts\nDeath Guard Rhino\n1 model\ufffd\ufffd 80 pts
+Long Name\nOver Two Lines\n1 model\ufffd\ufffd 50 pts\nSide Gun\ufffd\ufffd +20 pts
+DETACHMENT ENHANCEMENTS\nPlague Company\nThe Droning\ufffd\ufffd 10 pts\nLEGENDS FIELD MANUAL\nOld Thing\n1 model\ufffd\ufffd 10 pts"""
+        a = history.parse_pdf(pdf)
+        self.assertEqual(sorted(a['death-guard']['u']), ['Death Guard Rhino', 'Long Name Over Two Lines', 'Plague Marines'])
+        h = {'versions': [], 'log': {}, 'factions': {}}
+        history.add(h, {'e': 10, 'v': '4.3'}, a)
+        sizes = lambda pts, was: [{'squad': '5 models', 'models': 5, 'pts': pts, 'was': was}]
+        page = {'units': {'PLAGUE MARINES': [{'from': 1, 'to': 2, 'sizes': sizes(100, 90)}, {'from': 3, 'to': None, 'sizes': sizes(110, 100)}],
+                          'CHAOS RHINO': [{'from': 1, 'to': None, 'sizes': [{'squad': '1 model', 'models': 1, 'pts': 75, 'was': 75}]}]}, 'dets': {}}
+        read, history.read_log = history.read_log, lambda src: {}
+        try:
+            history.add_live(h, {'version': '1.7', 'date': '2026-12-09', 'older': {'1.6': '2026-10-23'}, 'pages': {'death-guard': page}, 'log': {}})
+        finally:
+            history.read_log = read
+        u = h['factions']['death-guard']['u']
+        self.assertEqual([v['v'] for v in h['versions']], ['4.3', '1.6', '1.7'])
+        self.assertEqual(u['plague marines']['s'], {'5': [0, 90, 2, 100], '10': [0, 180, 1, 0], '5+3': [1, 100, 2, 110]})
+        self.assertEqual((u['rhino']['n'], u['rhino']['s']), ('Chaos Rhino', {'1': [0, 80, 1, 75]}))
+        self.assertEqual(u['long name over two lines']['s'], {'1': [0, 50, 1, 0]})
+        self.assertEqual(h['factions']['death-guard']['d']['plague company']['e']['the droning']['p'], [0, 10, 1, 0])
 
     def test_compare(self):
         with tempfile.TemporaryDirectory() as d:
