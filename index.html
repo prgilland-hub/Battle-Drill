@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.24-0352';
+  const VERSION = '2026.12.24-1912';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -3869,6 +3869,7 @@ const other = s => s === 'player' ? 'ai' : 'player';
 const cdist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const edge = (a, b) => { const de = cdist(a, b) - a.r - b.r; return (de > 40 || !MODELS.on || !isUnitObj(a) || !isUnitObj(b)) ? de : modelEdge(a, b, de); };
 const isAircraft = u => has(u, 'aircraft');
+const canRapid = u => !isAircraft(u) && !u.gwCult;   /* Rapid Ingress (15.07) can't target Aircraft; units in Cult Ambush can't use it either */
 const forcedReserve = u => isAircraft(u) || hasFx(u, 'starts-reserve') || !!u.cpRes;
 /* Aircraft only engage, and are only engaged by, units that can Fly */
 const engagedWith = u => aliveSide(other(u.side)).filter(e => edge(u, e) <= ENG + 1e-6 && (!isAircraft(e) || canFly(u)) && (!isAircraft(u) || canFly(e)));
@@ -5856,6 +5857,13 @@ amRule(/^you can target this unit with the crushing impact stratagem, regardless
 amRule(/^you can target this unit with the fire overwatch stratagem, regardless of any other uses of that stratagem this phase\. if you do:\s*[\s-]*this unit.s snap shooting attacks hit on unmodified hit rolls of 4\+/, ['snap-at 4']);
 amRule(/^when you target this unit with the fire overwatch stratagem, this unit.s snap shooting attacks hit on unmodified hit rolls of 4\+/, ['snap-at 4']);
 amRule(/^while one or more units are embarked within this model, unless this model is battle-shocked, add 1 to this model.s objective control characteristic for every 3 models \(rounding down\) embarked/, ['rsv-oc']);
+amRule(/^at the end of your opponent.s fight phase, select one visible enemy model \(excluding lone operative units\) within (\d+)" of this unit, and roll one d6 for each enemy unit within d6" of that model/, m => [`void-mine ${m[1]}`]);
+amRule(/^at the end of your opponent.s fight phase, select one visible enemy unit \(excluding aircraft\/lone operative units\) within (\d+)" of this unit\. that enemy unit is slowed/, m => [`stasis-bomb ${m[1]}`]);
+amRule(/^at the end of your opponent.s fight phase, you can do one of the following:[\s-]*select one visible enemy unit \(excluding lone operative units\) within (\d+)" of this unit and roll six d6/, m => [`spore-cysts ${m[1]}`]);
+amRule(/^at the end of your opponent.s fight phase, select one visible enemy unit \(excluding lone operative and aircraft units\) within (\d+)" of this unit:[\s-]*ranged attacks that target that enemy unit have \[ignores cover\]/, m => [`fire-bombs ${m[1]}`]);
+amRule(/^each time this model targets an enemy unit with its heavy death ray, your opponent must declare if that unit will stand firm or duck for cover/, ['atavistic']);
+amRule(/^once per turn, in your opponent.s shooting phase, when another friendly astra militarum unit within 6" of this model is destroyed by an attack made by a unit that can fly/, ['fiery-vengeance']);
+amRule(/^each time this model makes a ranged attack that targets a unit that can fly, add 1 to the hit roll and add 1 to the wound roll/, ['mod wound+1 ranged vs-fly']);
 amRule(/^at the end of your opponent.s fight phase, select one visible enemy unit \(excluding lone operative units\) within (\d+)" of this unit, and roll six d6 for that unit: for each 4\+, that unit suffers 1 mortal wound/, m => [`pulse-bomb ${m[1]}`]);
 amRule(/^at the end of your shooting phase or the fight phase, if the bearer.s unit destroyed one or more enemy units that phase, the bearer.s unit takes a leadership test\. if that test is passed, you gain 1cp/, ['icon-excess']);
 amRule(/^melee weapons equipped by enemy models have the \[hazardous\] ability while targeting this model.s unit/, ['illusion-haz']);
@@ -6583,7 +6591,7 @@ function profile(u, w, t, shooting, cover) {
   if (u.spoor && isDC(u)) { if (belowStart(t)) { hitMod += 1; notes.push('Spoor of Frailty'); } if (belowHalf(t)) woundMod += 1; }
   if (t.masked) { hitMod -= 1; notes.push('Masks of Death'); }
   if (t.dg && t.dg.blind) { hitMod -= 1; notes.push('Blinding Radiance'); }
-  if (shooting && (elevOf(u) >= 3 || (has(u, 'towering') && edge(u, t) <= 12)) && elevOf(t) === 0 && !(typeof wIsIndirect === 'function' && wIsIndirect(w))) { skillAdj -= 1; notes.push('Plunging Fire'); }
+  if (shooting && !isAircraft(u) && !isAircraft(t) && (elevOf(u) >= 3 || (has(u, 'towering') && edge(u, t) <= 12)) && elevOf(t) === 0 && !(typeof wIsIndirect === 'function' && wIsIndirect(w))) { skillAdj -= 1; notes.push('Plunging Fire'); }
   const hv = !!(u.hungry && !shooting); if (hv) notes.push('Hungry Void');
   if (G && u.paroxPh && u.paroxPh === G.phaseNo) { aAdd -= 1; note('Paroxysm'); }
   if (G && !shooting && u.finestPh === G.phaseNo) { aAdd += 3; dev = true; note('Finest Hour'); }
@@ -6616,6 +6624,8 @@ function profile(u, w, t, shooting, cover) {
   }
   if (u.parasiticA && !shooting) { aAdd += 1; note('Parasitic Biomorphology'); }
   if (shooting && G && G.stage === 'battle' && abIn(u, /^hail of bolts/i) && /bolt rifle/i.test(w.name)) { if (G.curAtt === u && u.hailPh !== G.phaseNo) { u.hailPh = G.phaseNo; u.hailT = t.id; } if (u.hailPh !== G.phaseNo || u.hailT === t.id) { aAdd += 2; note('Hail of Bolts'); } }
+  if (inG && shooting && t && t.standFirmPh === G.phaseNo) { critAt = Math.min(critAt, 5); note('Atavistic Instigation'); }
+  if (inG && u.duckUntil && G.turnNo <= u.duckUntil) { hitMod -= 1; note('Ducked for cover'); }
   if (shooting && w.conversion && t && edge(u, t) > 12) { critAt = Math.min(critAt, 4); note('Conversion'); }
   if (u.secure && !shooting) { lethal = true; if (has(u, 'harvester')) critAt = Math.min(critAt, 5); note('Secure Biomass'); }
   if (t.marked && u.side === 'player' && u.faction === 'Tyranids') { woundMod += 1; note('Broodguard Impulse'); }
@@ -7369,6 +7379,7 @@ function effCost(side, cost, u, key) { return (Math.max(0, cost - discountBy(sid
 const SHOCK_TARGET_OK = new Set(['know-no-fear']);   /* stratagems that say they can target a battle-shocked unit */
 function canStrat(side, key, cost, u) {
   if (G.cpMode && (key === 'crush' || key === 'explosives' || key === 'ingress')) return false;
+  if (key === 'ingress' && u && !canRapid(u)) return false;
   if (G.cp[side] < effCost(side, cost, u, key) || G.strat[side].names.has(key)) return false;
   if (u && u.shocked && !SHOCK_TARGET_OK.has(key)) return false;
   if (u && G.strat[side].units.has(u.id)) return false;
@@ -8209,7 +8220,7 @@ async function hotReact(key) {
   if (!G || G.stage !== 'battle') return;
   await hotPass('back'); G.busy = true;
 }
-const hotCanMoveReact = () => (canStrat('ai', 'overwatch', 1) && aliveSide('ai').some(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.ai.units.has(u.id) && aliveSide('player').some(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= Math.min(w.range, 24))))) || (G.round >= 2 && reserves('ai').length > 0 && canStrat('ai', 'ingress', 1));
+const hotCanMoveReact = () => (canStrat('ai', 'overwatch', 1) && aliveSide('ai').some(u => !isEngaged(u) && !has(u, 'titanic') && u.ranged.length && !G.strat.ai.units.has(u.id) && aliveSide('player').some(e => visible(u, e) && !isEngaged(e) && u.ranged.some(w => edge(u, e) <= Math.min(w.range, 24))))) || (G.round >= 2 && reserves('ai').some(canRapid) && canStrat('ai', 'ingress', 1));
 const hotCanHeroic = () => [1, 2].some(c => canStrat('ai', 'heroic', c) && aliveSide('ai').some(u => !isEngaged(u) && !G.strat.ai.units.has(u.id) && aliveSide('player').some(e => c === 1 ? (e.charged && edge(u, e) <= 12) : edge(u, e) <= 6)));
 const hotCanSmoke = () => canStrat('ai', 'smoke', 1) && aliveSide('ai').some(u => u.placed && !u.reserve && has(u, 'smoke') && canStrat('ai', 'smoke', 1, u) && aliveSide('player').some(e => e.placed && !e.reserve && e.ranged && e.ranged.length && visible(e, u) && e.ranged.some(w => edge(e, u) <= w.range)));
 /* ============ ONLINE TWO-PLAYER (two devices, peer to peer, no server) ============
@@ -9182,6 +9193,7 @@ async function beginMove(kind, skies) {
   if (kind === 'retreat' || kind === 'desperate') { if (await fallBackBefore(u)) return; }
   G.msg = '';
   if (kind === 'stay') { u.moved = true; u.movedDist = 0; u.stayed = true; log(`${u.name} remains stationary.`, 'player'); G.sel = null; render(); return; }
+  if (slowPending(u)) { slowRoll(u); if (!u.alive || G.stage !== 'battle') { G.sel = null; render(); return; } }
   let allow = moveOf(u), roll = 0;
   if (kind === 'advance') { roll = isTankAce(u) ? 6 : advRoll(u); allow += roll; u.advanced = true; log(`${u.name} advances: rolled ${roll}, so it can move ${allow}".`, 'player'); await confirmRoll(`${u.name}: advance roll`, [roll], `can move ${allow}"`, u); }
   if (kind === 'desperate') {
@@ -9260,7 +9272,7 @@ function arriveWhy(u) { if (u.cpRes) return `Combat Patrol reserves: wholly with
 function tryArrive(x, y) {
   const u = G.sel;
   if (!arriveOk(u, x, y)) { flash(`Can't set up there. ${arriveWhy(u)}`); return false; }
-  u.x = x; u.y = y; u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
+  u.x = x; u.y = y; u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
   log(`${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, u.side);
   G.sel = null; G.mode = null; G.msg = '';
   return true;
@@ -9569,7 +9581,7 @@ async function playerEndOfMovementReactions() {
     await askPlayer({ kind: 'overwatch', text: 'The AI\'s Movement phase is over. Fire Overwatch (1 CP)? Click one of your units, then an AI unit it can see and reach. It hits only on 6s.' });
   }
   if (G.stage !== 'battle') return;
-  if (G.round >= 2 && reserves('player').length && canStrat('player', 'ingress', 1)) {
+  if (G.round >= 2 && reserves('player').some(canRapid) && canStrat('player', 'ingress', 1)) {
     await askPlayer({ kind: 'ingress', text: 'Use Rapid Ingress (1 CP) to bring in a unit from reserves now?' });
   }
 }
@@ -9607,6 +9619,7 @@ function handlePromptClick(hit, pt) {
     if (G.sel && G.mode && G.mode.type === 'arrive') {
       const u = G.sel;
       if (!arriveOk(u, pt.x, pt.y)) { flash(`Can't set up there. ${arriveWhy(u)}`); return; }
+      if (P.kind === 'ingress' && isAircraft(u)) { flash(`${u.name} is an Aircraft and can't use Rapid Ingress.`); return; }
       if (P.kind === 'ingress' && u.gwCult) { flash(`${u.name} is in Cult Ambush and can't use Rapid Ingress.`); return; }
       if (useStrat('player', 'ingress', 1, u)) tryArrive(pt.x, pt.y);
       P.resolve('done'); return;
@@ -9842,6 +9855,10 @@ function aiMove(u) {
   u.movedDist = 0; u.moved = true;
   if (u.lessonAi === 'still' || u.lessonAi === 'hold') { u.stayed = true; return; }
   if (isAircraft(u)) { u.stayed = true; return; }
+  if (slowPending(u)) {   /* Stasis Bomb: sit tight when engaged or already holding an objective, otherwise take the roll */
+    if (isEngaged(u) || OBJ.some(o => objIn(u, o) && controller(o) === 'ai')) { u.stayed = true; log(`${u.name} is slowed by a Stasis Bomb and stays put.`, 'ai'); return; }
+    slowRoll(u); if (!u.alive || G.stage !== 'battle') return;
+  }
   if (isEngaged(u)) { if (aiFallBack(u)) return; u.stayed = true; log(`${u.name} stays in combat.`, 'ai'); return; }
   const foes = aliveSide('player').filter(e => !isAircraft(e) || canFly(u)); if (!foes.length) return;
   const SL = aiSlip() ? (GR() < .4 ? 'stay' : 'wander') : null;   /* lower difficulty: a hesitant or misdirected move */
@@ -9952,8 +9969,36 @@ function aiFallBack(u) {
   u.aiFB = foes.filter(e => e.side === 'player').map(e => e.id); u.aiFBFrom = ids;
   return true;
 }
+/* where a plane does the most this turn: the expected damage of its guns from each legal spot, a little extra for a bomb target in reach */
+function aiAirSpots(u) {
+  const foes = aliveSide('player').filter(e => e.placed && !e.reserve); if (!foes.length) return [];
+  const ws = usableRanged(u), bomb = ['boom-bomb', 'pulse-bomb', 'burna-bomb', 'void-mine', 'stasis-bomb', 'spore-cysts', 'fire-bombs'].map(k => orkNum(u, k, 1)).reduce((a, b) => Math.max(a, b), 0), out = [];
+  const axis = L => { const r = u.r + .06, o = [r, L - r]; for (let q = u.r + 3; q < L - u.r - 1; q += 3) o.push(q); return o; };
+  const sx = u.x, sy = u.y, sp = u.placed, xs = axis(BW), ys = axis(BH), spots = [];
+  for (const x of xs) for (const y of ys) if (arriveOk(u, x, y)) spots.push([x, y]);
+  u.placed = true;
+  try {
+    for (const [x, y] of spots) {
+      u.x = x; u.y = y;
+      const see = foes.filter(e => visible(u, e)), alt = {}; let v = 0;
+      for (const w of ws) { let b = 0; for (const t of see) if (edge(u, t) <= w.range && !(w.blast && isEngaged(t))) b = Math.max(b, Math.min(wLeft(t), expDmg(u, [w], t, true, coverFor(t, u), true))); if (w.alt) alt[w.alt] = Math.max(alt[w.alt] || 0, b); else v += b; }
+      for (const k in alt) v += alt[k];
+      if (bomb && see.some(e => !has(e, 'lone operative') && edge(u, e) <= bomb)) v += 2;
+      out.push({ x, y, v: v + .01 * Math.min(...foes.map(e => edge(u, e))) });   /* equal spots: the one farther from the enemy */
+    }
+  } finally { u.x = sx; u.y = sy; u.placed = sp; }
+  return out.sort((a, b) => b.v - a.v);
+}
 function aiArrive(u) {
   let best = null;
+  if (isAircraft(u)) {
+    const cs = aiAirSpots(u);
+    if (cs.length) {
+      if (!(aiCanSetup(u) && aiSetupModels(u, 'arrive', cs.slice(0, 24)))) { u.x = cs[0].x; u.y = cs[0].y; }
+      u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
+      log(`The AI's ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai'); return true;
+    }
+  }
   const foes = aliveSide('player');
   if (aiCanSetup(u)) {
     const cs = [];
@@ -9964,7 +10009,7 @@ function aiArrive(u) {
       cs.push({ x, y, d: score });
     }
     cs.sort((a, b) => a.d - b.d);
-    if (aiSetupModels(u, 'arrive', cs.slice(0, 24))) { u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`The AI\'s ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai'); return true; }
+    if (aiSetupModels(u, 'arrive', cs.slice(0, 24))) { u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`The AI\'s ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai'); return true; }
   }
   for (let x = u.r + .3; x <= BW - u.r - .3; x += 1.5) for (let y = u.r + .3; y <= BH - u.r - .3; y += 1.5) {
     if (!arriveOk(u, x, y)) continue;
@@ -9974,7 +10019,7 @@ function aiArrive(u) {
     if (!best || score < best.s) best = { x, y, s: score };
   }
   if (!best) return false;
-  u.x = best.x; u.y = best.y; u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
+  u.x = best.x; u.y = best.y; u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u);
   log(`The AI's ${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'ai');
   return true;
 }
@@ -10067,7 +10112,7 @@ function aiEpicChallenge(u) {
 }
 async function aiIngress() {
   if (!G || G.stage !== 'battle' || G.round < 2 || G.cp.ai < 2 - cpLate() || !canStrat('ai', 'ingress', 1)) return;
-  const r = reserves('ai').filter(u => canArriveNow(u) && !u.arrivedThisTurn && !u.gwCult);
+  const r = reserves('ai').filter(u => canArriveNow(u) && !u.arrivedThisTurn && canRapid(u));
   if (!r.length || Math.random() > .6) return;
   const u = r[0]; if (!useStrat('ai', 'ingress', 1, u)) return;
   if (aiArrive(u)) { log(`The AI uses Rapid Ingress: ${u.name} arrives.`, 'ai'); render(); await sleep(400); }
@@ -10766,7 +10811,7 @@ function renderSide() {
     if (P.kind === 'overwatch') { if (G.sel) prompt = `Now click an AI unit with a dashed ring for ${G.sel.name} to shoot.`; acts.push(btn('Skip Overwatch', () => P.resolve('skip'))); }
     if (P.kind === 'ingress') {
       if (G.mode && G.mode.type === 'arrive') prompt = `Click the board to set up ${G.sel.name}${enhMark(G.sel)}. ${arriveWhy(G.sel)}`;
-      else for (const r of reserves('player')) acts.push(btn(`Bring in ${r.name}${enhMark(r)}`, () => { G.sel = r; G.mode = { type: 'arrive' }; render(); }));
+      else for (const r of reserves('player').filter(canRapid)) acts.push(btn(`Bring in ${r.name}${enhMark(r)}`, () => { G.sel = r; G.mode = { type: 'arrive' }; render(); }));
       acts.push(btn('Skip', () => P.resolve('skip')));
     }
     if (P.kind === 'heroic') {
@@ -11627,7 +11672,7 @@ const smStoic = t => (typeof G !== 'undefined' && G && G.units && enhHolder(t, /
 const scab = u => hasPlague(u, 'scabrous') ? 1 : 0;
 function moveOf(u) {
   const ms = G && ledFx(u, 'move-set-led')[0];   /* a set Move replaces the datasheet value first, then the bonuses and penalties apply (core rules 02.02.01) */
-  let m = (ms ? +ms.t[1] : u.M) - scab(u) + ((u.dg && u.dg.mvPlus) || 0) - ((G && u.smashedUntil && G.turnNo <= u.smashedUntil) ? 2 : 0) - ((G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) + (G && G.pb && asIs(u) ? ((isRighteous(u) ? 1 : 0) + (asVow(u.side, 'path') && has(u, 'penitent') ? 3 : 0) + (asRelic(u, 'fiery-heart') ? 2 : 0)) : 0);
+  let m = (ms ? +ms.t[1] : u.M) - scab(u) + ((u.dg && u.dg.mvPlus) || 0) - ((G && u.smashedUntil && G.turnNo <= u.smashedUntil) ? 2 : 0) - ((G && u.pinnedUntil && G.turnNo <= u.pinnedUntil) ? 2 : 0) - ((G && u.slowT === G.turnNo) ? u.slowMv : 0) + (G && G.pb && asIs(u) ? ((isRighteous(u) ? 1 : 0) + (asVow(u.side, 'path') && has(u, 'penitent') ? 3 : 0) + (asRelic(u, 'fiery-heart') ? 2 : 0)) : 0);
   if (dgFaction(u.side) && enhHolder(u, /vile vigour/i)) m += 1;
   if (u.dgt && u.dgt.hunger) m += 1;
   if (dgFaction(u.side) && abIn(u, /^sickening vitality/i) && leaderUp(u) && !ledFx(u, 'move+1-led').length) m += 1; /* the datasheet text usually maps to move+1-led below: count it once */
@@ -13256,7 +13301,7 @@ function orkProfile(r, N, u, w, t, shooting, S, T) {
   if (!shooting && u.dg && u.dg.lance && u.charged && !asIs(u)) { r.wound += 1; N('Lance'); }
   for (const x of fxAll(t)) if (x.t[0] === 'dmod') { if (x.t[1] === 'ap-1') { r.ap -= 1; N(x.a.name); } else if (x.t[1] === 'ap-1-r' && shooting) { r.ap -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-sgt' && S > T) { r.wound -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-sgt-led' && S > T && leaderUp(t) && t.leader.kw && t.leader.kw.includes('character')) { r.wound -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-r' && shooting) { r.wound -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-sgt-r' && shooting && S > T) { r.wound -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-sgt-obj' && S > T && OBJ.some(o => objIn(t, o))) { r.wound -= 1; N(x.a.name); } else if (x.t[1] === 'ap-1-led-r' && shooting && leaderUp(t) && x.src === 'leader') { r.ap -= 1; N(x.a.name); } else if (x.t[1] === 'hit-1-melee' && !shooting) { r.hit -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-led' && leaderUp(t) && t.leader.kw && t.leader.kw.includes('character')) { r.wound -= 1; N(x.a.name); } }
   for (const x of fxAll(t)) if (x.t[0] === 'dmod' && OBJ.some(o => objIn(t, o))) { if (x.t[1] === 'ap-1-obj') { r.ap -= 1; N(x.a.name); } else if (x.t[1] === 'wound-1-obj') { r.wound -= 1; N(x.a.name); } }
-  if (t.burnedUntil && G.turnNo <= t.burnedUntil && shooting) { r.noCover = ncOr(r.noCover, 'ic'); N('Burna Bomb'); }
+  if (t.burnedUntil && G.turnNo <= t.burnedUntil && shooting) { r.noCover = ncOr(r.noCover, 'ic'); N(t.burnedBy || 'Burna Bomb'); }
   if (t.wobbledUntil && false) { }
   if (u.wobbledUntil && G.turnNo <= u.wobbledUntil && shooting) { r.cover = true; N('Wobbled'); }
   if (u.squigUntil && G.turnNo <= u.squigUntil) { r.hit -= 1; N('Covered in Squigs'); }
@@ -13416,8 +13461,34 @@ function orkFightEnd() {
     if (hasFx(u, 'pulse-bomb')) { const t = foes.filter(e => !has(e, 'lone operative') && edge(u, e) <= orkNum(u, 'pulse-bomb', 1) && visible(u, e)).sort((a, b) => b.W * totalModels(b) - a.W * totalModels(a))[0];
       if (t) { let n = 0; for (let i = 0; i < 6; i++) if (d6() >= 4) n++; log(`Pulse Bombs: ${u.name} rolls six D6 against ${t.name}: ${plural(n, 'mortal wound')}.`, side); if (n) { applyMortal(t, n); checkEnd(); } } }
     if (hasFx(u, 'burna-bomb')) { const t = foes.filter(e => !has(e, 'lone operative') && !isMV(e) && edge(u, e) <= orkNum(u, 'burna-bomb', 1) && visible(u, e)).sort((a, b) => b.W * totalModels(b) - a.W * totalModels(a))[0];
-      if (t) { const r = d6(); if (r >= 2) { const n = rollExpr(parseDice('D3')); t.burnedUntil = G.turnNo + 1; log(`Burna Bomb: ${u.name} rolls a ${r} against ${t.name}: ${plural(n, 'mortal wound')}, and ranged attacks against it ignore cover until the end of the next turn.`, side); applyMortal(t, n); checkEnd(); } else log(`Burna Bomb: ${u.name} rolls a 1. No effect on ${t.name}.`, side); } }
+      if (t) { const r = d6(); if (r >= 2) { const n = rollExpr(parseDice('D3')); t.burnedUntil = G.turnNo + 1; t.burnedBy = 'Burna Bomb'; log(`Burna Bomb: ${u.name} rolls a ${r} against ${t.name}: ${plural(n, 'mortal wound')}, and ranged attacks against it ignore cover until the end of the next turn.`, side); applyMortal(t, n); checkEnd(); } else log(`Burna Bomb: ${u.name} rolls a 1. No effect on ${t.name}.`, side); } }
+    airBombs(u, side, foes);
   }
+}
+/* the other planes' end-of-Fight-phase attacks. As with the Ork bombs, the game picks the target for both sides. */
+function airBombs(u, side, foes) {
+  const wl = e => e.W * totalModels(e), pick = (k, ok) => foes.filter(e => e.alive && e.placed && !has(e, 'lone operative') && (!ok || ok(e)) && edge(u, e) <= orkNum(u, k, 1) && visible(u, e));
+  if (hasFx(u, 'void-mine')) { const near = e => foes.filter(x => x.alive && x.placed && edge(e, x) <= 3.5).length, t = pick('void-mine').sort((a, b) => near(b) - near(a) || wl(b) - wl(a))[0];
+    if (t) { const R = d6(), hit = foes.filter(x => x.alive && x.placed && (x === t || edge(t, x) <= R)); log(`Void Mine: ${u.name} targets ${t.name}, blast radius ${R}".`, side);
+      for (const x of hit) { const r = d6(); if (r >= 4) { const n = d6(); log(`Void Mine: rolls a ${r} for ${x.name}: ${plural(n, 'mortal wound')}.`, side); applyMortal(x, n); } else log(`Void Mine: rolls a ${r} for ${x.name}. No effect.`, side); } checkEnd(); } }
+  if (hasFx(u, 'stasis-bomb')) { const t = pick('stasis-bomb', e => !isAircraft(e) && !(e.slowUntil > G.turnNo)).sort((a, b) => moveOf(b) - moveOf(a) || wl(b) - wl(a))[0];
+    if (t) { t.slowUntil = G.turnNo + 2; log(`Stasis Bomb: ${t.name} is slowed until the end of its next Movement phase. If it moves, it suffers mortal wounds and loses Move.`, side); } }
+  if (hasFx(u, 'fire-bombs')) { const t = pick('fire-bombs', e => !isAircraft(e)).sort((a, b) => Math.min(36, totalModels(b)) - Math.min(36, totalModels(a)) || wl(b) - wl(a))[0];
+    if (t) { let n = 0; for (let i = 0, m = totalModels(t); i < m; i++) if (d6() === 6) n++; n = Math.min(6, n); t.burnedUntil = G.turnNo + 1; t.burnedBy = 'Infernus Firebombs'; log(`Infernus Firebombs: ${u.name} hits ${t.name}: ${plural(n, 'mortal wound')}, and ranged attacks against it ignore cover until the end of the next turn.`, side); if (n) { applyMortal(t, n); checkEnd(); } } }
+  if (hasFx(u, 'spore-cysts')) { const t = pick('spore-cysts').sort((a, b) => wl(b) - wl(a))[0];
+    if (t) { let n = 0; for (let i = 0; i < 6; i++) if (d6() >= 3) n++; log(`Spore Mine Cysts: ${u.name} rolls six D6 against ${t.name}: ${plural(n, 'mortal wound')}.`, side); if (n) { applyMortal(t, n); checkEnd(); } }
+    else if (G.cystTurn !== G.turnNo) {   /* no target in reach: set up D3 new Spore Mines instead, one plane per turn */
+      let best = null;
+      for (let a = 0; a < 360; a += 20) for (const d of [2, 4]) { const x = u.x + Math.cos(a * Math.PI / 180) * (u.r + d), y = u.y + Math.sin(a * Math.PI / 180) * (u.r + d); if (!seedSpotOk(u, x, y)) continue; const v = Math.min(999, ...foes.filter(e => e.placed).map(e => edge({ x, y, r: 1 }, e))); if (!best || v < best.v) best = { x, y, v }; }
+      if (best) { G.cystTurn = G.turnNo; const n = d3(), m = spawnUnit(u.side, 'Spore Mines', n, best.x, best.y); if (m) { log(`Spore Mine Cysts: ${u.name} drops ${plural(n, 'Spore Mine')}.`, side); floatingDeath(m); } }
+    } }
+}
+/* Stasis Bomb: a slowed unit rolls when it is selected to move, unless it remains stationary */
+const slowPending = u => !!(G && u.slowUntil && u.slowUntil === G.turnNo && u.slowT !== G.turnNo);
+function slowRoll(u) {
+  if (!slowPending(u)) return;
+  const r = d6(), n = r <= 4 ? d3() : d3() + d3(); u.slowT = G.turnNo; u.slowMv = r <= 4 ? 2 : 3;
+  log(`Stasis Bomb: ${u.name} is slowed and rolls a ${r}: ${plural(n, 'mortal wound')} and -${u.slowMv}" Move.`, u.side); applyMortal(u, n); checkEnd();
 }
 function orkCommandAbilities(side) {
   for (const u of aliveSide(side)) {
@@ -15142,7 +15213,7 @@ function mmCommit() {
     if (m.kind === 'deploy') { u.placed = true; G.sel = null; G.mode = null; G.msg = ''; log(`You deploy ${u.name}.`, 'player'); G.deployTurn = 'ai'; continueDeploy(); return true; }
     if (m.kind === 'scout') { u.scouted = true; log(`${u.name} makes a ${far.toFixed(1)}" scout move.`, 'player'); G.sel = null; G.mode = null; render(); return true; }
     const P = G.prompt, ing = c && c.kind === 'ingress';
-    const done = () => { u.placed = true; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'player'); };
+    const done = () => { u.placed = true; u.reserve = false; u.moved = true; u.arrived = true; u.everArrived = true; u.movedDist = 99; terrorDeep(u); log(`${u.name} arrives from reserves${dstrike(u) ? ' by Deep Strike' : ''}.`, 'player'); };
     if (ing) { if (useStrat('player', 'ingress', 1, u)) done(); if (P) P.resolve('done'); else render(); return true; }
     done(); G.sel = null; G.mode = null; G.msg = ''; render(); return true;
   }
@@ -18202,6 +18273,26 @@ function gwArrived(u) { u.gwSetUp = G.phaseNo; u.gwMark = null; u.gwCult = false
 { const f0 = beginMove; beginMove = async function (kind) { const u = G.sel; if (gwFull() && u && u.gwMv && u.gwMv.ph === G.phaseNo && u.gwMv.star && (kind === 'retreat' || kind === 'desperate')) { u.gwMv = null; log('Star Engines only helps a Normal move, so its bonus is lost.', 'player'); } return f0.apply(this, arguments); }; }
 { const f0 = finishShooting; finishShooting = function (u) { const r = f0.apply(this, arguments); if (gwFull() && u) { const b = G.busy; G.busy = true; gwShotDone(u).catch(e => console.error('after shooting', e)).then(() => { G.busy = b; if (G.stage === 'battle') { checkEnd(); render(); } }); } return r; }; }
 { const f0 = aiShoot; aiShoot = async function (u) { const r = await f0.apply(this, arguments); if (r && gwFull()) { await gwShotDone(u); checkEnd(); } return r; }; }
+/* Doom Scythe (Atavistic Instigation) before the attack, Avenger Strike Fighter (Fiery Vengeance) after it */
+async function atavisticAsk(u, t) {
+  const weak = expDmg(t, [...(t.ranged || []), ...(t.melee || [])], u, true, false) < 1;   /* a unit that barely hurts anything loses little by ducking */
+  const r = t.side === 'player' && !G.hot ? await askPlayer({ kind: 'choice', text: `Atavistic Instigation: the AI's ${u.name} aims its heavy death ray at your ${t.name}. Stand firm (this phase, Hit rolls of 5+ against it are Critical Hits) or duck for cover (it is -1 to hit until the start of the AI's next Shooting phase)?`, options: [{ label: 'Stand firm', value: 'firm', primary: true }, { label: 'Duck for cover', value: 'duck' }] }) : weak ? 'duck' : 'firm';
+  if (r === 'duck') t.duckUntil = G.turnNo + 1; else t.standFirmPh = G.phaseNo;
+  log(`Atavistic Instigation: ${t.name} ${r === 'duck' ? 'ducks for cover (-1 to hit)' : 'stands firm (Hit rolls of 5+ against it are Critical Hits)'}.`, t.side);
+}
+async function fieryVengeance(u, t, at) {
+  if (!G || G.stage !== 'battle' || G.phase !== 'shooting' || t.alive || !u.alive || !canFly(u) || (G.fieryT || {})[t.side] === G.turnNo) return;
+  const p = aliveSide(t.side).find(v => v !== t && v.placed && !v.reserve && v.faction === t.faction && hasFx(v, 'fiery-vengeance') && edge(v, at) <= 6 && visible(v, u) && usableRanged(v).some(w => edge(v, u) <= w.range)); if (!p) return;
+  (G.fieryT = G.fieryT || {})[t.side] = G.turnNo; log(`Fiery Vengeance: ${p.name} shoots back at ${u.name}.`, p.side);
+  for (const w of firstAlt(usableRanged(p))) { if (!u.alive) break; if (edge(p, u) > w.range) continue; await attack(p, w, u, true, coverFor(u, p)); if (wIsOneShot(w)) { p.spent = p.spent || {}; p.spent[w.name] = true; } }
+  await flushHazards(); checkEnd();
+}
+{ const f0 = doShoot; doShoot = async function (u, t, weapons) {
+  if (hasFx(u, 'atavistic') && t.alive && (weapons || usableRanged(u)).some(w => /heavy death ray/i.test(w.name || ''))) await atavisticAsk(u, t);
+  const was = t.alive, at = { x: t.x, y: t.y, r: t.r }, r = await f0.apply(this, arguments);
+  if (was && !t.alive) await fieryVengeance(u, t, at);
+  return r;
+}; }
 { const f0 = doShoot; doShoot = async function (u, t) { if (gwFull()) { if (gwAuto(u.side) && gwLoV(u) && G.phase === 'shooting' && gwS(u.side).yp > 0 && (gwS(u.side).yp > 8 || gwS(u.side).yp < 6) && !isKwF(u, 'Leagues of Votann', 'brôkhyr', 'ironkin steeljacks', 'arkanyst evaluator') && expDmg(u, usableRanged(u), t, true, false) >= 2) gwYpSpend(u); await gwTargeted(u, t, true); } return f0.apply(this, arguments); }; }
 { const f0 = aiCharge; aiCharge = async function (u) {
   if (gwFull() && gwDetIs(u.side, 'crusher stampede') && u.faction === 'Tyranids' && has(u, 'monster') && canCharge(u) && u.terrainOk !== G.phaseNo) { const e = gwNear(u, 9); if (e.length && !e.some(x => chargeSpot(u, x, 9))) { u.terrainOk = G.phaseNo; const ok = e.some(x => chargeSpot(u, x, 9)); u.terrainOk = 0; if (ok && gwStratNow(u.side, 'untrammelled-ferocity', u)) u.terrainOk = G.phaseNo; } }

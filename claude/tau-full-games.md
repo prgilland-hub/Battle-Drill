@@ -23,7 +23,7 @@ The two rows are different lists, so the gap between rows is less exact than the
 - The AI charges with gun units. Stopping every unit from charging when its melee is worth less than 60% of its shooting: 50% to 53% over 206 pairs (+3, ±5). Too small to call, so the AI is unchanged.
 
 **Still open**
-- Random armies can still roll planes, for every faction.
+- Random armies keep taking planes, for every faction: they are legal units. How they are played was fixed afterwards, see `claude/aircraft.md`.
 - Most T'au stratagems and the other enhancements are not played out in full games.
 
 **Drukhari**: 187 finished pairs with the same armies and seeds: 30% before v1.7, 31% now (paired difference +1, ±9). The drop to 20% seen after the first part of v1.7 is not there in the current version.
