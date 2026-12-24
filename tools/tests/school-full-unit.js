@@ -10,6 +10,7 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
   const r = await page.evaluate(() => {
     const fails = [], info = {};
     window.alert = m => fails.push('alert: ' + m);
+    fixLibSizes(); fixLibStats(); gwApplyLib();
     showTab('school'); DSC.mode = 'unit';
     Object.assign(SCH.sel, { fac: 'Death Guard', unit: 'Plague Marines', leader: 'Biologus Putrifier', leader2: '', models: 7 });
     schRender();
@@ -33,11 +34,12 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
     const pm = LIB.find(l => l.faction === 'Death Guard' && l.name === 'Plague Marines');
     const o1 = pm.wgOpts.find(o => o.choices.some(c => /power fist/i.test(c.name)));
     if (o1) { SCH.wg[pm.id] = { opt: { [o1.id]: o1.choices.findIndex(c => /power fist/i.test(c.name)) } }; schRender(); }
-    /* fine-tune through the Weapons carried list: leave the meltaguns off, one plague spewer */
+    /* one meltagun and two plague spewers from the option rules, then fine-tune: leave the meltagun off, one plague spewer */
+    const oid = re => pm.wgOpts.find(o => o.perN && re.test(o.choices[0].name)).id; SCH.sel.models = 10; Object.assign(SCH.wg[pm.id].opt, { [oid(/meltagun/i)]: 1, [oid(/plague spewer/i)]: 2 }); schRender();
     const fire = (sel, v) => { const el = document.querySelector(sel); if (!el) { fails.push('missing ' + sel); return; } if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
     fire(`[data-wgx-off="${pm.id}|Meltagun"]`, false);
     fire(`[data-wgx-cnt="${pm.id}|Plague spewer"]`, '1');
-    const u = schHero(pm, null);
+    SCH.sel.models = 7; const u = schHero(pm, null);
     if (u.ranged.some(w => w.name === 'Meltagun')) fails.push('meltagun still carried');
     const sp = u.ranged.find(w => w.name === 'Plague spewer'); if (!sp || sp.count !== 1) fails.push('plague spewer count ' + (sp && sp.count));
     info.loadout = [...u.ranged, ...u.melee].filter(w => !w.leader).map(w => w.name + (w.count ? ' x' + w.count : '')).join(', ');
