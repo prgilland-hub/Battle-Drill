@@ -19,6 +19,9 @@ The two rows are different lists, so the gap between rows is less exact than the
 - Random armies no longer take fortifications. Seven had slipped through (T'au 4, Orks 2, Necrons 1) because the library gives them another role.
 - Test: `node tools/tests/tau-rules.js --lib lib.json --dets dets.json`. Combat Patrol: 92 games on the same seeds, all identical.
 
+**Tried, not in the app**
+- The AI charges with gun units. Stopping every unit from charging when its melee is worth less than 60% of its shooting: 50% to 53% over 206 pairs (+3, ±5). Too small to call, so the AI is unchanged.
+
 **Still open**
 - Random armies can still roll planes, for every faction.
 - Most T'au stratagems and the other enhancements are not played out in full games.
