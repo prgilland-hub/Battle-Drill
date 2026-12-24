@@ -45,6 +45,33 @@
      ]
     }
    }
+  },
+  "Kroot Hunting Pack": {
+   "effects": [
+    {
+     "who": [
+      "kroot"
+     ],
+     "inv": 6,
+     "invR": 5
+    },
+    {
+     "who": [
+      "kroot carnivores"
+     ],
+     "kw": "battleline"
+    }
+   ]
+  },
+  "Experimental Prototype Cadre": {
+   "effects": [
+    {
+     "who": [
+      "battlesuit+character"
+     ],
+     "range": 6
+    }
+   ]
   }
  },
  "text_only": [

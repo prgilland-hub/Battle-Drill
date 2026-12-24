@@ -47,7 +47,7 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? proc
       let b; try { b = army(d.faction, d.id); } catch (e) { b = null; } if (!b) { if (!/bastions|helhunt/.test(k)) out.push(`${k}: no army to test with`); continue; }
       game(b, base); const all = G.units.filter(u => u.side === 'player');
       for (const e of f.e) if (e.who === 'all' && e.fx && !all.every(u => fxAll(u).some(x => x.t.join(' ') === e.fx))) out.push(`${k}: ${e.fx} is missing from a unit`);
-      if (f.e.every(e => e.who !== 'all') && all.some(u => (u.kw || []).some(q => f.e.some(e => (e.who || []).includes(q)))) && !all.some(u => f.e.some(e => (e.fx && fxAll(u).some(x => x.t.join(' ') === e.fx)) || e.T || e.ab))) out.push(`${k}: nobody has its effects`);
+      if (f.e.every(e => e.who !== 'all') && all.some(u => (u.kw || []).some(q => f.e.some(e => (e.who || []).includes(q)))) && !all.some(u => f.e.some(e => (e.fx && fxAll(u).some(x => x.t.join(' ') === e.fx)) || e.T || e.ab || e.inv || e.range))) out.push(`${k}: nobody has its effects`);
     }
 
     /* ---- the changed rules, on a bare table ---- */

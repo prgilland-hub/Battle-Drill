@@ -22,7 +22,7 @@
   const lu = id => libById.get(id);
   /* datasheets whose weapon profiles the engine can't read (an Attacks or Damage value parseDice rejects) crash a game, so they are left out */
   const wpnOk = u => [...(u.ranged || []), ...(u.melee || []), ...(u.wgOpts || []).flatMap(r => r.choices.flatMap(c => (c.add || []).map(a => a.w)))].every(dOk);
-  const okUnit = u => u && !u.legends && +u.pts > 0 && u.role !== 'Fortification' && !(u.kw || []).includes('titanic') && +u.pts <= LIMIT - 40 && wpnOk(u);
+  const okUnit = u => u && !u.legends && +u.pts > 0 && u.role !== 'Fortification' && !(u.kw || []).some(k => k === 'titanic' || k === 'fortification') && +u.pts <= LIMIT - 40 && wpnOk(u);
   IG.badWeapons = () => LIB.filter(u => !u.legends && +u.pts > 0 && !wpnOk(u)).map(u => u.faction + ': ' + u.name);
 
   /* set the builder state for faction + chapter */
