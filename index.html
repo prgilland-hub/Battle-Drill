@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.24-1912';
+  const VERSION = '2026.12.29-0101';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -24834,7 +24834,7 @@ function schWargearPanel(root, lib) {
     root.addEventListener('change', e => {
       const t = e.target.closest && e.target.closest('.sch-wg [data-wg-opt]'); if (!t) return; const [id, rid] = t.dataset.wgOpt.split('|'), w = SCH.wg[id] = SCH.wg[id] || { opt: {} };
       const v = t.tagName === 'SELECT' ? t.value : String(Math.max(0, Math.min(+t.max, Math.floor(+t.value) || 0)));   /* never past the datasheet's limit */
-      if (v === '' || v === '0') delete w.opt[rid]; else w.opt[rid] = t.tagName === 'SELECT' ? v : +v;
+      if (v === '' || (v === '0' && t.tagName !== 'SELECT')) delete w.opt[rid]; else w.opt[rid] = t.tagName === 'SELECT' ? v : +v;   /* in a dropdown '0' is the first choice, not "none" */
       schRender();
     });
     /* the "Weapons carried" list: tick a weapon off, or set how many models carry it (the builder's off / cnt fields) */
