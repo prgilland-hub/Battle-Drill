@@ -13807,7 +13807,10 @@ function mmEnsure() {
   return G.mm;
 }
 const mmUnit = () => G.units.find(x => x.id === (G.mm && G.mm.uid));
-const lArchOf = (u, m, dflt) => (m.lid && MINI.on && leadersOf(u)[m.lid]) ? miniArchOf(leadersOf(u)[m.lid].ds || leadersOf(u)[m.lid].name, miniFactionOf(u)) : dflt;
+/* a leader with no figure of its own (a named Combat Patrol character such as Kaa'skrek) borrows the figure of the unit it leads */
+const lArchOf = (u, m, dflt) => { const o = (m.lid && MINI.on && leadersOf(u)[m.lid]) || null; return (o ? miniArchOf(o.ds || o.name, miniFactionOf(u)) : dflt) || (MINI.on ? miniArchOf(u.ds || u.name, miniFactionOf(u)) : null); };
+/* the datasheet whose imported 3D model stands in for this model: a leader with no model and no built-in figure borrows its unit's */
+const modelDsOf = (u, m) => { const own = u.ds || u.name; if (!m.leader || !u.leader) return own; const o = leadersOf(u)[m.lid || 0] || u.leader, n = o.ds || o.name, f = miniFactionOf(u); return BDModels.variants(n, f).length || (MINI.on && miniArchOf(n, f)) ? n : own; };
 const mmLabel = (u, md) => md.leader && u.leader ? (leadersOf(u)[md.lid || 0] || u.leader).name : `Model ${u.mods.filter(x => !x.leader).indexOf(md) + 1}`;
 function mmRoute(u, md, a, b, mode) {
   const ps = Object.create(u); ps.x = a.x; ps.y = a.y; ps.r = md.r;
@@ -21861,7 +21864,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
     try { if (window.BDModels && BDModels.frame) BDModels.frame(BDModels.get('hiBattle', '1') === '1' ? 450000 : 0); } catch (e) { }
     const mb = new BFX.MB(), H = BF3D.map ? BF3D.map.H : () => 0, S = (typeof mmOn === 'function' && G.mm && mmOn()) ? G.mm : null, mu = S ? mmUnit() : null, units = alive().concat(mu && !mu.placed && !S.fresh ? [mu] : []), total = units.reduce((s, u) => s + (u.mods ? u.mods.length : 1), 0), lo = total > 30;
     const occ = BF3D.occ = []; const bad = new Set(); if (S) { try { for (const v of mmCheck()) for (const id of (v.ids || [])) bad.add(id); } catch (e) { } }
-    const generic = (p, m, sh, side, selm) => { const gy = (H(p.x, p.y) + (p.e || 0)), col = selm ? [1, .82, .3] : (SIDEC[side] || [1, 1, 1]), hull = !!(sh.hw || sh.hh), rr = hull ? Math.max(sh.hw, sh.hh || 0) + sh.rho : m.r; if (hull) BFX.box(mb, p.x, gy + .7, p.y, (sh.hw + sh.rho) * 2, 1.4, (sh.hh + sh.rho) * 2 || sh.rho * 2, -(sh.rot || 0), shade3(SIDEC[side] || [1, 1, 1], .55), [.1, 0]); else BFX.tube(mb, [p.x, gy, p.y], [p.x, gy + 1.5, p.y], m.r * .7, m.r * .5, 10, shade3(SIDEC[side] || [1, 1, 1], .55), [.1, 0], true); ring(mb, p.x, gy + .05, p.y, rr * .96, rr + .22, col, 24); };
+    const generic = (p, m, sh, side, selm) => { const gy = (H(p.x, p.y) + (p.e || 0)), col = selm ? [1, .82, .3] : (SIDEC[side] || [1, 1, 1]), hull = !!(sh.hw || sh.hh), rr = hull ? Math.max(sh.hw, sh.hh || 0) + sh.rho : m.r; if (hull) BFX.box(mb, p.x, gy, p.y, (sh.hw + sh.rho) * 2, 1.4, (sh.hh + sh.rho) * 2 || sh.rho * 2, -(sh.rot || 0), shade3(SIDEC[side] || [1, 1, 1], .55), [.1, 0]); else BFX.tube(mb, [p.x, gy, p.y], [p.x, gy + 1.5, p.y], m.r * .7, m.r * .5, 10, shade3(SIDEC[side] || [1, 1, 1], .55), [.1, 0], true); ring(mb, p.x, gy + .05, p.y, rr * .96, rr + .22, col, 24); };
     for (const u of units) {
       const side = u.side, pal = miniPalOf(u), cols = palColours(pal), foe = nearestFoe(u), face = foe ? Math.atan2(foe.y - u.y, foe.x - u.x) : (side === 'player' ? -1.5708 : 1.5708);
       const arch = MINI.on ? miniArchOf(u.ds || u.name, miniFactionOf(u)) : null, larch = MINI.on && u.leader ? miniArchOf(u.leader.ds || u.leader.name, miniFactionOf(u)) : null;
@@ -21869,7 +21872,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
       let drawn = 0;
       if (u.mods && u.mods.length) for (const m of u.mods) {
         const sp = (S && mu === u && !S.fresh) ? S.pos.get(m.id) : null, p = sp ? { x: sp.x, y: sp.y, e: elevOf(u) } : { x: u.x + m.dx, y: u.y + m.dy, e: elevOf(u) }, rv = sp ? (S.rot.get(m.id) || 0) : (m.rot || 0), sh = shAt(m, p, sp ? rv : undefined), a = m.leader ? lArchOf(u, m, larch) : arch; occ.push({ x: p.x, y: p.y, r: ((sh.hw || sh.hh) ? Math.max(sh.hw, sh.hh || 0) + (sh.rho || 0) : m.r) + .12 });
-        const _rf = (window.BDModels && BDModels.on()) ? BDModels.pick(m.leader && u.leader ? ((leadersOf(u)[m.lid || 0] || u.leader).ds || (leadersOf(u)[m.lid || 0] || u.leader).name) : (u.ds || u.name), miniFactionOf(u), u.id + ':' + m.id, m.leader ? 0 : u.mods.indexOf(m) , m.leader ? 1 : u.mods.length, true, bdPaintOf(u)) : null;
+        const _rf = (window.BDModels && BDModels.on()) ? BDModels.pick(modelDsOf(u, m), miniFactionOf(u), u.id + ':' + m.id, m.leader ? 0 : u.mods.indexOf(m) , m.leader ? 1 : u.mods.length, true, bdPaintOf(u)) : null;
         if (_rf) { const hull0 = !!(sh.hw || sh.hh), gy0 = (H(p.x, p.y) + (p.e || 0)), fa0 = (m.face !== undefined ? m.face : (u.face !== undefined ? u.face : face)) + rv; BDModels.add(mb, _rf, p.x, gy0, p.y, hull0 ? 1.5708 - (sh.rot || 0) : 1.5708 - fa0, bdPaintOf(u)); if (!hull0 && BF3D.rot && BF3D.rot.has(m)) arrow(mb, p.x, gy0, p.y, fa0, m.r);
           const rc = (S && mu === u && bad.has(m.id)) ? [1, .25, .2] : (S && mu === u && S.sel.has(m.id)) ? [1, .82, .3] : (SIDEC[side] || [1, 1, 1]);
           if (!hull0) ringB(mb, p.x, gy0 + .13, p.y, m.r, rc, 24); else ring(mb, p.x, gy0 + .13, p.y, Math.max(sh.hw, sh.hh || 0) + sh.rho - .05, Math.max(sh.hw, sh.hh || 0) + sh.rho + .06, SIDEC[side] || [1, 1, 1], 32); drawn++; continue; }
@@ -21909,7 +21912,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
           let k = miniArchOf(u.ds || u.name, miniFactionOf(u)); if (k && (k === 'blightlord' || POSE_FAMILIES[k])) { try { k = miniPoses(k, 2)[0]; } catch (e) { } }
           if (k && MINI_ARCH[k]) { try { addFig(mb, figOf(k, true), cols, sl.x, y0, sl.z, r / .98, 1.5708 - face); done = true; } catch (e) { } }
         }
-        if (!done) { const hw = hull ? Math.min(1.7, (sh.hw || 1) + (sh.rho || 0)) : r, hh = hull ? Math.min(1.1, (sh.hh || .6) + (sh.rho || 0)) : r; BFX.box(mb, sl.x, y0 + .45, sl.z, hw * 2, .9, hh * 2, 0, shade3(sc0, .6), [.1, 0]); }
+        if (!done) { const hw = hull ? Math.min(1.7, (sh.hw || 1) + (sh.rho || 0)) : r, hh = hull ? Math.min(1.1, (sh.hh || .6) + (sh.rho || 0)) : r; BFX.box(mb, sl.x, y0, sl.z, hw * 2, .9, hh * 2, 0, shade3(sc0, .6), [.1, 0]); }
         ring(mb, sl.x, y0 + .03, sl.z, r - .05, r + .06, sc0, 24);
         const n = u.models || (u.mods ? u.mods.length : 1);
         BF3D.offLabels.push({ x: sl.x, z: sl.z + (side === 'player' ? 1 : 1) * 1.45, text: (u.name || '?').replace(/\s*\(.*?\)\s*$/, '').slice(0, 18) + (n > 1 ? ' x' + n : '') + (sl.by ? ' in ' + String(sl.by.name || '?').replace(/^.*\s(\S+)$/, '$1') : ''), unit: true, tag: sl.tag, side });

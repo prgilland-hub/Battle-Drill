@@ -262,7 +262,11 @@ const BDModels = (function () {
     [/poxbringer/, ANY, /^poxbringer/], [/sloppity|bilepiper/, ANY, /piper/], [/spoilpox/, ANY, /spoilpox/], [/slimux/, ANY, /slimux/], [/gnarlmaw/, ANY, /gnarlmaw/],
   ];
   /* every other faction: match the datasheet's words against the model names */
-  const ALIAS = [[/^kairos/, ['lord of change', 'daemon prince of tzeentch']], [/^angron/, ['daemon prince of khorne with wings', 'daemon prince of khorne', 'bloodthirster', 'daemon prince']], [/^skarbrand/, ['bloodthirster', 'daemon prince of khorne']], [/wolf guard terminator|wolf guard \w* ?terminator/, ['terminator']], [/battle leader|wolf lord|wolf guard|wolf priest|rune priest|njal|ragnar|logan|arjac|bjorn/, ['captain', 'lieutenant', 'primaris captain', 'chaplain']], [/sword brethren/, ['bladeguard veteran', 'crusader', 'primaris crusader', 'intercessor']], [/execrator|grimaldus|castellan|marshal|champion/, ['chaplain', 'captain']], [/terminator assault|assault terminator/, ['terminator']]];
+  const ALIAS = [
+    /* named Combat Patrol characters: the kit each one is built from */
+    [/^kaa.?skrek/, ['tzaangor shaman', 'tzaangor enlightened']], [/^zadophon/, ['daemon prince of tzeentch', 'daemon prince']], [/^vorrakh/, ['daemon prince of khorne', 'daemon prince']], [/^xatrophos/, ['haemonculus']], [/^vynn/, ['einhyr champion', 'einhyr hearthguard']],
+    [/zarkan/, ['master of possession', 'sorcerer']], [/kaphrael/, ['lord exultant']], [/daskovian/, ['jackal alphus']],
+    [/^kairos/, ['lord of change', 'daemon prince of tzeentch']], [/^angron/, ['daemon prince of khorne with wings', 'daemon prince of khorne', 'bloodthirster', 'daemon prince']], [/^skarbrand/, ['bloodthirster', 'daemon prince of khorne']], [/wolf guard terminator|wolf guard \w* ?terminator/, ['terminator']], [/battle leader|wolf lord|wolf guard|wolf priest|rune priest|njal|ragnar|logan|arjac|bjorn/, ['captain', 'lieutenant', 'primaris captain', 'chaplain']], [/sword brethren/, ['bladeguard veteran', 'crusader', 'primaris crusader', 'intercessor']], [/execrator|grimaldus|castellan|marshal|champion/, ['chaplain', 'captain']], [/terminator assault|assault terminator/, ['terminator']]];
   const WEAKHEAD = new Set(['sword', 'assault', 'heavy', 'storm', 'death', 'great', 'grand', 'high', 'lord', 'chaos', 'plague', 'imperial']);
   const STOP = new Set(['squad', 'unit', 'the', 'of', 'with', 'w', 'and', 'model', 'models', 'a', 'in', 'on']);
   const toks = s => String(s || '').toLowerCase().replace(/armour/g, 'armor').replace(/\bwargear\b/g, ' ').replace(/\[[^\]]*\]/g, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(w => w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
@@ -271,7 +275,7 @@ const BDModels = (function () {
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const factionsNow = () => { const c = {}; for (const m of index) c[m.faction] = (c[m.faction] || 0) + 1; return c; };
   pool.warned = new Set();
-  function pool(ds, faction) {
+  function pool(ds, faction, strict) {
     const k = ds + '|' + faction; if (poolCache.has(k)) return poolCache.get(k); const n = String(ds || '').toLowerCase().trim(); let out = null;
     for (const [re, fOk, pr] of RULES) { if (re.test(n) && fOk(faction)) { const l = index.filter(f => f.h > .45 && pr.test(f.name.toLowerCase())); if (l.length) { out = l; break; } } }
     if (!out) {
@@ -285,9 +289,10 @@ const BDModels = (function () {
       }
     }
     if (out && !out.length) out = null;
+    if (strict) return out;
     if (!out && /\swith\s/.test(n)) { const cut = n.replace(/\swith\s(?!.*\swith\s).*$/, ''); if (cut && cut !== n) out = pool(cut, faction); }
     /* stand-ins when the library has no exact model: a named alias first, then the same datasheet with its trailing words dropped ("Terminator Assault Squad" -> Terminator, "Chaplain in Terminator Armour" -> Chaplain) */
-    if (!out) for (const [re, alts] of ALIAS) { if (re.test(n)) { for (const alt of alts) { out = pool(alt, faction); if (out) break; } if (out) break; } }
+    if (!out) for (const [re, alts] of ALIAS) { if (re.test(n)) { for (const st of [true, false]) { for (const alt of alts) { out = pool(alt, faction, st); if (out) break; } if (out) break; } if (out) break; } }
     if (!out) { const t = toks(ds); for (let k = t.length - 1; k >= 1 && !out; k--) { const sub = t.slice(0, k).join(' '); if (!WEAKHEAD.has(sub)) out = pool(sub, faction); } }
     if (!out && !pool.warned.has(k)) { pool.warned.add(k); try { console.info('[BDModels] no model for "' + ds + '" (' + faction + '). Library: ' + index.length + ' models in ' + JSON.stringify(factionsNow())); } catch (e) { } } poolCache.set(k, out); return out;
   }
