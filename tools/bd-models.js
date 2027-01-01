@@ -403,6 +403,7 @@ const BDModels = (function () {
         const TX = mb.tx || (mb.tx = new Map()); let b = TX.get(g.img); if (!b) { b = { P: [], N: [], UV: [], M: [], I: [], n: 0 }; TX.set(g.img, b); }
         const nn = g.V.length / 3, bs0 = b.n;
         for (let j = 0; j < nn; j++) { const vx = g.V[j * 3], vz = g.V[j * 3 + 2], nx = g.N[j * 3], nz = g.N[j * 3 + 2]; b.P.push(vx * cy + vz * sy + x, g.V[j * 3 + 1] + y, -vx * sy + vz * cy + z); b.N.push(nx * cy + nz * sy, g.N[j * 3 + 1], -nx * sy + nz * cy); b.UV.push(g.UV[j * 2], g.UV[j * 2 + 1]); b.M.push(.16, 0); }
+        if (typeof bfDetail === 'function') bfDetail(b, bs0, g, 1);
         for (let j = 0; j < g.T.length; j++) b.I.push(g.T[j] + bs0); b.n += nn; continue;
       }
       const n = g.V.length / 3, base = mb.n;
@@ -411,6 +412,7 @@ const BDModels = (function () {
         const vx = g.V[j * 3], vz = g.V[j * 3 + 2], nx = g.N[j * 3], nz = g.N[j * 3 + 2];
         mb.P.push(vx * cy + vz * sy + x, g.V[j * 3 + 1] + y, -vx * sy + vz * cy + z); mb.N.push(nx * cy + nz * sy, g.N[j * 3 + 1], -nx * sy + nz * cy); mb.C.push(C[j * 3], C[j * 3 + 1], C[j * 3 + 2]); mb.M.push(.16, 0);
       }
+      if (typeof bfDetail === 'function') bfDetail(mb, base, g, 1);
       for (let j = 0; j < g.T.length; j++) mb.I.push(g.T[j] + base);
     }
   }

@@ -20566,6 +20566,30 @@ function bfNeuEnv(env) {
   const lum = c => .3 * c[0] + .59 * c[1] + .11 * c[2], des = (c, k, g) => { const l = lum(c); return c.map(v => Math.max(0, (l + (v - l) * (1 - k)) * g)); };
   return Object.assign({}, env, { sunC: des(env.sunC, .62, 1.04), ambT: des(env.ambT, .72, 1.7), ambB: des(env.ambB, .72, 1.6), fog: des(env.fog, .45, 1.15), fogD: (env.fogD || .008) * .72 });
 }
+/* Model surface detail. Each vertex of a figure gets one number: below 0 on raised edges, above 0 in recesses. The shader uses it for edge highlights, recess washes and paint chips.
+   It is worked out once per geometry (vertices at the same spot are welded, so split normals do not matter) and is scale-free. */
+const BF_DET = { on: true, c: new WeakMap() };   /* on follows the "Model detail" view option */
+function bfCurv(g) {
+  let K = BF_DET.c.get(g.V); if (K) return K;
+  const V = g.V, N = g.N, T = g.T, n = V.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < n * 3; i++) { const k = i % 3; if (V[i] < lo[k]) lo[k] = V[i]; if (V[i] > hi[k]) hi[k] = V[i]; }
+  const q = 1023 / Math.max(1e-6, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), map = new Map(), id = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) { const a = i * 3, key = (Math.round((V[a] - lo[0]) * q) * 1024 + Math.round((V[a + 1] - lo[1]) * q)) * 1024 + Math.round((V[a + 2] - lo[2]) * q); let w = map.get(key); if (w === undefined) map.set(key, w = m++); id[i] = w; }
+  const P = new Float32Array(m * 3), W = new Float32Array(m * 3), S = new Float32Array(m), C = new Uint16Array(m);
+  for (let i = 0; i < n; i++) { const a = i * 3, w = id[i] * 3; for (let k = 0; k < 3; k++) { P[w + k] = V[a + k]; W[w + k] += N[a + k]; } }
+  for (let i = 0; i < m; i++) { const w = i * 3, l = Math.hypot(W[w], W[w + 1], W[w + 2]) || 1; W[w] /= l; W[w + 1] /= l; W[w + 2] /= l; }
+  const edge = (a, b) => { if (a === b) return; const x = P[b * 3] - P[a * 3], y = P[b * 3 + 1] - P[a * 3 + 1], z = P[b * 3 + 2] - P[a * 3 + 2], l = Math.hypot(x, y, z); if (l < 1e-7) return;
+    S[a] += (W[a * 3] * x + W[a * 3 + 1] * y + W[a * 3 + 2] * z) / l; C[a]++; S[b] -= (W[b * 3] * x + W[b * 3 + 1] * y + W[b * 3 + 2] * z) / l; C[b]++; };
+  for (let t = 0; t < T.length; t += 3) { const a = id[T[t]], b = id[T[t + 1]], c = id[T[t + 2]]; edge(a, b); edge(b, c); edge(c, a); }
+  for (let i = 0; i < m; i++) S[i] = C[i] ? S[i] / C[i] : 0;
+  K = new Float32Array(n); for (let i = 0; i < n; i++) K[i] = S[id[i]];
+  BF_DET.c.set(g.V, K); return K;
+}
+/* append a figure part's detail values (position on the model, so the weathering stays put when the model moves, and curvature). b is the mesh builder or a texture group; earlier vertices without detail are padded */
+function bfDetail(b, base, g, k) {
+  const D = b.D || (b.D = []), K = bfCurv(g), V = g.V; while (D.length < base * 4) D.push(0);
+  for (let j = 0; j < K.length; j++) D.push(V[j * 3] * k, V[j * 3 + 1] * k, V[j * 3 + 2] * k, K[j]);
+}
 const BF = (() => {
 /* ===== tiny maths ===== */
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -20667,12 +20691,13 @@ function ground(mb, cx, cz, rx, rz, seg, col, m, lift, H, rng, wob) {
 
 /* ===== the renderer ===== */
 const VS = `#version 300 es
-layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC; layout(location=3) in vec2 aM; layout(location=4) in vec2 aUV;
-uniform mat4 uVP, uLVP; out vec3 vW, vN, vC; out vec2 vM, vUV; out vec4 vL;
-void main(){ vW=aP; vN=aN; vC=aC; vM=aM; vUV=aUV; vL=uLVP*vec4(aP,1.); gl_Position=uVP*vec4(aP,1.); }`;
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC; layout(location=3) in vec2 aM; layout(location=4) in vec2 aUV; layout(location=5) in vec4 aD;
+uniform mat4 uVP, uLVP; out vec3 vW, vN, vC; out vec2 vM, vUV; out vec4 vL, vD;
+void main(){ vW=aP; vD=aD; vN=aN; vC=aC; vM=aM; vUV=aUV; vL=uLVP*vec4(aP,1.); gl_Position=uVP*vec4(aP,1.); }`;
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
-in vec3 vW, vN, vC; in vec2 vM, vUV; in vec4 vL; out vec4 o;
+in vec3 vW, vN, vC; in vec2 vM, vUV; in vec4 vL, vD; out vec4 o;
+uniform sampler2DShadow uShN; uniform mat4 uLVPN; uniform float uNear, uDet;
 uniform sampler2D uTx; uniform float uUseTx;
 uniform float uFadeOn; uniform int uFN; uniform vec4 uFd[40];
 uniform sampler2DShadow uSh; uniform vec3 uSun, uSunC, uAmbT, uAmbB, uFog, uCam, uSky; uniform float uFogD, uShadow, uTexel, uDust, uQ, uNeu; uniform vec2 uRes; uniform int uLN; uniform vec4 uLP[12]; uniform vec3 uLC[12];
@@ -20693,6 +20718,21 @@ void main(){
   float leaf=0.; if(abs(wx-.8594)<.004){ float b=vn(vW*7.), b2=vn(vW*15.+5.); n=normalize(n+(vec3(b,b2,vn(vW*11.+9.))-.5)*.85); c*=.7+.55*b2; leaf=1.; }
   float g=vn(vW*2.3)*.6+vn(vW*7.1)*.3+vn(vW*19.)*.25;
   c*=1.-wx*(g*.55-.12);
+  float mdl=uDet>.5 && uQ>.5 && abs(wx-.16)<.01 ? 1. : 0., mGl=0., mMt=0.;
+  if(mdl>.5){ vec3 lp=vD.xyz; float cv=vD.w, fine=1.-smoothstep(.012,.06,length(fwidth(lp)));
+    float lm=dot(c,vec3(.3,.59,.11)), sat=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)))/max(max(c.r,max(c.g,c.b)),.001);
+    mMt=(1.-smoothstep(.12,.3,sat))*smoothstep(.015,.05,lm)*(1.-smoothstep(.3,.5,lm));
+    float nA=vn(lp*11.), nB=vn(lp*31.+5.);
+    if(uUseTx>.5){ vec3 px=dFdx(vW), py=dFdy(vW); float h=sqrt(dot(tcol,vec3(.3,.59,.11))), hx=dFdx(h), hy=dFdy(h); vec3 r1=cross(py,n), r2=cross(n,px); float dt=dot(px,r1); vec3 sg=sign(dt)*(hx*r1+hy*r2); n=normalize(abs(dt)*n-sg*.035*fine+n*1e-9); }
+    n=normalize(n+(vec3(nB,vn(lp*31.+17.),vn(lp*31.+29.))-.5)*.11*fine);
+    float rec=smoothstep(.05,.42,cv), edg=smoothstep(.2,.62,-cv);
+    c*=.94+.12*nA;
+    c*=1.-.24*smoothstep(.5,.85,vn(vec3(lp.x*9.,lp.y*1.3,lp.z*9.)))*(1.-abs(n.y));
+    c*=mix(vec3(1.),vec3(.4,.35,.32),rec*.85);
+    c=mix(c,c*1.55+.03,edg*(.35+.5*nA));
+    float chip=smoothstep(.66,.74,nB*.75+nA*.25+edg*.12)*smoothstep(.55,.95,edg)*fine; c=mix(c,vec3(.17,.165,.16),chip*.75); mMt=max(mMt,chip);
+    c=mix(c,vec3(.13,.1,.07),.4*(1.-smoothstep(.06,.42,lp.y+(nA-.5)*.3)));
+    mGl=(1.-rec)*(.55+.45*nA); }
   float low=1.-smoothstep(0.,1.6,vW.y);
   c=mix(c,c*vec3(1.1,1.04,.92)+uDust*.05,low*(1.-abs(n.y))*uDust*.5);
   if(uQ>.5 && n.y>.9 && vW.y<.6 && wx>.89 && wx<.91){ vec3 q=vec3(vW.x*2.2,0.,vW.z*2.2); float h0=vn(q); vec2 g=vec2(vn(q+vec3(.35,0.,0.))-h0, vn(q+vec3(0.,0.,.35))-h0)/.35; n=normalize(n+vec3(-g.x,0.,-g.y)*(uQ>1.5?.2:.12)); }
@@ -20701,7 +20741,9 @@ void main(){
   float sh=1.;
   if(uShadow>.5){ vec3 p=vL.xyz/vL.w*.5+.5; float b=.0022; sh=0.; int r=uQ>1.5?2:(uQ>.5?1:0); float cnt=0.;
     for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++){ if(abs(x)>r||abs(y)>r) continue; sh+=texture(uSh,vec3(p.xy+vec2(x,y)*uTexel*(r==2?1.15:1.),p.z-b)); cnt+=1.; }
-    sh/=cnt; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) sh=1.; }
+    sh/=cnt; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) sh=1.;
+    if(uNear>.5){ vec3 pn=(uLVPN*vec4(vW+normalize(vN)*.07*(1.-.7*max(dot(normalize(vN),uSun),0.)),1.)).xyz*.5+.5; vec2 e2=min(pn.xy,1.-pn.xy); float w=smoothstep(0.,.06,min(e2.x,e2.y));
+      if(w>0.){ float s2=0.; for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) s2+=texture(uShN,vec3(pn.xy+vec2(x,y)*uTexel*1.2,pn.z-.0007)); sh=mix(sh,s2/9.,w); } } }
   vec3 vd0=normalize(uCam-vW);
   vec3 amb=mix(uAmbB,uAmbT,n.y*.5+.5);
   vec3 sunC=uSunC;
@@ -20711,6 +20753,8 @@ void main(){
   col+=c*vM.y*2.2;
   if(leaf>.5) col+=c*uSunC*max(dot(-n,uSun),0.)*.35*sh;
   if(gls>.5){ vec3 hh=normalize(uSun+vd0); float sp=pow(max(dot(n,hh),0.),6.+gls*34.)*ndl*sh*gls*(.22+.18*gls); col+=uSunC*sp; if(gls>1.5) col=mix(col,uFog*1.6+.05,pow(1.-max(dot(n,vd0),0.),4.)*.38); }
+  if(mdl>.5){ vec3 hh=normalize(uSun+vd0); float nh=max(dot(n,hh),0.), fr=pow(1.-max(dot(n,vd0),0.),4.); vec3 sc=mix(vec3(1.),c*3.+.2,mMt);
+    col*=1.-.25*mMt; col+=c*((uAmbT+uAmbB)*.42+.17)*(.35+.65*max(dot(n,vd0),0.)); col+=uSunC*sc*ndl*sh*mGl*(pow(nh,mix(26.,46.,mMt))*mix(.13,.6,mMt)); vec3 rf=reflect(-vd0,n); col+=mix(uAmbB,uAmbT,smoothstep(-.3,.6,rf.y))*sc*mGl*(mMt*.35+fr*.25); }
   for(int i=0;i<12;i++){ if(i>=uLN) break; vec3 d=uLP[i].xyz-vW; float L=length(d); float a=clamp(1.-L/uLP[i].w,0.,1.); a*=a; col+=c*uLC[i]*a*(max(dot(n,d/max(L,.001)),0.)*.9+.22); if(gls>.5) col+=uLC[i]*pow(max(dot(n,normalize(d/max(L,.001)+vd0)),0.),22.)*a*gls*.45; }
   if(abs(wx-.16)<.01){ float lm=dot(col,vec3(.3,.59,.11)); col=mix(vec3(lm),col,mix(1.16,.9,uNeu)); float f2=pow(1.-max(dot(n,vd0),0.),3.); col+=(sunC*.1+vec3(.03,.06,.12))*f2*(.45+.55*ndl)*(.4+.6*sh)*.18; }
   col=mix(col,c*c*1.05,step(abs(vM.y-.58),.012));
@@ -20735,14 +20779,17 @@ const FS_BLUR = `#version 300 es
 precision highp float; uniform sampler2D uT; uniform vec2 uRes, uDir; out vec4 o;
 void main(){ vec2 uv=gl_FragCoord.xy/uRes, st=uDir/uRes; vec3 s=texture(uT,uv).rgb*.227; s+=(texture(uT,uv+st*1.38).rgb+texture(uT,uv-st*1.38).rgb)*.316; s+=(texture(uT,uv+st*3.23).rgb+texture(uT,uv-st*3.23).rgb)*.0703; o=vec4(s,1.); }`;
 const FS_AO = `#version 300 es
-precision highp float; uniform sampler2D uD; uniform vec2 uRes; uniform float uP5, uRad, uHpx; out vec4 o;
+precision highp float; uniform sampler2D uD; uniform vec2 uRes; uniform float uP5, uRad, uHpx, uFine; out vec4 o;
 float lin(float d){ return 2.*.5*400./(400.+.5-(2.*d-1.)*(400.-.5)); }
 float h21(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){ vec2 uv=gl_FragCoord.xy/uRes; float d0=texture(uD,uv).r; if(d0>=.99999){ o=vec4(1.); return; }
   float z0=lin(d0), occ=0., rot=h21(gl_FragCoord.xy)*6.2832, ru=uRad/z0*uP5*.5;
   for(int k=0;k<14;k++){ float t=(float(k)+.5)/14., a=rot+float(k)*2.39996; vec2 suv=uv+vec2(cos(a)*uRes.y/uRes.x,sin(a))*ru*t;
     float zs=lin(texture(uD,suv).r), df=z0-zs; float bi=uRad*t*.9+.08; if(df>bi && df<uRad*3.) occ+=1.-df/(uRad*3.); }
-  float ao=clamp(1.-occ/14.*2.2,0.,1.); o=vec4(vec3(ao),1.); }`;
+  float ao=clamp(1.-occ/14.*2.2,0.,1.);
+  float r2=.26, rv=r2/z0*uP5*.5; vec2 gz=vec2(dFdx(z0),dFdy(z0)); gz*=min(1.,.6*z0/(uP5*uRes.y*max(length(gz),1e-6))*4.);   /* follow the slope of the surface, so flat ground seen at an angle does not shade itself */
+  if(uFine>.5 && rv*uRes.y>2.){ float oc=0.; for(int k=0;k<10;k++){ float t=(float(k)+.5)/10., a=rot+float(k)*2.39996+1.; vec2 of=vec2(cos(a),sin(a))*rv*t*uRes.y; float df=z0+dot(gz,of)-lin(texture(uD,uv+of/uRes).r); if(df>r2*t*.8+.02 && df<r2*3.) oc+=1.-df/(r2*3.); } ao*=clamp(1.-oc/10.*1.5,.35,1.); }
+  o=vec4(vec3(ao),1.); }`;
 const FS_COMP = `#version 300 es
 precision highp float; uniform sampler2D uS, uB, uA; uniform vec2 uRes; uniform float uK, uAk; out vec4 o;
 void main(){ vec2 uv=gl_FragCoord.xy/uRes; vec3 sc=texture(uS,uv).rgb*mix(1.,texture(uA,uv).r,uAk); sc+=texture(uB,uv).rgb*uK; sc*=mix(.74,1.,smoothstep(1.25,.5,length(uv-.5)*1.3)); o=vec4(sc,1.); }`;
@@ -20770,7 +20817,7 @@ class Renderer {
     this.meshes = []; this.makeShadow();
   }
   makeShadow() {
-    this._shSig = ''; const gl = this.gl, S = this.q.shadow; if (this.shTex) gl.deleteTexture(this.shTex);
+    this._shSig = this._shSigN = ''; if (this.shTexN) { this.gl.deleteTexture(this.shTexN); this.shTexN = null; } const gl = this.gl, S = this.q.shadow; if (this.shTex) gl.deleteTexture(this.shTex);
     this.shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, S, S);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
@@ -20779,7 +20826,7 @@ class Renderer {
   upload(mb, kind) {
     const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const buf = (arr, loc, size) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); return b; };
-    const bs = [buf(mb.P, 0, 3), buf(mb.N, 1, 3), buf(mb.C, 2, 3), buf(mb.M, 3, 2)], ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(mb.I), gl.STATIC_DRAW);
+    const bs = [buf(mb.P, 0, 3), buf(mb.N, 1, 3), buf(mb.C, 2, 3), buf(mb.M, 3, 2)]; if (mb.D && mb.D.length) { while (mb.D.length < mb.n * 4) mb.D.push(0); bs.push(buf(mb.D, 5, 4)); } const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(mb.I), gl.STATIC_DRAW);
     gl.bindVertexArray(null); const m = { vao, count: mb.I.length, kind: kind || 'solid', bs, ib, uid: (Renderer._uid = (Renderer._uid || 0) + 1) }; this.meshes.push(m);
     if (mb.tx) for (const [img, b] of mb.tx) if (b.I.length) (m.sub || (m.sub = [])).push(this.uploadTx(b, img, kind));
     return m;
@@ -20797,7 +20844,7 @@ class Renderer {
   uploadTx(b, img, kind) {
     const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const buf = (arr, loc, size) => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); return bb; };
-    const bs = [buf(b.P, 0, 3), buf(b.N, 1, 3), buf(b.M, 3, 2), buf(b.UV, 4, 2)], ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(b.I), gl.STATIC_DRAW);
+    const bs = [buf(b.P, 0, 3), buf(b.N, 1, 3), buf(b.M, 3, 2), buf(b.UV, 4, 2)]; if (b.D && b.D.length) { while (b.D.length < b.P.length / 3 * 4) b.D.push(0); bs.push(buf(b.D, 5, 4)); } const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(b.I), gl.STATIC_DRAW);
     gl.bindVertexArray(null); const m = { vao, count: b.I.length, kind: kind || 'solid', bs, ib, tex: this.texOf(img), uid: (Renderer._uid = (Renderer._uid || 0) + 1) }; this.meshes.push(m); return m;
   }
   clear() { const gl = this.gl; for (const m of this.meshes) { gl.deleteVertexArray(m.vao); m.bs.forEach(b => gl.deleteBuffer(b)); gl.deleteBuffer(m.ib); } this.meshes = []; }
@@ -20825,7 +20872,7 @@ class Renderer {
     const pass = (prog, fbo, w, h, set) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, w, h); gl.useProgram(prog.p); gl.uniform2f(prog.U.uRes, w, h); set(prog.U); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     const bind = (t, loc) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, 1); };
     if (this.q.ao) {
-      pass(this.ao, pt.fA, pt.hw, pt.hh, U => { bind(pt.tD, U.uD); gl.uniform1f(U.uP5, this.projP5 || 1.9); gl.uniform1f(U.uRad, 1.3); gl.uniform1f(U.uHpx, H); });
+      pass(this.ao, pt.fA, pt.hw, pt.hh, U => { bind(pt.tD, U.uD); gl.uniform1f(U.uP5, this.projP5 || 1.9); gl.uniform1f(U.uRad, 1.3); gl.uniform1f(U.uFine, BF_DET.on ? 1 : 0); gl.uniform1f(U.uHpx, H); });
       pass(this.blur, pt.fB[1], pt.hw, pt.hh, U => { bind(pt.tA, U.uT); gl.uniform2f(U.uDir, 1.5, 0); });
       pass(this.blur, pt.fA, pt.hw, pt.hh, U => { bind(pt.tB[1], U.uT); gl.uniform2f(U.uDir, 0, 1.5); });
     }
@@ -20834,6 +20881,13 @@ class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(this.comp.p); gl.uniform2f(this.comp.U.uRes, W, H); gl.uniform1f(this.comp.U.uK, .28); gl.uniform1f(this.comp.U.uAk, this.q.ao ? .9 : 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.tRes); gl.uniform1i(this.comp.U.uS, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pt.tB[0]); gl.uniform1i(this.comp.U.uB, 2); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, pt.tA); gl.uniform1i(this.comp.U.uA, 3);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE0);
+  }
+  shadowPass(tex, M, near) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0); gl.viewport(0, 0, this.q.shadow, this.q.shadow); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.sh.p); gl.uniformMatrix4fv(this.sh.U.uLVP, false, M);
+    gl.colorMask(false, false, false, false); if (near) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4); } else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+    for (const m of this.meshes) if (m.kind === 'solid' && !m.hidden) { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); }
+    gl.colorMask(true, true, true, true); gl.disable(gl.CULL_FACE); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   resize() { const d = this.q.dpr, w = Math.max(2, Math.floor(this.cv.clientWidth * d)), h = Math.max(2, Math.floor(this.cv.clientHeight * d)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
   draw(cam, env) {
@@ -20844,11 +20898,14 @@ class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     /* the sun never moves and meshes never change once uploaded, so the shadow map only has to be redrawn when the set of visible solid meshes (or the sun, or the map size) changes. Camera moves, which is most frames, reuse it. */
     let shDraw = false; if (this.q.shadowOn) { let sg = this.q.shadow + '|' + sd[0].toFixed(3) + sd[1].toFixed(3) + sd[2].toFixed(3); for (const m of this.meshes) if (m.kind === 'solid' && !m.hidden) sg += ',' + m.uid; if (sg !== this._shSig) { this._shSig = sg; shDraw = true; } }
-    if (shDraw) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, this.q.shadow, this.q.shadow); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.sh.p); gl.uniformMatrix4fv(this.sh.U.uLVP, false, LVP);
-      gl.colorMask(false, false, false, false); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
-      for (const m of this.meshes) if (m.kind === 'solid' && !m.hidden) { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); }
-      gl.colorMask(true, true, true, true); gl.disable(gl.CULL_FACE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (shDraw) this.shadowPass(this.shTex, LVP);
+    /* close up, a second shadow map covers only the area in view, so each model casts a crisp shadow on itself. Its box moves in coarse steps, so most camera moves reuse it. */
+    let LVPN = null; if (this.q.shadowOn && BF_DET.on && (this.q.level == null ? 1 : this.q.level) > 0 && cam.dist < 34) {
+      const hf = cam.dist < 15 ? 9 : cam.dist < 24 ? 15 : 22, st = hf / 3, bk = Math.min(hf * .45, cam.dist * Math.cos(cam.pitch) * .3), cN = [Math.round((cam.target[0] - Math.sin(cam.yaw) * bk) / st) * st, 0, Math.round((cam.target[2] - Math.cos(cam.yaw) * bk) / st) * st];
+      LVPN = m4.mul(m4.ortho(-hf, hf, -hf, hf, 30, 130), m4.look(v3.add(cN, v3.mul(sd, 80)), cN, [0, 1, 0]));
+      if (!this.shTexN) { const wide = this.shTex; this.shTex = null; const sigs = this._shSig; this.makeShadow(); this.shTexN = this.shTex; this.shTex = wide; this._shSig = sigs; }
+      const sgN = this._shSig + '|' + hf + ',' + cN[0].toFixed(1) + ',' + cN[2].toFixed(1);
+      if (sgN !== this._shSigN) { this._shSigN = sgN; this.shadowPass(this.shTexN, LVPN, true); }
     }
     const pt = this.q.bloom && this.comp ? this.postTargets(W, H) : null, usePost = !!(pt && pt.ok); if (usePost) gl.bindFramebuffer(gl.FRAMEBUFFER, pt.fMs);
     gl.viewport(0, 0, W, H); { const g = env.fog.map(v => { let c = Math.max(v - .018, 0) * 1.05; c = c / (1 + c * .55); c = Math.pow(c, 1 / 2.2); return c + (c * c * (3 - 2 * c) - c) * .38; }), lum = (g[0] + g[1] + g[2]) / 3, t = Math.max(0, Math.min(1, (lum - .15) / .6)), tt = t * t * (3 - 2 * t), mx = [0, 1, 2].map(k => [.95, 1, 1.06][k] + ([1.06, 1, .93][k] - [.95, 1, 1.06][k]) * tt); gl.clearColor(g[0] * mx[0], g[1] * mx[1], g[2] * mx[2], 1); } gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -20857,7 +20914,8 @@ class Renderer {
     gl.uniform3fv(U.uSun, sd); gl.uniform3fv(U.uSunC, env.sunC.map(v => v * 1.18)); gl.uniform3fv(U.uAmbT, env.ambT.map(v => v * .5)); gl.uniform3fv(U.uAmbB, env.ambB.map(v => v * .5)); gl.uniform2f(U.uRes, W, H); gl.uniform3fv(U.uFog, env.fog); gl.uniform3fv(U.uCam, eye); gl.uniform3fv(U.uSky, env.fog);
     gl.uniform1f(U.uFogD, env.fogD); gl.uniform1f(U.uShadow, this.q.shadowOn ? 1 : 0); gl.uniform1f(U.uTexel, 1 / this.q.shadow); gl.uniform1f(U.uDust, env.dust || 0); gl.uniform1f(U.uNeu, BF_NEU.on ? 1 : 0); gl.uniform1f(U.uQ, this.q.level == null ? 1 : this.q.level);
     { const Ls = (env.lights || []).slice(0, 12), lp = new Float32Array(48), lc = new Float32Array(36); Ls.forEach((l, i) => { lp.set([l.x, l.y, l.z, l.r], i * 4); lc.set(l.c, i * 3); }); gl.uniform1i(U.uLN, Ls.length); if (Ls.length) { gl.uniform4fv(U['uLP[0]'], lp); gl.uniform3fv(U['uLC[0]'], lc); } }
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(U.uSh, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(U.uSh, 0); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, LVPN ? this.shTexN : this.shTex); gl.uniform1i(U.uShN, 4); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(U.uNear, LVPN ? 1 : 0); gl.uniformMatrix4fv(U.uLVPN, false, LVPN || LVP); gl.uniform1f(U.uDet, BF_DET.on ? 1 : 0); gl.vertexAttrib4f(5, 0, 0, 0, 0);
     { const fd = this.fades || [], n = Math.min(40, fd.length / 4 | 0), arr = new Float32Array(160); arr.set(fd.slice(0, n * 4)); gl.uniform1i(U.uFN, n); if (U['uFd[0]']) gl.uniform4fv(U['uFd[0]'], arr); }
     if (!this.dummyTex) { this.dummyTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.dummyTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); gl.activeTexture(gl.TEXTURE0); }
     gl.uniform1i(U.uTx, 5); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.dummyTex); gl.activeTexture(gl.TEXTURE0); let curTx = null;
@@ -21626,7 +21684,7 @@ return { setSize(w, h) { BW = w; BH = h; }, ENV_KEYS, Renderer, Cam, MB, buildMa
 })();
 
 /* ===== 3D board view: look-only; draws the game's real terrain, zones, objectives and models ===== */
-const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto', dirty: true, tsig: '', raf: 0, pend: 0, sel: new Set(), rot: null, ghost: null, opt: { zones: true, objs: true, dice: true, guides: true, badges: true, fx: true }, zm: null, om: null };
+const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto', dirty: true, tsig: '', raf: 0, pend: 0, sel: new Set(), rot: null, ghost: null, opt: { zones: true, objs: true, dice: true, guides: true, badges: true, fx: true, detail: true }, zm: null, om: null };
 (function () {
   const BFX = BF, hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); };
   const $b = () => document.getElementById('board'), $m = () => document.getElementById('b-map');
@@ -21766,7 +21824,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
     addEventListener('blur', () => keys.clear());
     /* controls */
     const bar = document.createElement('div'); bar.id = 'b-3dbar'; bar.hidden = true;
-    bar.innerHTML = '<button type="button" id="b-3dmore" aria-expanded="false" title="3D view options and controls">View options \u25BE</button><div id="b-3dpanel"><select id="b-3dtheme" aria-label="Terrain theme"><option value="auto">Theme: auto</option><option value="desert">Desert ruins</option><option value="base">Hive base</option><option value="marsh">Rot marsh</option><option value="ice">Frozen hive</option><option value="forge">Forge world</option><option value="jungle">Death world</option><option value="hive">Hive city</option></select><button type="button" data-o="zones" aria-pressed="true" title="Show or hide the deployment zones">Zones</button><button type="button" data-o="objs" aria-pressed="true" title="Show or hide the objective markers">Objectives</button><button type="button" data-o="dice" aria-pressed="true" title="Show or hide the dice trays">Dice trays</button><button type="button" data-o="guides" aria-pressed="true" title="Show or hide the placement guides: 8 inch rings and the 6 inch edge band">Guides</button><button type="button" data-o="badges" aria-pressed="true" title="Health pips and status markers over each unit">Unit badges</button><button type="button" data-o="fx" aria-pressed="true" title="Tracers, muzzle flashes, impacts and damage numbers when attacks resolve">Combat effects</button><button type="button" id="b-3dsight" aria-pressed="true" title="Show or hide sight lines, with the distance to every enemy">Sight lines</button><select id="b-3dq" aria-label="Graphics quality" title="Graphics quality"><option value="low">Quality: low</option><option value="std">Quality: standard</option><option value="high">Quality: high</option><option value="auto">Quality: auto</option></select><button type="button" id="b-3dfps" title="Show frame time, resolution and draw load">Stats</button><button type="button" id="b-3dchk" title="List which 3D model each unit on the board matched">Model check</button><button type="button" id="b-3dhi" title="Use the high-detail copy of each model on the board (needs models imported with a high-detail copy)">High detail</button><button type="button" id="b-3dtop" title="Top-down view">Top</button><button type="button" id="b-3dtab" title="Tabletop view">Table</button><span id="b-3dnote">Drag = select units · Alt-drag = turn models · right-drag = orbit · WASD move · Q/E turn view · Z/X zoom · right-click or 1 = datasheet</span></div>';
+    bar.innerHTML = '<button type="button" id="b-3dmore" aria-expanded="false" title="3D view options and controls">View options \u25BE</button><div id="b-3dpanel"><select id="b-3dtheme" aria-label="Terrain theme"><option value="auto">Theme: auto</option><option value="desert">Desert ruins</option><option value="base">Hive base</option><option value="marsh">Rot marsh</option><option value="ice">Frozen hive</option><option value="forge">Forge world</option><option value="jungle">Death world</option><option value="hive">Hive city</option></select><button type="button" data-o="zones" aria-pressed="true" title="Show or hide the deployment zones">Zones</button><button type="button" data-o="objs" aria-pressed="true" title="Show or hide the objective markers">Objectives</button><button type="button" data-o="dice" aria-pressed="true" title="Show or hide the dice trays">Dice trays</button><button type="button" data-o="guides" aria-pressed="true" title="Show or hide the placement guides: 8 inch rings and the 6 inch edge band">Guides</button><button type="button" data-o="badges" aria-pressed="true" title="Health pips and status markers over each unit">Unit badges</button><button type="button" data-o="fx" aria-pressed="true" title="Tracers, muzzle flashes, impacts and damage numbers when attacks resolve">Combat effects</button><button type="button" data-o="detail" aria-pressed="true" title="Painted surface detail on models: edge highlights, shaded recesses, paint wear, metal shine and sharper close-up shadows. Needs standard or high quality">Model detail</button><button type="button" id="b-3dsight" aria-pressed="true" title="Show or hide sight lines, with the distance to every enemy">Sight lines</button><select id="b-3dq" aria-label="Graphics quality" title="Graphics quality"><option value="low">Quality: low</option><option value="std">Quality: standard</option><option value="high">Quality: high</option><option value="auto">Quality: auto</option></select><button type="button" id="b-3dfps" title="Show frame time, resolution and draw load">Stats</button><button type="button" id="b-3dchk" title="List which 3D model each unit on the board matched">Model check</button><button type="button" id="b-3dhi" title="Use the high-detail copy of each model on the board (needs models imported with a high-detail copy)">High detail</button><button type="button" id="b-3dtop" title="Top-down view">Top</button><button type="button" id="b-3dtab" title="Tabletop view">Table</button><span id="b-3dnote">Drag = select units · Alt-drag = turn models · right-drag = orbit · WASD move · Q/E turn view · Z/X zoom · right-click or 1 = datasheet</span></div>';
     bar.querySelector('#b-3dmore').addEventListener('click', () => { const o = bar.classList.toggle('open'); bar.querySelector('#b-3dmore').setAttribute('aria-expanded', String(o)); });
     holder.appendChild(bar);
     { const pn = bar.querySelector('#b-3dpanel'); if (pn) {
@@ -21841,6 +21899,7 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
           mb.N.push(nx * cy + nz * sy, ny, -nx * sy + nz * cy); mb.C.push(c[0] * f, c[1] * f, c[2] * f); }
         mb.M.push(mm[0], mm[1]);
       }
+      bfDetail(mb, base, g, k);
       for (let j = 0; j < g.T.length; j++) mb.I.push(g.T[j] + base);
     }
   }
@@ -22499,8 +22558,9 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   /* ---- display options ---- */
   const OPT_KEY = 'battleDrill.3dopts';
   try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || 'null'); if (o) for (const k of Object.keys(BF3D.opt)) if (typeof o[k] === 'boolean') BF3D.opt[k] = o[k]; } catch (e) { }
+  BF_DET.on = BF3D.opt.detail;
   function applyOpts() {
-    const o = BF3D.opt; if (BF3D.zm) BF3D.zm.on = o.zones; if (BF3D.om) BF3D.om.on = o.objs; if (BF3D.gm) BF3D.gm.on = GRID1.on;
+    const o = BF3D.opt; BF_DET.on = o.detail; if (BF3D.zm) BF3D.zm.on = o.zones; if (BF3D.om) BF3D.om.on = o.objs; if (BF3D.gm) BF3D.gm.on = GRID1.on;
     if (BF3D.trays) trayShow(!!o.dice); if (BF3D.traySand) BF3D.traySand.on = !!o.dice; if (BF3D.diceMesh) BF3D.diceMesh.hidden = !o.dice;
     document.querySelectorAll('#b-3dbar [data-o]').forEach(b => b.setAttribute('aria-pressed', o[b.dataset.o]));
     BF3D.dirty = true; kick();
