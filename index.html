@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2027.01.02-1317';
+  const VERSION = '2027.01.02-1527';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -20966,7 +20966,7 @@ function raGen(seed, limit, fac) {
     const units = LIB.filter(u => u.faction === f && okUnit(u) && chapterOk(u));
     return { units, chars: units.filter(isChar), troops: units.filter(u => !isChar(u)), dets: detsFor(f).filter(d => (+d.dp || 0) <= 3 ) };
   };
-  const optHasW = (u, r, models) => { if (!(r.take || []).length) return Infinity; const ws = [...(u.ranged || []), ...(u.melee || [])]; return Math.min(...r.take.map(t => { const w = ws.find(x => optHas(x, t)); return w ? (w.count != null ? +w.count : models) : models; })); };
+  const optHasW = (u, r, models) => { if (!(r.take || []).length) return Infinity; const ws = [...(u.ranged || []), ...(u.melee || [])]; return Math.min(...r.take.map(t => { const w = ws.find(x => optHas(x, t)); return w ? (r.slot ? wpnTotal(w, models) : w.count != null ? Math.ceil(w.count / (w.per || 1)) : models) : models; })); };
   const randW = (u, models) => {
     const sel = {}, used = {};
     for (const r of (u.wgOpts || [])) {
@@ -24082,21 +24082,24 @@ function inlineChoices(t) {
 /* Until Jan 2027 such a sentence was read as a single choice that handed over every weapon in it except the first one (the Blood Angels Captain could not take a Power Fist).
    Stored datasheets are split into separate choices here. The first weapon's profile was never stored, so it comes from the datasheet itself or from the
    closest datasheet of the same faction; the next datasheet update brings the printed one. */
-function fixLibInlineOpts() {
-  const lump = u => (u.wgOpts || []).some(r => (r.choices || []).length === 1 && inlineChoices(r.choices[0].name)); let n = 0, idx = null;
-  const all = u => [...(u.ranged || []).map(w => ({ w, melee: false })), ...(u.melee || []).map(w => ({ w, melee: true })), ...(u.wgOpts || []).flatMap(r => (r.choices || []).flatMap(c => c.add || []))].filter(a => a.w);
-  const sig = a => wpnKey(a.w.name) + '|' + a.w.skill + '|' + (a.melee ? a.w.A : ''), isCh = u => (u.kw || []).includes('character');
+const wpnAll = u => [...(u.ranged || []).map(w => ({ w, melee: false })), ...(u.melee || []).map(w => ({ w, melee: true })), ...(u.wgOpts || []).flatMap(r => (r.choices || []).flatMap(c => c.add || []))].filter(a => a.w);
+/* finds a weapon's profile for a datasheet: its own, else the one on the most similar datasheet of its faction (any: of another faction, when its own has none) */
+function wpnDonor() {
+  let idx = null; const sig = a => wpnKey(a.w.name) + '|' + a.w.skill + '|' + (a.melee ? a.w.A : ''), isCh = u => (u.kw || []).includes('character');
   const uniq = as => { const seen = new Set(); return as.filter(a => { const k = a.w.name.toLowerCase() + a.melee; if (seen.has(k)) return false; seen.add(k); return true; }); };
   const clean = a => { const x = { melee: a.melee, w: _wClone(a.w) }; delete x.w.count; delete x.w.per; delete x.w.carrier; return x; };
+  return (L, key, any) => {
+    const own = wpnAll(L), mine = new Set(own.map(sig)), hit = own.filter(a => wpnKey(a.w.name) === key); if (hit.length) return uniq(hit).map(clean);
+    if (!idx) { idx = new Map(); for (const u of LIB) { const as = wpnAll(u), sg = new Set(as.map(sig)); for (const k of new Set(as.map(a => wpnKey(a.w.name)))) { const g = u.faction + '|' + k; if (!idx.has(g)) idx.set(g, []); idx.get(g).push({ u, sg, as: uniq(as.filter(a => wpnKey(a.w.name) === k)).map(clean) }); } } }
+    const score = d => (isCh(d.u) === isCh(L) ? 4 : 0) + [...d.sg].filter(x => mine.has(x)).length + (d.u.W === L.W ? 1 : 0) + (d.u.T === L.T ? 1 : 0) - (d.u.legends && !L.legends ? 2 : 0);
+    const best = ((idx.get(L.faction + '|' + key) || []).filter(d => d.u !== L).sort((a, b) => score(b) - score(a))[0]) || (any && [...idx].filter(([g]) => g.endsWith('|' + key)).flatMap(x => x[1]).sort((a, b) => score(b) - score(a))[0]); return best ? best.as.map(clean) : null;
+  };
+}
+function fixLibInlineOpts() {
+  const lump = u => (u.wgOpts || []).some(r => (r.choices || []).length === 1 && inlineChoices(r.choices[0].name)), donor = wpnDonor(); let n = 0;
   for (const L of LIB) {
     if (!lump(L)) continue;
-    const own = all(L), mine = new Set(own.map(sig));
-    const find = key => {
-      let hit = own.filter(a => wpnKey(a.w.name) === key); if (hit.length) return uniq(hit).map(clean);
-      if (!idx) { idx = new Map(); for (const u of LIB) { const as = all(u), sg = new Set(as.map(sig)); for (const k of new Set(as.map(a => wpnKey(a.w.name)))) { const g = u.faction + '|' + k; if (!idx.has(g)) idx.set(g, []); idx.get(g).push({ u, sg, as: uniq(as.filter(a => wpnKey(a.w.name) === k)).map(clean) }); } } }
-      const score = d => (isCh(d.u) === isCh(L) ? 4 : 0) + [...d.sg].filter(x => mine.has(x)).length + (d.u.W === L.W ? 1 : 0) + (d.u.T === L.T ? 1 : 0) - (d.u.legends && !L.legends ? 2 : 0);
-      const best = (idx.get(L.faction + '|' + key) || []).filter(d => d.u !== L).sort((a, b) => score(b) - score(a))[0]; return best ? best.as.map(clean) : null;
-    };
+    const find = key => donor(L, key);
     const build = txt => {
       const add = [], parts = txt.replace(/\s*\([^)]*\)\s*$/, '').split(/\s+and\s+(?=\d+\s)/i);
       for (const p of parts) { const m = /^(\d+)\s+(.+)$/.exec(p.trim()), nm = m ? m[2] : p, got = find(wpnKey(nm)); if (!got) { if (/shield|medi-pack/i.test(nm)) continue; return null; } for (const a of got) { if (got.length > 1) a.w.alt = wpnBase(a.w.name); if (m && +m[1] > 1) a.w.per = +m[1]; add.push(a); } }
@@ -24113,7 +24116,51 @@ function fixLibInlineOpts() {
   }
   return n;
 }
-function fixLibStats() { let n = fixLibLoadouts() + fixLibInlineOpts() + fixLibWeapons(); for (const L of LIB) if (_cntApply(L, L.name, L.faction)) n++; for (const L of LIB) for (const f of DS_STAT_FIX) if (_statApply(L, L.name, L.faction, f)) n++; return n; }
+/* weapons a model carries several of, where neither the option sentence nor the stored datasheet says how many (a datasheet update reads it from the loadout text) */
+const DS_PER = { 'Hornet': { 'hornet pulse laser': 2 }, 'Wraithlord': { 'shuriken catapult': 2 }, 'War Walkers': { 'shuriken cannon': 2 }, 'Decimator': { 'decimator butcher cannon': 2 }, 'Ravager': { 'dark lance': 3 }, 'Vendetta Gunship': { 'vendetta twin lascannon': 3 }, 'Gladiator Valiant': { 'multi melta': 2 } };
+/* the same rule on an older copy of a datasheet keeps its old number, so picks in saved armies still point at it; a new rule gets a number made from its text */
+function optKeepIds(old, now) {
+  const key = r => whKey(r.text.split(':')[0].replace(/\s+(?:with )?one of the following.*$/i, '').replace(/\s+with$/i, '')) + (r.perN ? '|' + whKey(r.choices[0].name) : ''), left = new Map(), used = new Set((old || []).map(r => r.id)), out = [];
+  for (const r of old || []) { const k = key(r); if (!left.has(k)) left.set(k, []); left.get(k).push(r); }
+  for (const r of now) {
+    const k = key(r), o = (left.get(k) || []).shift(), x = Object.assign({}, r);
+    if (o) x.id = o.id; else { let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0; x.id = 'x' + h.toString(36); while (used.has(x.id)) x.id += 'a'; used.add(x.id); }
+    if (o && !r.perN && !o.perN && o.choices.some((c, i) => !r.choices[i] || whKey(c.name) !== whKey(r.choices[i].name))) {   /* keep the order of the old choices, add new ones behind them */
+      const nw = r.choices.slice(), cs = o.choices.map(c => { const i = nw.findIndex(q => whKey(q.name) === whKey(c.name)); return i < 0 ? c : nw.splice(i, 1)[0]; }); x.choices = cs.concat(nw);
+    }
+    out.push(x);
+  }
+  const gi = {}; for (const x of out) if (x.grp) x.grp = gi[x.grp] = gi[x.grp] || 'g' + x.id;
+  return { rules: out, lost: [...left.values()].flat() };
+}
+/* Option sentences are kept on every datasheet, so a datasheet stored by an older version is read again with today's rules: choices that lost a weapon get it back,
+   and sentences that used to be skipped become choices. A profile the stored datasheet lacks is borrowed from the closest datasheet of its faction (see fixLibInlineOpts). */
+const OPT_READER = 1;
+function fixLibOptions() {
+  let n = 0;
+  const rows = t => { const ls = String(t).split('\n').map(x => x.trim()).filter(Boolean), li = ls.filter(x => /^-\s/.test(x)).map(x => x.slice(1).trim()); return { description: escH(ls.filter(x => !/^-\s/.test(x)).join(' ')) + (li.length ? '<ul>' + li.map(x => `<li>${escH(x)}</li>`).join('') + '</ul>' : '') }; };
+  const todo = LIB.filter(L => L.optRead !== OPT_READER && (L.options || []).length); if (!todo.length) return 0;
+  const donor = wpnDonor();
+  for (const L of todo) {
+    L.optRead = OPT_READER;
+    const pool = { ranged: [], melee: [] }, seen = new Set(), own = [...(L.ranged || []).map(w => ({ w, melee: false })), ...(L.melee || []).map(w => ({ w, melee: true })), ...(L.wgOpts || []).flatMap(r => r.choices.flatMap(c => c.add || []))];
+    for (const a of own) { const k = a.w.name.toLowerCase() + !!a.melee; if (seen.has(k)) continue; seen.add(k); const w = _wClone(a.w); delete w.count; delete w.per; delete w.carrier; pool[a.melee ? 'melee' : 'ranged'].push(w); }
+    const seenS = new Set(), opts = L.options.filter(t => { const k = whKey(t); if (seenS.has(k)) return false; seenS.add(k); return true; });
+    const r = whOptRules(opts.map(rows), { models: L.baseModels || L.models, ranged: L.ranged || [], melee: L.melee || [], _pool: pool, _donor: nm => donor(L, wpnKey(nm), true) });
+    const was = JSON.stringify([L.wgOpts, L.ranged, L.melee]), k = optKeepIds(L.wgOpts, r.rules);
+    const dup = o => k.rules.some(x => x.choices.map(c => whKey(c.name)).join() === o.choices.map(c => whKey(c.name)).join() && (x.take || []).join() === (o.take || []).join());   /* a sentence an older copy had twice */
+    const all = k.rules.concat(k.lost.filter(o => !dup(o) && !(/replace/.test(o.text) && o.choices.every(c => !(c.add || []).length && !OPT_GEAR.test(c.name))))); if (all.length) L.wgOpts = all;
+    for (const x of all) for (const c of x.choices) if (c.none) r.skipped.push(c.name);
+    L.wgNote = r.skipped.length ? `${r.skipped.length} option rule${r.skipped.length > 1 ? 's' : ''} on this datasheet can't be picked here; they are listed under Wargear options on the datasheet.` : ''; if (!L.wgNote) delete L.wgNote;
+    /* "this model's 2 lascannons": the standard gun counts twice as well */
+    const ws = [...(L.ranged || []), ...(L.melee || [])], many = (nm, q) => { for (const w of ws) if (whBase(w.name) === whBase(nm) && !w.count && !w.per && q > 1) w.per = q; };
+    for (const t of opts) { const m = /(?:this model['’]s|have (?:their|its))\s+((?:\d+)\s.+?)\s+(?:can be )?replaced with/i.exec(whNm(t)); if (m) for (const it of whItems(m[1])) many(it.t, it.q); }
+    if (was !== JSON.stringify([L.wgOpts, L.ranged, L.melee])) n++;
+  }
+  for (const L of LIB) { const p = DS_PER[L.name]; if (p) for (const w of [...(L.ranged || []), ...(L.melee || [])]) { const q = p[gwKey(wpnBase(w.name))]; if (q && !w.per && !w.count) { w.per = q; n++; } } }
+  return n;
+}
+function fixLibStats() { let n = fixLibLoadouts() + fixLibInlineOpts() + fixLibOptions() + fixLibWeapons(); for (const L of LIB) if (_cntApply(L, L.name, L.faction)) n++; for (const L of LIB) for (const f of DS_STAT_FIX) if (_statApply(L, L.name, L.faction, f)) n++; return n; }
 function fixLibSizes() {
   let n = 0;
   for (const L of LIB) for (const f of DS_SIZE_FIX) if (L.name === f.name && L.faction === f.faction && L.models === f.from && (L.baseModels || L.models) === f.from && L.pts === f.pts) { L.models = f.to; L.baseModels = f.to; if (f.toPts) L.pts = f.toPts; n++; }
@@ -24147,7 +24194,7 @@ function schApplyWg(u, lib) {
   const cnt = {}; for (const w of [...(u.ranged || []), ...(u.melee || [])]) { const c = (W.cnt || {})[w.name]; if (c !== undefined && c < schWgMax(u, w)) cnt[w.name] = c; }
   applyWargear(u, { off: W.off, add: W.add, cnt }, u.models); return u;
 }
-const schWgMax = (u, w) => w.count ? (u.models > 1 ? Math.min(w.count, u.models) : w.count) : u.models;
+const schWgMax = (u, w) => w.count ? (u.models > 1 ? Math.min(Math.ceil(w.count / (w.per || 1)), u.models) : w.count) : u.models;   /* models that carry it */
 /* the weapons of a unit, one entry per weapon: firing modes of one gun (standard / supercharge) are one row */
 function schWeaponRows(u) {
   const out = [];
@@ -24945,7 +24992,7 @@ function schWargearPanel(root, lib) {
   if (schIsChar(lib)) { const bg = schLib(lib.faction, sel.bg || leadsOf(lib)[0]); add(bg, sel.models || (bg && (bg.baseModels || bg.models))); }
   for (const n of schLeadNames(lib, null)) if (n !== lib.name) add(schLib(lib.faction, n), 1);
   if (!parts.length && !fixed.length) return;
-  const sum = (l, m) => { const u = unitFromLib(l, m || 0); try { schApplyWg(u, l); } catch (e) { } return schWeaponRows(u).map(r => escH(r.key) + (r.ws.length > 1 ? ` (${r.ws.map(x => escH(schModeName(x))).join(' or ')})` : '') + (u.models > 1 || r.ws[0].count > 1 ? ' x' + schWgMax(u, r.ws[0]) : '')).join(', '); };
+  const sum = (l, m) => { const u = unitFromLib(l, m || 0); try { schApplyWg(u, l); } catch (e) { } return schWeaponRows(u).map(r => escH(r.key) + (r.ws.length > 1 ? ` (${r.ws.map(x => escH(schModeName(x))).join(' or ')})` : '') + (u.models > 1 || wpnTotal(r.ws[0], u.models) > 1 ? ' x' + wpnTotal(r.ws[0], u.models) : '')).join(', '); };
   let h = '<div class="panel sch-wg"><h3>Wargear options</h3><p class="muted" style="margin:0 0 6px">Pick a loadout from the datasheet. It is used in every lesson and the sandbox for this unit, and the datasheet in battle shows what you chose. Points are not changed.</p>';
   for (const { l, models } of parts) {
     const W = SCH.wg[l.id] || { opt: {} };
@@ -28453,43 +28500,68 @@ function whLoadoutKeys(ds) {
 const whBase = n => whKey(String(n).split(/\s+[-\u2013]\s+/)[0]).replace(/s$/, '');
 const WH_ROLE_CATS = ['Epic Hero', 'Character', 'Battleline', 'Dedicated Transport', 'Infantry', 'Swarm', 'Mounted', 'Beast', 'Monster', 'Vehicle', 'Fortification'];
 /* ---- Wargear option sentences -> selectable rules (the app's u.wgOpts format) ---- */
+const OPT_NUM = q => ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10 }[String(q).toLowerCase()] || +q);
+/* a weapon name as an option sentence writes it -> the name on its profile: notes in brackets, footnote stars and known misprints removed */
+const optWpnNm = t => whNm(t).replace(/ or can replace \d.*$/i, '').replace(/\s*[([][^)\]]*(?:[)\]]|$)/g, '').replace(/\*+/g, '').replace(/\.\s+(?:that|this|these)\b.*$/i, '').replace(/[.\s]+$/, '').replace(/\badditional\s+/gi, '')
+  .replace(/\blighting claw/gi, 'lightning claw').replace(/pattem\b/gi, 'pattern').replace(/\bbolt rifle fire\b/gi, 'Bolt Rifle').replace(/demilklaive/gi, 'demiklaive').replace(/cannonss\b/gi, 'cannons');
+/* wargear without a weapon profile (it is named on the unit, nothing more). Any other name that no profile is found for is a weapon whose stats are missing. */
+const OPT_GEAR = /shield|aegis|simulacrum|oratory|banner|icon\b|vox|medi-|narthecium|standard\b|\brod\b|soul trap|spotter|augur|support system|generator|crest\b|helix gauntlet|totem|searchlight|chaff|\bmine\b|projector|voice eater|harness|drone|stimm-needler/i;
+const OPT_GUN = /pistol|gun\b|rifle|carbine|bolter|blade|sword|lance|laser|cannon|bombard|stubber|combi-weapon|claw|fist|axe\b|maul/i;
 const whItems = s => String(s).split(/\s*(?:,|;|\band\b|\bor\b)\s*/i).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(\d+|one|two|three|four)\s+(.*)$/i); const q = m ? ({ one: 1, two: 2, three: 3, four: 4 }[m[1].toLowerCase()] || +m[1]) : 1; return { q, t: (m ? m[2] : x).replace(/^(?:its|their|his|her)\s+/i, '') }; });
 function whOptRules(rows, u) {
   const rules = [], skipped = [], pool = [...(u._pool ? u._pool.ranged.map(w => ({ w, melee: false })) : []), ...(u._pool ? u._pool.melee.map(w => ({ w, melee: true })) : [])];
   const defs = [...u.ranged, ...u.melee], single = u.models <= 1;
-  const resolve = txt => { const k = whBase(String(txt).replace(/\*+$/, '')), hit = pool.filter(p => whBase(p.w.name) === k); if (!hit.length) return null; return hit.map(p => { const w = JSON.parse(JSON.stringify(p.w)); if (hit.length > 1) w.alt = p.w.name.split(/\s+[-–]\s+/)[0]; return { w, melee: p.melee }; }); };
-  const takeOf = txt => { const out = []; { const wk = whBase(String(txt).replace(/^(?:its|their|his|her)\s+/i, '')); for (const w of defs) if (whBase(w.name) === wk) { const n = w.alt || w.name; if (!out.includes(n)) out.push(n); } if (out.length) return out; } for (const it of whItems(txt)) { const k = whBase(it.t); for (const w of defs) if (whBase(w.name) === k) { const n = w.alt || w.name; if (!out.includes(n)) out.push(n); } } return out; };
-  const choiceOf = txt => { const whole = resolve(String(txt).replace(/^\d+\s+/, '')); if (whole) { const add = whole.map(a => a); return { name: whNm(txt).replace(/^./, c => c.toUpperCase()), add }; } const items = whItems(txt); if (!items.length) return null; const add = []; for (const it of items) { const r = resolve(it.t); if (r) r.forEach(a => { if (it.q > 1) a.w.per = it.q; add.push(a); }); } return { name: whNm(txt).replace(/^./, c => c.toUpperCase()), add }; };
+  const resolve = (txt, ownOnly) => { const k = whBase(optWpnNm(txt)); let hit = pool.filter(p => whBase(p.w.name) === k); if (!hit.length && !ownOnly && u._donor) hit = u._donor(optWpnNm(txt)) || []; if (!hit.length) return null; return hit.map(p => { const w = JSON.parse(JSON.stringify(p.w)); if (hit.length > 1) w.alt = p.w.name.split(/\s+[-–]\s+/)[0]; return { w, melee: p.melee }; }); };
+  const takeOf = txt => { const out = []; { const wk = whBase(String(txt).replace(/^(?:its|their|his|her)\s+/i, '')); for (const w of defs) if (whBase(w.name) === wk || whBase(w.name) === whBase(optWpnNm(txt))) { const n = w.alt || w.name; if (!out.includes(n)) out.push(n); } if (out.length) return out; } for (const it of whItems(txt)) { const k = whBase(it.t); let hit = defs.filter(w => whBase(w.name) === k);
+    if (!hit.length && !pool.some(p => whBase(p.w.name) === k)) { const e = defs.filter(w => whBase(w.name).length > 5 && k.endsWith(whBase(w.name))); if (new Set(e.map(w => whBase(w.name))).size === 1) hit = e; }   /* "Astartes Chainsword" on a datasheet whose weapon is listed as "Chainsword" */
+    for (const w of hit) { const n = w.alt || w.name; if (!out.includes(n)) out.push(n); } } return out; };
+  /* "2 heavy bolters and 1 knives and fists" -> both weapons with their numbers; a name that itself contains "and" is tried whole before it is split */
+  const choiceOf = txt => {
+    let miss = false; const add = [], put = (r, q) => r.forEach(a => { if (q > 1) a.w.per = q; add.push(a); }), name = whNm(txt).replace(/^./, c => c.toUpperCase());
+    for (const part of optWpnNm(txt).split(/\s*(?:,|;|\band\b)\s*(?=(?:\d+|one|two|three|four)\s)/i).filter(Boolean)) {
+      const m = /^(\d+|one|two|three|four)\s+(.*)$/i.exec(part), q = m ? OPT_NUM(m[1]) : 1, whole = resolve(m ? m[2] : part);
+      if (whole) put(whole, q); else { const its = whItems(part), rs = its.map(it => resolve(it.t, true)); if (its.every((it, i) => rs[i] || OPT_GEAR.test(it.t))) rs.forEach((r, i) => { if (r) put(r, its[i].q); }); else miss = true; }
+    }
+    return whItems(txt).length ? miss ? { name, add: [], none: 1 } : { name, add } : null;   /* none: a weapon without stats, so it can't be picked */
+  };
   let n = 0;
   for (const row of rows) {
     const raw = String(row.description || ''), lis = [...raw.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)].map(m => whNm(m[1]));
     const head = whNm(raw.replace(/<ul[\s\S]*$/i, '')).replace(/[.:]\s*$/, ''), text = whNm(raw.replace(/<li[^>]*>/gi, ' | ').replace(/<\/li>/gi, ''));
-    let subj, take = '', rest = '', m, gate = null, hd = head;
+    /* "...equipped with 1 havoc launcher or can replace 1 combi-bolter with 1 havoc launcher": the extra launcher; swapping the combi-bolter for it is the worse half */
+    let subj, take = '', rest = '', m, gate = null, slot = 0, hd = head.replace(/^for every (two|three|four|five|ten)\b/i, (x, q) => 'For every ' + OPT_NUM(q)).replace(/^any numbers of\b/i, 'Any number of').replace(/^each model can have each (.+?) it is equipped with replaced with/i, "Each of this model's $1s can be replaced with");
     if ((m = hd.match(/^if this unit contains (\d+) models?,\s*(.*)$/i))) { gate = { eq: +m[1] }; hd = m[2]; } else if ((m = hd.match(/^if this unit contains (\d+) or (fewer|more) models?,\s*(.*)$/i))) { gate = m[2].toLowerCase() === 'more' ? { min: +m[1] } : { max: +m[1] }; hd = m[3]; }
-    if ((m = hd.match(/^each of (?:this model|its)['’]?s?\s+(.+?)\s+can be replaced with\s*(.*)$/i))) { subj = 'this model'; take = m[1]; rest = m[2]; }
+    /* "any number of this model's dark lances can each be replaced": every copy of the weapon is its own choice */
+    if ((m = hd.match(/^(each|any number|one|1) of (?:this model|its)['’]?s?\s+(.+?)\s+can (?:each )?be replaced with\s*(.*)$/i))) { subj = 'this model'; take = m[2]; rest = m[3]; if (single) slot = /^(each|any)/i.test(m[1]) ? 99 : OPT_NUM(m[1]); }
+    else if ((m = hd.match(/^both of this model['’]?s?\s+(.+?)\s+can be replaced with\s*(.*)$/i))) { subj = 'this model'; take = m[1]; rest = m[2]; }
     else if ((m = hd.match(/^(.*?)\s+(?:can|may)\s+(?:each\s+)?have\s+(?:their|its|his|her)\s+(.+?)\s+replaced with\s*(.*)$/i))) { subj = m[1]; take = m[2]; rest = m[3]; }
     else if ((m = hd.match(/^(.*?)['’]s\s+(.+?)\s+can be replaced with\s*(.*)$/i))) { subj = m[1]; take = m[2]; rest = m[3]; }
+    else if ((m = hd.match(/^(.*?)(?:['’]s|s['’])\s+(.+?)\s+can each be replaced with\s*(.*)$/i))) { subj = m[1]; take = m[2]; rest = m[3]; }
     else if ((m = hd.match(/^(.*?)\s+(?:can|may)\s+(?:each\s+)?replace\s+(?:their|its|his|her)\s+(.+?)\s+with\s*(.*)$/i))) { subj = m[1]; take = m[2]; rest = m[3]; }
     else if ((m = hd.match(/^(.*?)\s+(?:can|may)\s+(?:each\s+)?(?:be equipped with|have)\s+(.*)$/i))) { subj = m[1]; rest = m[2]; }
     else { if (head && !/^none$/i.test(head) && !/^\*|^maximum|cannot/i.test(head)) skipped.push(text); continue; }
     if (/\bif\b/i.test(subj) || /\bfollowing\b/i.test(take)) { skipped.push(text); continue; }
     let perN = 0, each = 1, cap = 0, partial = false, s = subj.toLowerCase().replace(/’/g, "'");
     if ((m = s.match(/^for every (\d+) (?:models?|[a-z' -]+?)(?: in this unit)?,?\s*(?:(up to )?(\d+|one|two)\s)?/)) && /^for every \d+ [a-z' -]+? in this unit|^for every \d+ models?/.test(s)) { perN = +m[1]; if (m[3]) each = ({ one: 1, two: 2 }[m[3]] || +m[3]); }
-    else if (/^(any number of|all)\b/.test(s)) perN = 1;
+    else if (/^(any number of|all|each)\b/.test(s)) perN = 1;
     else if ((m = s.match(/^(?:up to )?(\d+|one|two|three|four)\s+(?!.*\bin this unit\b).*/))) { cap = ({ one: 1, two: 2, three: 3, four: 4 }[m[1]] || +m[1]); perN = 1; }
     else if (/^this (model|unit)$/.test(s) || /^it$/.test(s)) { if (!single) partial = true; }
     else if (/^the\s/.test(s)) partial = !single;
     else { skipped.push(text); continue; }
     if (single) { perN = 0; cap = 0; partial = false; }
-    const tk = take ? takeOf(take) : []; if (take && !tk.length) { const known = whItems(take).some(it => pool.some(p => whBase(p.w.name) === whBase(it.t))) || pool.some(p => whBase(p.w.name) === whBase(take)); if (known) { skipped.push(text); continue; } }
-    const inl = lis.length ? null : inlineChoices(rest), srcs = lis.length ? lis : inl || [rest.replace(/\.$/, '')]; const choices = srcs.map(choiceOf).filter(Boolean);
+    if (slot) { perN = 1; cap = slot < 99 ? slot : 0; }
+    const tk = take ? takeOf(take) : []; if (take && !tk.length) { const known = whItems(take).some(it => pool.some(p => whBase(p.w.name) === whBase(it.t))) || pool.some(p => whBase(p.w.name) === whBase(take)); if (known || (OPT_GUN.test(take) && /replaced? /.test(hd))) { skipped.push(text); continue; } }
+    const upTo = !take && single && !lis.length && /^up to (\d+|two|three|four|five|six)\s+(.+)$/i.exec(rest.replace(/\.$/, ''));   /* "up to 4 Big Shootas": one choice per number */
+    const inl = lis.length ? null : upTo ? Array.from({ length: OPT_NUM(upTo[1]) }, (_, i) => `${i + 1} ${upTo[2]}`) : inlineChoices(rest), srcs = lis.length ? lis : inl || [rest.replace(/\.$/, '')]; const choices = srcs.map(choiceOf).filter(Boolean);
+    for (const c of choices) if (/cannot be equipped with more than one/i.test(c.name)) c.once = optWpnNm(c.name).replace(/^\d+\s+/, '').toLowerCase();
+    if (!take) choices.forEach(c => { delete c.none; }); else if (choices.every(c => c.none)) { skipped.push(text); continue; }
     if (!choices.length) { skipped.push(text); continue; }
-    for (const c of choices) if (!c.add.length) c.equip = c.name.replace(/\*+/g, '').replace(/\s*\(.*$/, '').replace(/^\d+\s+/, '').trim() || c.name;
+    for (const c of choices) if (!c.add.length) c.equip = optWpnNm(c.name).replace(/^\d+\s+/, '') || c.name;
     if (!tk.length && choices.every(c => c.equip && !c.add.length) === false && !choices.some(c => c.add.length)) { skipped.push(text); continue; }
     const base = Object.assign({ text: head + (lis.length ? ': ' + lis.join('; ') : ''), take: tk }, gate ? { gate } : {});
     if (perN) {
       const grp = choices.length > 1 ? 'g' + n : undefined, n0 = n;   /* a list written inside the sentence keeps one number (o3, o3.1, o3.2), so picks saved for later rules still match */
-      choices.forEach((c, i) => rules.push(Object.assign({ id: inl && i ? 'o' + n0 + '.' + i : 'o' + (n++), perN, each, choices: [c] }, cap ? { cap } : {}, grp ? { grp } : {}, gate ? { gate } : {}, { text: base.text.split(':')[0] + (choices.length > 1 ? ': ' + c.name : ': ' + c.name), take: tk })));
+      choices.forEach((c, i) => c.none ? skipped.push(c.name) : rules.push(Object.assign({ id: inl && i ? 'o' + n0 + '.' + i : 'o' + (n++), perN, each, choices: [c] }, slot ? { slot: 1 } : {}, cap ? { cap } : {}, grp ? { grp } : {}, gate ? { gate } : {}, { text: base.text.split(':')[0] + (choices.length > 1 ? ': ' + c.name : ': ' + c.name), take: tk })));
     } else rules.push(Object.assign({ id: 'o' + (n++), choices }, partial ? { partial: true } : {}, base));
   }
   return { rules, skipped };
@@ -28567,7 +28639,7 @@ function whBuild(T, hooks) {
     const all = [...u.ranged, ...u.melee]; for (const a of u.abilities) if (!a.fx.length) a.fx = autoFx(a.name, a.text, all);
     // weapon counts from the loadout (only where a profile carries fewer weapons than there are models)
     const cm = whCounts(d, u.models, cl, all);
-    for (const w of all) { const c = cm.get(w.name); if (c != null && c < u.models && c > 0) w.count = c; }
+    for (const w of all) { const c = cm.get(w.name); if (c != null && c < u.models && c > 0) w.count = c; else if (c > u.models) { w.per = Math.ceil(c / u.models); if (c % u.models) w.count = c; } }   /* "2 lascannons" on one model is two guns */
     if (u.profs && cm.carr) for (const w of all) { const g = cm.carr.get(w.name), pr = g && u.profs.find(p => !p.main && whKey(p.name).replace(/s$/, '') === g.replace(/s$/, '')); if (pr && w.count) w.carrier = pr.name; }
     for (const key of ['ranged', 'melee']) { const bases = {}; u[key].forEach(w => { if (w.name.includes(' - ')) { const b = w.name.split(' - ')[0]; bases[b] = (bases[b] || 0) + 1; } }); u[key].forEach(w => { const b = w.name.split(' - ')[0]; if (bases[b] > 1) w.alt = b; }); }
     { const orows = (optg.get(d.id) || []).slice().sort((a, b) => +a.line - +b.line), r = whOptRules(orows, u); if (r.rules.length) u.wgOpts = r.rules; if (r.skipped.length) u.wgNote = `${r.skipped.length} option rule${r.skipped.length > 1 ? 's' : ''} on this datasheet can't be picked here; they are listed under Wargear options on the datasheet.`; }
@@ -28590,10 +28662,10 @@ function whMerge(E, N) {
   /* an entry overwritten by a roster import carries that list's option weapons and counts: take the export's plain loadout instead */
   const def = wpnKeys(N), adds = optAddKeys(N.wgOpts), listMade = !!E.fromRoster || (N._opt !== undefined && [...wpnKeys(E)].some(k => !def.has(k) && adds.has(k)));
   if (!listMade) for (const key of ['ranged', 'melee']) { const have = new Set(M[key].map(whWKey)); for (const w of ((N._pool || {})[key] || [])) if (!have.has(whWKey(w)) && (E[key] || []).some(o => whWKey(o) === whWKey(w))) { M[key].push(JSON.parse(JSON.stringify(w))); have.add(whWKey(w)); } }
-  M.legends = !!(N.legends || E.legends); M.crucible = !!E.crucible; if (!M.wgOpts && E.wgOpts) { M.wgOpts = E.wgOpts; if (E.wgNote) M.wgNote = E.wgNote; }
+  M.legends = !!(N.legends || E.legends); M.crucible = !!E.crucible; if (M.wgOpts && E.wgOpts) M.wgOpts = optKeepIds(E.wgOpts, M.wgOpts).rules; if (!M.wgOpts && E.wgOpts) { M.wgOpts = E.wgOpts; if (E.wgNote) M.wgNote = E.wgNote; }
   if (!listMade) for (const key of ['ranged', 'melee']) {
     const old = new Map((E[key] || []).map(w => [whWKey(w), w]));
-    for (const w of M[key]) { const o = old.get(whWKey(w)); if (o) { delete w.count; delete w.per; delete w.leader; for (const k of ['count', 'per', 'leader']) if (o[k] != null) w[k] = o[k]; } }
+    for (const w of M[key]) { const o = old.get(whWKey(w)); if (o) { const per = w.per; delete w.count; delete w.per; delete w.leader; for (const k of ['count', 'per', 'leader']) if (o[k] != null) w[k] = o[k]; if (per && o.count == null) w.per = per; } }
   }
   const oa = new Map((E.abilities || []).map(a => [whKey(a.name), a]));
   for (const a of M.abilities) { const o = oa.get(whKey(a.name)); if (o && o.fx && o.fx.length) a.fx = o.fx; }
@@ -29225,12 +29297,12 @@ function gwGear(u, W, models) {
   const bare = n => gwKey(String(n || '').split(/ [\u2013\u2014-] /)[0]), price = n => { const q = bare(n); return t[q] || (q.endsWith('s') && t[q.slice(0, -1)]) || t[q + 's'] || 0; }, m = models || u.models || 1;
   const c = { models: m, abilities: [], wgOpts: u.wgOpts, ranged: (u.ranged || []).map(w => Object.assign({}, w, { own: 1 })), melee: (u.melee || []).map(w => Object.assign({}, w, { own: 1 })) }, own = {};
   applyWargear(c, W, m);
-  for (const w of [...c.ranged, ...c.melee]) if (w.own && price(w.name)) own[bare(w.name)] = Math.max(own[bare(w.name)] || 0, Math.min(w.count || m, m) * ((GW_MANY[k] || {})[bare(w.name)] || 1) * price(w.name));
+  for (const w of [...c.ranged, ...c.melee]) if (w.own && price(w.name)) own[bare(w.name)] = Math.max(own[bare(w.name)] || 0, (w.per || (m === 1 && w.count) ? wpnTotal(w, m) : Math.min(w.count || m, m) * ((GW_MANY[k] || {})[bare(w.name)] || 1)) * price(w.name));
   let x = Object.values(own).reduce((a, b) => a + b, 0);
   for (const r of u.wgOpts || []) {
     const v = ((W || {}).opt || {})[r.id]; if (v === undefined || v === '' || v === null) continue;
     if (!optRuleOk(u.wgOpts, W.opt, r) || !optGate(r, m)) continue;
-    const ch = r.perN ? r.choices[0] : r.choices[+v]; if (!ch) continue;
+    const ch = r.perN ? r.choices[0] : r.choices[+v]; if (!ch || ch.none) continue;
     const n = r.perN ? Math.max(0, Math.min(optMax(r, m, u), Math.floor(+v) || 0)) : 1;
     for (const bit of String(ch.name).split(/ and (?=\d)|, (?=\d)/)) { const q = /^(\d+)\s+([^*(]+)/.exec(bit.trim()); if (q) x += n * +q[1] * price(q[2]); }
   }
@@ -29700,7 +29772,7 @@ function optionsHtml(e, u, W) {
       const max = Math.max(0, Math.min(optMax(r, e.models, u), r.grp ? optMax(r, e.models, u) - optGroupUsed(rules, sel, r) : 1e9, optHaveR(u, r, e.models) - optTakeUsed(rules, sel, r, e.models, false, u))), c = r.choices[0];
       return `<div class="wg-row"><label class="wg-lab" title="${escH(r.text)}">${escH(r.text)}</label> <label class="muted">${escH(c.name)} <input type="number" min="0" max="${max}" data-wg-opt="${e.key}|${r.id}" value="${Math.min(+v || 0, max)}" style="width:54px"${ok && max ? '' : ' disabled'}> <small>(up to ${max}${r.grp ? ', shared with the other choices above/below' : ''})</small></label></div>`;
     }
-    return `<div class="wg-row"><label class="wg-lab" style="display:block">${escH(r.text)}</label><select data-wg-opt="${e.key}|${r.id}" aria-label="${escH(r.text)}"${ok || (v !== undefined && v !== '') ? '' : ' disabled'}><option value="">Keep the standard weapon${(r.take || []).length ? ' (' + escH(r.take.join(', ')) + ')' : ''}</option>${r.choices.map((c, i) => `<option value="${i}"${String(v) === String(i) ? ' selected' : ''}${optChoiceOk(rules, sel, r, c) || String(v) === String(i) ? '' : ' disabled'}>${escH(c.name)}</option>`).join('')}</select>${ok || (v !== undefined && v !== '') ? '' : ' <small class="muted">Another option already replaced this weapon.</small>'}</div>`;
+    return `<div class="wg-row"><label class="wg-lab" style="display:block">${escH(r.text)}</label><select data-wg-opt="${e.key}|${r.id}" aria-label="${escH(r.text)}"${ok || (v !== undefined && v !== '') ? '' : ' disabled'}><option value="">Keep the standard weapon${(r.take || []).length ? ' (' + escH(r.take.join(', ')) + ')' : ''}</option>${r.choices.map((c, i) => `<option value="${i}"${String(v) === String(i) ? ' selected' : ''}${optChoiceOk(rules, sel, r, c) || String(v) === String(i) ? '' : ' disabled'}>${escH(c.name)}${c.none ? ' (no stats in your library)' : ''}</option>`).join('')}</select>${ok || (v !== undefined && v !== '') ? '' : ' <small class="muted">Another option already replaced this weapon.</small>'}</div>`;
   }).join('');
   return `<div class="wg-opts" style="border-bottom:1px solid var(--line);margin-bottom:6px;padding-bottom:4px"><b class="muted" style="font-size:.8rem">Datasheet wargear options</b>${u.wgNote ? `<div class="muted" style="font-size:.76rem">${escH(u.wgNote)}</div>` : ''}${body}</div>`;
 }
@@ -30049,11 +30121,16 @@ function editDetachment(d) {
 const OPT_CLONE = o => JSON.parse(JSON.stringify(o));
 const optHas = (w, n) => w.name === n || w.alt === n;
 const optGate = (r, models) => !r.gate || (r.gate.eq != null ? models === r.gate.eq : r.gate.min != null ? models >= r.gate.min : models <= r.gate.max);
-/* how many of weapon t the unit carries: its loadout count when only some models have it, else one per model */
-const optHave = (u, t, models) => { const w = u && [...(u.ranged || []), ...(u.melee || [])].find(x => optHas(x, t)); return w && w.count ? Math.min(w.count, models) : models; };
-const optHaveR = (u, r, models) => Math.min(models, ...(r.take || []).map(t => optHave(u, t, models)));
+/* weapons are counted one by one: w.per = how many each model carries, w.count = how many in the unit when that isn't all of them */
+const wpnTotal = (w, models) => w.count ? (models > 1 ? Math.min(w.count, models * (w.per || 1)) : w.count * (w.per || 1)) : models * (w.per || 1);
+const wpnSetTotal = (w, n, models) => { w.count = n; if (models <= 1) delete w.per; };
+const optBase = (u, t) => u && [...(u.ranged || []), ...(u.melee || [])].find(x => optHas(x, t));
+const optPer = (u, t, models) => { const w = optBase(u, t); return w ? (models <= 1 ? wpnTotal(w, 1) : w.per || 1) : 1; };
+/* how many times a rule can take weapon t: once per model that carries it, or once per single weapon for a slot rule ("any number of this model's dark lances") */
+const optHave = (u, t, models, slot) => { const w = optBase(u, t); return !w ? models : slot ? wpnTotal(w, models) : w.count ? Math.min(Math.ceil(w.count / (w.per || 1)), models) : models; };
+const optHaveR = (u, r, models) => Math.min(...((r.take || []).length ? r.take.map(t => optHave(u, t, models, r.slot)) : [models]));
 /* a perN rule can't swap more weapons than the unit has: "any number of Gun Servitors can replace their heavy bolter" is capped by the heavy bolters, not the models */
-const optMax = (r, models, u) => !optGate(r, models) ? 0 : r.partial ? 1 : Math.min(r.cap || 1e9, Math.floor(models / (r.perN || 1)) * (r.each || 1), u ? optHaveR(u, r, models) : 1e9);
+const optMax = (r, models, u) => !optGate(r, models) ? 0 : r.partial ? 1 : Math.min(r.cap ? r.cap * (r.slot ? models : 1) : 1e9, r.slot ? 1e9 : Math.floor(models / (r.perN || 1)) * (r.each || 1), u ? optHaveR(u, r, models) : r.slot ? models : 1e9);
 const optGroupUsed = (rules, sel, r) => r.grp ? rules.filter(q => q !== r && q.grp === r.grp).reduce((a, q) => a + (Math.max(0, Math.floor(+sel[q.id]) || 0)), 0) : 0;
 function optTakeUsed(rules, sel, r, models, upto, u) {   /* models whose weapon is already swapped away by the other rules that take the same weapon (counting only what those rules can really use) */
   if (!(r.take || []).length) return 0; const tU = {}, gU = {};
@@ -30062,9 +30139,9 @@ function optTakeUsed(rules, sel, r, models, upto, u) {   /* models whose weapon 
     const v = sel[q.id]; if (v === undefined || v === '' || v === null) continue; let n;
     if (q.perN) { n = Math.max(0, Math.min(optMax(q, models, u), Math.floor(+v) || 0)); if (q.grp) { n = Math.min(n, optMax(q, models, u) - (gU[q.grp] || 0)); gU[q.grp] = (gU[q.grp] || 0) + Math.max(0, n); } }
     else n = q.partial ? 1 : models;
-    for (const t of q.take || []) { const left = Math.max(0, optHave(u, t, models) - (tU[t] || 0)); const k = q.perN ? Math.min(n, left) : n; if (q.perN) n = k; tU[t] = (tU[t] || 0) + (q.perN ? k : n); }
+    for (const t of q.take || []) { const per = q.slot ? 1 : optPer(u, t, models), left = Math.max(0, optHave(u, t, models, 1) - (tU[t] || 0)); if (q.perN) n = Math.min(n, Math.floor(left / per)); tU[t] = (tU[t] || 0) + n * per; }
   }
-  return Math.max(0, ...r.take.map(t => Math.min(optHave(u, t, models), tU[t] || 0)));
+  return Math.max(0, ...r.take.map(t => Math.min(optHave(u, t, models, r.slot), Math.ceil((tU[t] || 0) / (r.slot ? 1 : optPer(u, t, models))))));
 }
 const selOrdered = (rules, sel, r) => sel;
 const optLocks = (c, t) => { const m = /\(th(?:is|at) model['\u2019]s (.+?) cannot be replaced\)/i.exec((c && c.name) || ''); return !!m && wpnKey(m[1]) === wpnKey(t); };   /* "1 Relic Shield (this model's Master-crafted Power Weapon cannot be replaced)" */
@@ -30074,6 +30151,7 @@ function optRuleOk(rules, sel, r) {   /* a rule can't be used when another chose
   return r.perN || r.partial || !(r.take || []).some(t => taken.has(t));
 }
 function optChoiceOk(rules, sel, r, c) {
+  if (c.none) return false;
   if (!r.perN && !r.partial && rules.some(q => q !== r && !q.perN && !q.partial && sel[q.id] !== undefined && sel[q.id] !== '' && sel[q.id] !== null && (q.take || []).some(t => optLocks(c, t)))) return false;
   if (!c.once) return true;
   for (const q of rules) { if (q === r) continue; const v = sel[q.id]; if (v === undefined || v === '' || v === null) continue; const qc = q.perN ? q.choices[0] : q.choices[+v]; if (qc && qc.once === c.once) return false; }
@@ -30082,6 +30160,7 @@ function optChoiceOk(rules, sel, r, c) {
 function applyOpts(u, W, models) {
   const rules = u.wgOpts || [], sel = (W && W.opt) || {}; delete u.wgOpts; delete u.wgNote;
   if (!rules.length) return;
+  const M = models || u.models, perOf = new Map([...(u.ranged || []), ...(u.melee || [])].flatMap(w => [[w.name, w], [w.alt, w]]).filter(x => x[0]).map(([k, w]) => [k, M <= 1 ? wpnTotal(w, 1) : w.per || 1]));
   const gone = new Set(), cnt = {}, add = [], usedOnce = new Set(), grpUsed = {};
   for (const r of rules) {
     const v = sel[r.id]; if (v === undefined || v === '' || v === null) continue;
@@ -30093,29 +30172,33 @@ function applyOpts(u, W, models) {
       if (!n || n < 1) continue;
       const c = r.choices[0];
       if (c.equip) { u.abilities = u.abilities || []; u.abilities.push({ name: 'Wargear: ' + c.equip + (n > 1 ? ' x' + n : ''), text: 'This unit is equipped with ' + (n > 1 ? n + ' x ' : '') + c.equip + '.', fx: [] }); }
-      for (const a of c.add || []) { const w = OPT_CLONE(a.w); w.count = n; add.push({ melee: !!a.melee, w }); }
-      for (const t of r.take || []) cnt[t] = (cnt[t] || 0) + n;
+      for (const a of c.add || []) { const w = OPT_CLONE(a.w), sl = r.slot && M > 1 ? perOf.get((r.take || [])[0]) || 1 : 1; wpnSetTotal(w, n * (w.per || 1), M); if (sl > 1) w.per = sl * (w.per || 1); add.push({ melee: !!a.melee, w }); }
+      for (const t of r.take || []) cnt[t] = (cnt[t] || 0) + n * (r.slot ? 1 : perOf.get(t) || 1);
       continue;
     }
-    const c = r.choices[+v]; if (!c || (c.once && usedOnce.has(c.once))) continue;
+    const c = r.choices[+v]; if (!c || c.none || (c.once && usedOnce.has(c.once))) continue;
     if (c.once) usedOnce.add(c.once);
-    if (r.partial) { (r.take || []).forEach(t => { cnt[t] = (cnt[t] || 0) + 1; }); for (const a of c.add || []) { const w = OPT_CLONE(a.w); w.count = 1; add.push({ melee: !!a.melee, w }); } }
-    else { (r.take || []).forEach(t => gone.add(t)); for (const a of c.add || []) { const w = OPT_CLONE(a.w); if (!(r.take || []).length) w.count = 1; add.push({ melee: !!a.melee, w }); } }
+    if (r.partial) { (r.take || []).forEach(t => { cnt[t] = (cnt[t] || 0) + (perOf.get(t) || 1); }); for (const a of c.add || []) { const w = OPT_CLONE(a.w); wpnSetTotal(w, w.per || 1, M); add.push({ melee: !!a.melee, w }); } }
+    else { (r.take || []).forEach(t => gone.add(t)); for (const a of c.add || []) { const w = OPT_CLONE(a.w); if (!(r.take || []).length) wpnSetTotal(w, w.per || 1, M); add.push({ melee: !!a.melee, w }); } }
     if (c.equip) { u.abilities = u.abilities || []; u.abilities.push({ name: 'Wargear: ' + c.equip, text: 'Equipped with ' + c.equip + '.', fx: [] }); }
     if (c.flagMelee) for (const w of u.melee) Object.assign(w, c.flagMelee);
     if (c.abil) { u.abilities = u.abilities || []; u.abilities.push({ name: c.abil.name, text: c.abil.text, fx: [] }); }
   }
   u.ranged = (u.ranged || []).filter(w => ![...gone].some(t => optHas(w, t))); u.melee = (u.melee || []).filter(w => ![...gone].some(t => optHas(w, t)));
-  for (const k of ['ranged', 'melee']) for (const w of u[k]) for (const t of Object.keys(cnt)) if (optHas(w, t)) { const left = (w.count ? Math.min(w.count, models || u.models) : (models || u.models)) - cnt[t]; if (left > 0) w.count = left; else { u.ranged = u.ranged.filter(x => x !== w); u.melee = u.melee.filter(x => x !== w); } }
+  for (const k of ['ranged', 'melee']) for (const w of u[k]) for (const t of Object.keys(cnt)) if (optHas(w, t)) { const left = wpnTotal(w, M) - cnt[t]; if (left > 0) wpnSetTotal(w, left, M); else { u.ranged = u.ranged.filter(x => x !== w); u.melee = u.melee.filter(x => x !== w); } }
   const seen = [];
-  for (const a of add) { const dup = seen.find(x => x.melee === a.melee && x.w.name === a.w.name && x.w.count && a.w.count); if (dup) { dup.w.count = Math.min(dup.w.count + a.w.count, models || u.models); continue; } seen.push(a); (a.melee ? u.melee : u.ranged).push(a.w); }
+  for (const a of add) { const dup = seen.find(x => x.melee === a.melee && x.w.name === a.w.name && x.w.count && a.w.count); if (dup) { dup.w.count = M > 1 ? Math.min(dup.w.count + a.w.count, M * (dup.w.per || 1)) : dup.w.count + a.w.count; continue; } 
+    /* a weapon the unit still carries (the Storm Bolter that comes with a Cyclone Missile Launcher) is counted with the others */
+    const b = a.w.count && u[a.melee ? 'melee' : 'ranged'].find(x => x.name === a.w.name && !x.leader && ['A', 'skill', 'S', 'AP', 'D', 'range'].every(k => x[k] === a.w[k])), sum = b && wpnTotal(b, M) + wpnTotal(a.w, M);
+    if (b && (M <= 1 || sum <= M * (b.per || 1))) { wpnSetTotal(b, sum, M); continue; }
+    seen.push(a); (a.melee ? u.melee : u.ranged).push(a.w); }
 }
 function applyWargear(u, W, models) {
   applyOpts(u, W, models);
   if (!W) return;
   const keep = w => !(W.off && W.off[w.name]);
   u.ranged = (u.ranged || []).filter(keep); u.melee = (u.melee || []).filter(keep);
-  for (const k of ['ranged', 'melee']) for (const w of u[k]) if (W.cnt && W.cnt[w.name] !== undefined) { if (W.cnt[w.name] > 0) w.count = W.cnt[w.name]; else delete w.count; }
+  for (const k of ['ranged', 'melee']) for (const w of u[k]) if (W.cnt && W.cnt[w.name] !== undefined) { if (W.cnt[w.name] > 0) wpnSetTotal(w, W.cnt[w.name] * (w.per || 1), models || u.models); else delete w.count; }   /* the list asks how many models carry it */
   for (const a of (W.add || [])) { const w = JSON.parse(JSON.stringify(a.w)); w.count = a.count || 1; (a.melee ? u.melee : u.ranged).push(w); }
 }
 /* attach one or more characters to a bodyguard unit (u, a battle-unit copy of its datasheet). ls: [{ l: the leader's datasheet copy with its wargear applied, extra: added abilities such as Warlord }].
