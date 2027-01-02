@@ -20749,8 +20749,8 @@ void main(){
   if(uShadow>.5){ vec3 p=vL.xyz/vL.w*.5+.5; float b=.0022; sh=0.; int r=uQ>1.5?2:(uQ>.5?1:0); float cnt=0.;
     for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++){ if(abs(x)>r||abs(y)>r) continue; sh+=texture(uSh,vec3(p.xy+vec2(x,y)*uTexel*(r==2?1.15:1.),p.z-b)); cnt+=1.; }
     sh/=cnt; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) sh=1.;
-    if(uNear>.5){ vec3 pn=(uLVPN*vec4(vW+normalize(vN)*.07*(1.-.7*max(dot(normalize(vN),uSun),0.)),1.)).xyz*.5+.5; vec2 e2=min(pn.xy,1.-pn.xy); float w=smoothstep(0.,.06,min(e2.x,e2.y));
-      if(w>0.){ float s2=0.; for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) s2+=texture(uShN,vec3(pn.xy+vec2(x,y)*uTexel*1.2,pn.z-.0007)); sh=mix(sh,s2/9.,w); } } }
+    if(uNear>0.){ vec3 pn=(uLVPN*vec4(vW+normalize(vN)*.07*uNear*(1.-.7*max(dot(normalize(vN),uSun),0.)),1.)).xyz*.5+.5; vec2 e2=min(pn.xy,1.-pn.xy); float w=smoothstep(0.,.06,min(e2.x,e2.y));
+      if(w>0.){ float s2=0.; for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) s2+=texture(uShN,vec3(pn.xy+vec2(x,y)*uTexel*1.2,pn.z-.0007*uNear)); sh=mix(sh,s2/9.,w); } } }
   vec3 vd0=normalize(uCam-vW);
   vec3 amb=mix(uAmbB,uAmbT,n.y*.5+.5);
   vec3 sunC=uSunC;
@@ -20907,9 +20907,9 @@ class Renderer {
     let shDraw = false; if (this.q.shadowOn) { let sg = this.q.shadow + '|' + sd[0].toFixed(3) + sd[1].toFixed(3) + sd[2].toFixed(3); for (const m of this.meshes) if (m.kind === 'solid' && !m.hidden) sg += ',' + m.uid; if (sg !== this._shSig) { this._shSig = sg; shDraw = true; } }
     if (shDraw) this.shadowPass(this.shTex, LVP);
     /* close up, a second shadow map covers only the area in view, so each model casts a crisp shadow on itself. Its box moves in coarse steps, so most camera moves reuse it. */
-    let LVPN = null; if (this.q.shadowOn && BF_DET.on && (this.q.level == null ? 1 : this.q.level) > 0 && cam.dist < 34) {
-      const hf = cam.dist < 15 ? 9 : cam.dist < 24 ? 15 : 22, st = hf / 3, bk = Math.min(hf * .45, cam.dist * Math.cos(cam.pitch) * .3), cN = [Math.round((cam.target[0] - Math.sin(cam.yaw) * bk) / st) * st, 0, Math.round((cam.target[2] - Math.cos(cam.yaw) * bk) / st) * st];
-      LVPN = m4.mul(m4.ortho(-hf, hf, -hf, hf, 30, 130), m4.look(v3.add(cN, v3.mul(sd, 80)), cN, [0, 1, 0]));
+    let LVPN = null, nearK = 1; if (this.q.shadowOn && BF_DET.on && (this.q.level == null ? 1 : this.q.level) > 0 && cam.dist < 34) {
+      const hf = cam.dist < 5 ? 3 : cam.dist < 7.5 ? 5 : cam.dist < 15 ? 9 : cam.dist < 24 ? 15 : 22, st = hf / 3, bk = hf < 9 ? 0 : /* the spinning previews look at one model: keep its box still */ Math.min(hf * .45, cam.dist * Math.cos(cam.pitch) * .3), cN = [Math.round((cam.target[0] - Math.sin(cam.yaw) * bk) / st) * st, 0, Math.round((cam.target[2] - Math.cos(cam.yaw) * bk) / st) * st];
+      nearK = Math.min(1, hf / 9); LVPN = m4.mul(m4.ortho(-hf, hf, -hf, hf, 30, 130), m4.look(v3.add(cN, v3.mul(sd, 80)), cN, [0, 1, 0]));
       if (!this.shTexN) { const wide = this.shTex; this.shTex = null; const sigs = this._shSig; this.makeShadow(); this.shTexN = this.shTex; this.shTex = wide; this._shSig = sigs; }
       const sgN = this._shSig + '|' + hf + ',' + cN[0].toFixed(1) + ',' + cN[2].toFixed(1);
       if (sgN !== this._shSigN) { this._shSigN = sgN; this.shadowPass(this.shTexN, LVPN, true); }
@@ -20922,7 +20922,7 @@ class Renderer {
     gl.uniform1f(U.uFogD, env.fogD); gl.uniform1f(U.uShadow, this.q.shadowOn ? 1 : 0); gl.uniform1f(U.uTexel, 1 / this.q.shadow); gl.uniform1f(U.uDust, env.dust || 0); gl.uniform1f(U.uNeu, BF_NEU.on ? 1 : 0); gl.uniform1f(U.uQ, this.q.level == null ? 1 : this.q.level);
     { const Ls = (env.lights || []).slice(0, 12), lp = new Float32Array(48), lc = new Float32Array(36); Ls.forEach((l, i) => { lp.set([l.x, l.y, l.z, l.r], i * 4); lc.set(l.c, i * 3); }); gl.uniform1i(U.uLN, Ls.length); if (Ls.length) { gl.uniform4fv(U['uLP[0]'], lp); gl.uniform3fv(U['uLC[0]'], lc); } }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(U.uSh, 0); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, LVPN ? this.shTexN : this.shTex); gl.uniform1i(U.uShN, 4); gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1f(U.uNear, LVPN ? 1 : 0); gl.uniformMatrix4fv(U.uLVPN, false, LVPN || LVP); gl.uniform1f(U.uDet, BF_DET.on ? 1 : 0); gl.vertexAttrib4f(5, 0, 0, 0, 0);
+    gl.uniform1f(U.uNear, LVPN ? nearK : 0); gl.uniformMatrix4fv(U.uLVPN, false, LVPN || LVP); gl.uniform1f(U.uDet, BF_DET.on ? 1 : 0); gl.vertexAttrib4f(5, 0, 0, 0, 0);
     { const fd = this.fades || [], n = Math.min(40, fd.length / 4 | 0), arr = new Float32Array(160); arr.set(fd.slice(0, n * 4)); gl.uniform1i(U.uFN, n); if (U['uFd[0]']) gl.uniform4fv(U['uFd[0]'], arr); }
     if (!this.dummyTex) { this.dummyTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.dummyTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); gl.activeTexture(gl.TEXTURE0); }
     gl.uniform1i(U.uTx, 5); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.dummyTex); gl.activeTexture(gl.TEXTURE0); let curTx = null;
