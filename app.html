@@ -22018,7 +22018,8 @@ const BF3D = { on: false, R: null, cam: null, map: null, dyn: null, theme: 'auto
     SQ.raf = 0;
     for (let i = SQ.cards.length - 1; i >= 0; i--) { const V = SQ.cards[i]; if (!V.box.isConnected) { try { const g = V.cv.getContext('webgl2'), x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (e) { } SQ.cards.splice(i, 1); } }
     if (!SQ.cards.length) return;
-    if (document.hidden || now - SQ.last < 30) { SQ.raf = requestAnimationFrame(squadFrame); return; }
+    if (document.hidden) return; // gfxResume restarts it
+    if (now - SQ.last < 30) { SQ.raf = requestAnimationFrame(squadFrame); return; }
     const dt = Math.min(.1, (now - (SQ.last || now)) / 1000); SQ.last = now;
     for (const V of SQ.cards) { if (V.slot.offsetParent === null) continue; if (now > V.idle) V.cam.yaw += dt * .5; try { V.R.draw(V.cam, SQ.ENV); } catch (e) { } }
     SQ.raf = requestAnimationFrame(squadFrame);
@@ -22357,7 +22358,16 @@ function objPulseTick() {
   const step = t => { if (!live()) { BF3D.objRaf = 0; return; } BF3D.objRaf = requestAnimationFrame(step); if (t - last < 33 || BF3D.raf) return; last = t; try { overlay(); } catch (e) { } };
   if (live()) BF3D.objRaf = requestAnimationFrame(step);
 }
-function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationFrame(() => { BF3D.raf = 0; if (!BF3D.on || !BF3D.map || !BF3D.dirty) return; BF3D.dirty = false; place(); try { BF3D.R.fades = bfFades(); } catch (e) { BF3D.R.fades = []; } try { BF3D.pulseOn = gfxPulse(BF3D.R); } catch (e) { BF3D.pulseOn = false; } BF3D.R.draw(BF3D.cam, BF3D.map.th.env); try { gfxSample(BF3D.R, performance.now()); gfxStatsEl(); } catch (e) { } try { overlay(); } catch (e) { console.error(e); } try { if (BF3D.pulseOn) { BF3D.dirty = true; kick(); } } catch (e) { } try { objPulseTick(); } catch (e) { } }); }
+/* while the app is minimized or its tab is hidden nothing is drawn: every loop stops itself, and this restarts them on return.
+   Dice caught in mid-air finish their roll from where they stopped. */
+let gfxHidAt = document.hidden ? performance.now() : 0;
+document.addEventListener('visibilitychange', () => {
+  const now = performance.now(); if (document.hidden) { gfxHidAt = gfxHidAt || now; return; }
+  if (DICE.list.length && gfxHidAt) { const d = now - Math.max(gfxHidAt, DICE.t0); if (!DICE.landedAt) DICE.t0 += d; if (DICE.holdUntil) DICE.holdUntil += d; if (!DICE.raf) DICE.raf = requestAnimationFrame(DICE.landedAt ? diceWatch : diceFrame); }
+  gfxHidAt = 0; if (SQ.cards.length && !SQ.raf) { SQ.last = 0; SQ.raf = requestAnimationFrame(squadFrame); }
+  if (BF3D.on) { BF3D.dirty = true; kick(); }
+});
+function kick() { if (BF3D.raf || !BF3D.on || document.hidden) return; BF3D.raf = requestAnimationFrame(() => { BF3D.raf = 0; if (!BF3D.on || !BF3D.map || !BF3D.dirty || document.hidden) return; BF3D.dirty = false; place(); try { BF3D.R.fades = bfFades(); } catch (e) { BF3D.R.fades = []; } try { BF3D.pulseOn = gfxPulse(BF3D.R); } catch (e) { BF3D.pulseOn = false; } BF3D.R.draw(BF3D.cam, BF3D.map.th.env); try { gfxSample(BF3D.R, performance.now()); gfxStatsEl(); } catch (e) { } try { overlay(); } catch (e) { console.error(e); } try { if (BF3D.pulseOn) { BF3D.dirty = true; kick(); } } catch (e) { } try { objPulseTick(); } catch (e) { } }); }
   /* ---- dice trays and rolling: the game decides every result, the table only shows it ---- */
   const TW = 18, TD = 6.4, TOFF = 5.6;
   const TRAY = { get player() { return { x: BW / 2, z: BF3D.trayFlip ? -TOFF : BH + TOFF, w: TW, d: TD }; }, get ai() { return { x: BW / 2, z: BF3D.trayFlip ? BH + TOFF : -TOFF, w: TW, d: TD }; } };
@@ -22520,7 +22530,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   const DICE = { list: [], t0: 0, dur: 0, raf: 0, held: 0, side: 'player', S: 1.4, holdUntil: 0 };
   const ease = u => 1 - Math.pow(1 - u, 3);
   function diceFrame(now) {
-    DICE.raf = 0; if (!BF3D.on || !BF3D.R || !DICE.list.length) return;
+    DICE.raf = 0; if (!BF3D.on || !BF3D.R || !DICE.list.length || document.hidden) return;
     const t = now - DICE.t0; let moving = false; const mb = new BFX.MB(), S = DICE.S;
     for (const d of DICE.list) {
       const u = Math.max(0, Math.min(1, (t - d.delay) / d.dur)); if (u < 1) moving = true;
@@ -22534,7 +22544,7 @@ function kick() { if (BF3D.raf || !BF3D.on) return; BF3D.raf = requestAnimationF
   }
   /* once landed, the dice stay until the tray is dismissed */
   function diceWatch(now) {
-    DICE.raf = 0; if (!BF3D.on || !DICE.list.length) return; const tray = document.getElementById('dice-tray');
+    DICE.raf = 0; if (!BF3D.on || !DICE.list.length || document.hidden) return; const tray = document.getElementById('dice-tray');
     if (tray && tray.hidden && now - DICE.landedAt > 700 && now > DICE.holdUntil) { clearDice(); return; }
     DICE.raf = requestAnimationFrame(diceWatch);
   }
@@ -33933,9 +33943,9 @@ function k3Overlay() {
   }
 }
 function k3Kick() {
-  if (K3.raf || !K3.R) return;
+  if (K3.raf || !K3.R || document.hidden) return;
   K3.raf = requestAnimationFrame(() => {
-    K3.raf = 0; if (!K3.on || !G || !K3.wrap || !K3.wrap.isConnected) return;
+    K3.raf = 0; if (!K3.on || !G || !K3.wrap || !K3.wrap.isConnected || document.hidden) return;
     try { k3Size(() => { k3Static(); k3Dyn(); K3.R.fades = []; K3.R.draw(K3.cam, K3.map.th.env); }); k3Overlay(); } catch (e) { console.error(e); }
   });
 }
@@ -34062,6 +34072,7 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key === 'Shift' ? 'shift' : ''; k3Keys.delete(k); });
 addEventListener('blur', () => k3Keys.clear());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && K3.on) k3Kick(); }); // nothing is drawn while hidden; catch up on return
 /* after each render: put the 3D view back over the new board, or take it away */
 function k3Mount() {
   const box = document.querySelector('#kt-root .kt-mapbox');
