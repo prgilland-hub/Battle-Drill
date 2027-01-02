@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.claude && typeof window.claude.use === 'function') return; /* running on claude.ai: leave it alone */
-  const VERSION = '2026.12.31-1650';
+  const VERSION = '2027.01.02-0121';
   const KEY_LS = 'battleDrill.local.apiKey', MODEL_LS = 'battleDrill.local.model';
   const DEFAULT_MODEL = 'claude-sonnet-5-5';
   const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -2161,6 +2161,7 @@ html[data-grim="on"] .b-bg{fill:var(--field)}
 #camp-root[data-fac=ny]{--ink:#f2d6ff;--muted:#a883b8;--line:#4a2060;--brass:#e266ff;--gd-glow:rgba(226,102,255,.22);--surface:#09040d;--raised:#13081a;--on-brass:#12031a;--gd-red:#ff4a6a}
 #camp-root[data-fac=ts]{--ink:#cfe6ff;--muted:#7fa6d6;--line:#1c3a72;--brass:#5ec8ff;--gd-glow:rgba(94,200,255,.22);--surface:#050812;--raised:#091126;--gd-red:#ffcf4d}
 #camp-root[data-fac=sa]{--ink:#c8f2d4;--muted:#78a98a;--line:#1d4a30;--brass:#4dffa0;--gd-glow:rgba(77,255,160,.2);--surface:#050a07;--raised:#08130c;--gd-red:#ff8a1f}
+#camp-root[data-fac=ba]{--ink:#ffe3c2;--muted:#c0907a;--line:#5a1c1a;--brass:#ffc145;--gd-glow:rgba(230,40,34,.26);--surface:#0c0504;--raised:#1a0908;--on-brass:#1a0702;--gd-red:#ff3b30}
 #camp-root .panel,#camp-root .cru-box{position:relative;color:var(--ink);border:1px solid var(--line);border-radius:0;
   background:repeating-linear-gradient(0deg,rgba(0,0,0,.34) 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 0%,var(--gd-glow),transparent 70%),linear-gradient(180deg,var(--raised),var(--surface));
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.7),inset 0 0 50px rgba(0,0,0,.65),0 0 14px color-mix(in srgb,var(--brass) 8%,transparent);
@@ -11198,7 +11199,7 @@ function renderEmbarked() {
 }
 
 /* ============ TYRANID ASSIMILATION SWARM: Feed the Swarm, enhancements and stratagems ============ */
-const DET_RULE_SIM = ['killing blow', 'patient hunter', 'bonded heroes', 'expert fieldcraft', 'angelic judgement', 'the blood of martyrs', 'desperate for redemption', 'fervent purgation', 'sacred rites', 'righteous purpose', 'holy quest', 'hymns of battle', 'get stuck in', 'mob-handed brutality', 'displays of savagery', 'sneaky little gitz', 'dakka! dakka! dakka!', 'suspiciously well organised', "wreckin' and lootin'", 'da hunt is on', 'unpredictable genius', 'try dat button!', 'unstoppable momentum', 'adrenaline junkies', 'skyborne loons', 'powers of da waaagh!', 'power matrix', 'worthy foes', 'relentless onslaught', 'technosorcerous augmentations', 'cold fervour', 'cosmic distortion', 'hypermotility protocols', 'transdimensional deployment', 'empowered engines', 'hyper-adaptations', 'enraged behemoths', 'insurmountable odds', 'questing tendrils / vanguard prime', 'synaptic imperatives', 'surprise assault', 'mindhunger', 'higher imperatives', 'leader-beasts', 'righteous fervour', 'purge and sanctify', 'shock and awe', 'faith-fuelled resolve', 'anointed champion', 'chant of deathless devotion', 'combat doctrines', 'shield of the imperium', 'armoured wrath', 'close-range eradication', 'lightning assault', 'shadow masters', 'extremis-level threat', 'interlocking tactics', 'rapid-drop deployment', 'adaptive defence', 'rapid deployment', 'target sighted', 'imperator unleashed', 'skystrike', 'psychic disciplines', 'feed the swarm', 'worldblight', 'miasmic bombardment', 'manifold maladies', 'reverberant rancidity', 'numberless horde', 'deadly vectors', 'warped and rusted animus', 'verminous haze', 'hypervirulent strains'];
+const DET_RULE_SIM = ['killing blow', 'patient hunter', 'bonded heroes', 'expert fieldcraft', 'angelic judgement', 'the blood of martyrs', 'desperate for redemption', 'fervent purgation', 'sacred rites', 'righteous purpose', 'holy quest', 'hymns of battle', 'get stuck in', 'mob-handed brutality', 'displays of savagery', 'sneaky little gitz', 'dakka! dakka! dakka!', 'suspiciously well organised', "wreckin' and lootin'", 'da hunt is on', 'unpredictable genius', 'try dat button!', 'unstoppable momentum', 'adrenaline junkies', 'skyborne loons', 'powers of da waaagh!', 'power matrix', 'worthy foes', 'relentless onslaught', 'technosorcerous augmentations', 'cold fervour', 'cosmic distortion', 'hypermotility protocols', 'transdimensional deployment', 'empowered engines', 'hyper-adaptations', 'enraged behemoths', 'insurmountable odds', 'questing tendrils / vanguard prime', 'synaptic imperatives', 'surprise assault', 'mindhunger', 'higher imperatives', 'leader-beasts', 'righteous fervour', 'purge and sanctify', 'shock and awe', 'faith-fuelled resolve', 'anointed champion', 'chant of deathless devotion', 'combat doctrines', 'shield of the imperium', 'armoured wrath', 'close-range eradication', 'lightning assault', 'shadow masters', 'extremis-level threat', 'interlocking tactics', 'rapid-drop deployment', 'adaptive defence', 'rapid deployment', 'target sighted', 'imperator unleashed', 'legacy of the angel', 'skystrike', 'psychic disciplines', 'feed the swarm', 'worldblight', 'miasmic bombardment', 'manifold maladies', 'reverberant rancidity', 'numberless horde', 'deadly vectors', 'warped and rusted animus', 'verminous haze', 'hypervirulent strains'];
 const detSimOn = d => !!((d.effects || []).length || DET_RULE_SIM.includes(String(d.rule || '').toLowerCase()));
 const ENH_FX = { 'parasitic biomorphology': ['mod s+1 melee'], 'incendiary animus': ['mod ap+1 melee'], 'oathbound exemplar': ['advance+1'], 'imperialis of the eternal crusade': ['charge-penalty 2'] };
 const enhFxByName = n => ENH_FX[String(n).replace(/^enhancement:\s*/i, '').replace(/\s*\(.*?\)\s*$/, '').trim().toLowerCase()] || [];
@@ -13995,7 +13996,12 @@ DET_SIM.push(...Object.keys(FO_STRATS));
 const isAA = u => !!u && ((u.kw || []).includes('adeptus astartes') || u.faction === 'Space Marines' || u.faction === 'Salamanders' || u.faction === 'Black Templars');
 const kwAny = (u, ...ks) => ks.some(k => (u.kw || []).includes(k) || ntName(u, k));
 const SM_TERM = u => isAA(u) && (kwAny(u, 'terminator') || ntIs(u, 'bladeguard veteran squad', 'sternguard veteran squad', 'vanguard veteran squad'));
+/* a CHARACTER unit: a lone Character, a unit led by one, or a unit under Instant of Grace (until its owner's next Command phase) */
+const charUnit = u => !!u && ((u.leader ? leaderUp(u) : has(u, 'character')) || (u.graceT !== undefined && !!G && G.turnNo <= u.graceT + 1));
 const GS = {
+  'instant-of-grace': { ph: 'command', who: u => isAA(u) && has(u, 'infantry') && !charUnit(u), mods: [], set: u => { u.graceT = G.turnNo; }, txt: 'counts as a Character unit until the start of your next Command phase.' },
+  'strike-now-for-glory': { ph: 'shoot', who: isAA, mods: ['mod sus1 ranged'], txt: 'ranged weapons have Sustained Hits 1 this phase.' },
+  'focused-fury': { ph: 'fight', who: isAA, mods: ['mod lethal melee'], set: u => { if (charUnit(u)) u.dg.lance = true; }, txt: 'melee weapons have Lethal Hits this fight (and Lance if it is a Character unit).' },
   'heroes-of-the-chapter': { ph: 'both', who: SM_TERM, mods: u => ['mod hit+1'].concat(belowHalf(u) ? ['mod wound+1'] : []), txt: 'adds 1 to Hit rolls (and Wound rolls while Below Half-strength) this phase.' },
   'no-threat-too-great': { ph: 'shoot', who: isAA, mods: ['mod rr-wound-all ranged vs-mv'], txt: 're-rolls Wound rolls against Monsters and Vehicles this phase.' },
   'battle-drill-recall': { ph: 'shoot', who: isAA, mods: u => ['mod sus1 ranged'].concat(!u.moved ? ['mod crit5 ranged'] : []), txt: 'ranged weapons have Sustained Hits 1 (and Critical Hits on 5+ if it stood still) this phase.' },
@@ -15456,6 +15462,7 @@ function smUnitMods(u, w, t, shooting, r, N, rr) {
   if (inDet(det, 'Orbital Assault Force')) { if (u.arrived || u.disembarked) rr('rrWound', '1s', 'Rapid-drop Deployment'); if (u.disembarkedFrom != null && isDropPod(G.units.find(v => v.id === u.disembarkedFrom) || {})) rr('rrHit', '1s', 'Rapid-drop Deployment'); }
   if (inDet(det, 'Ceramite Sentinels') && inTerrain(u)) { rr('rrHit', '1s', 'Adaptive Defence'); rr('rrWound', '1s', 'Adaptive Defence'); }
   if (inDet(det, 'Headhunter Task Force') && shooting && isTankAce(u) && !u.advanced) { r.rrDmg = true; N('Target Sighted'); }
+  if (inDet(det, 'Angelic Inheritors') && charUnit(u)) { rr('rrHit', '1s', 'Legacy of the Angel'); rr('rrWound', '1s', 'Legacy of the Angel'); }
   if (inDet(det, 'Vengeful Hosts') && has(u, 'fly') && has(u, 'infantry') && (u.arrived || u.charged)) rr('rrHit', '1s', 'Imperator Unleashed');
   if (inDet(det, '1st Company Task Force') && G.oath && G.oath[side] === t.id && G.extremis[side] && G.extremis[side].on) rr('rrWound', 'all', 'Extremis-level Threat');
   if (inDet(det, 'Ironstorm Spearhead')) { const used = (u.smUsed && u.smUsed.ph === G.phaseNo) ? u.smUsed.wrath || 0 : 0; r.budget.wrath = Math.max(r.budget.wrath, 1 - used); }
@@ -24407,7 +24414,7 @@ function schPlaceEdge(me, foe, d, ang) {
 }
 function schBegin(spec) {
   const hero = spec.hero, foes = spec.foes;
-  const pb = { id: 'school-p', faction: hero.faction, name: 'Unit School', detachment: spec.detachment || undefined, units: ((spec.allies || []).some(x => x.embarked) ? (spec.allies || []).map(a => Object.assign(a.unit, { lessonRole: 'ally' })).concat([Object.assign(hero.unit, { lessonRole: 'hero' })]) : [Object.assign(hero.unit, { lessonRole: 'hero' })].concat((spec.allies || []).map(a => Object.assign(a.unit, { lessonRole: 'ally' })))), builtin: true };
+  const pb = { id: 'school-p', faction: hero.faction, name: 'Unit School', chapter: spec.chapter || undefined, detachment: spec.detachment || undefined, units: ((spec.allies || []).some(x => x.embarked) ? (spec.allies || []).map(a => Object.assign(a.unit, { lessonRole: 'ally' })).concat([Object.assign(hero.unit, { lessonRole: 'hero' })]) : [Object.assign(hero.unit, { lessonRole: 'hero' })].concat((spec.allies || []).map(a => Object.assign(a.unit, { lessonRole: 'ally' })))), builtin: true };
   const ab = { id: 'school-a', faction: foes[0].unit.faction || foes[0].fac, name: 'Practice enemy', units: foes.map(f => Object.assign(f.unit, { lessonRole: 'foe', lessonAi: f.ai || 'still' })), builtin: true };
   NEXT_B = { p: pb, a: ab };
   try { newGame(); } finally { NEXT_B = null; }
@@ -26560,6 +26567,142 @@ const NC_CAMP = [
       { text: 'Bring Ghazghkull down.', hint: 'Mortal wounds ignore his armour. Everything else is gauss.', done: c => c.dead }] }
 ];
 
+/* ===================== Campaign: The Crimson Vigil (Blood Angels) =====================
+   The roster is filed under Space Marines (where the Blood Angels datasheets live, and what Oath of Moment and the Space Marine detachments look for);
+   `chapter` on the campaign gives the army its Blood Angels colours and limits the extra units and detachments to what a Blood Angels army can take. */
+const BA_ROSTER = {
+  ai: { name: 'Assault Intercessor Squad', fac: SMF, models: 5, join: 1, pos: [12, 22], label: 'Assault Intercessors' },
+  jp: { name: 'Assault Intercessors With Jump Packs', fac: SMF, models: 5, join: 2, pos: [9, 29], label: 'Jump Pack Intercessors' },
+  rh: { name: 'Rhino', fac: SMF, models: 1, join: 4, pos: [6, 35], label: 'Rhino' },
+  sg: { name: 'Sanguinary Guard', fac: SMF, models: 3, join: 5, pos: [9, 15], label: 'Sanguinary Guard' },
+  bp: { name: 'Baal Predator', fac: SMF, models: 1, join: 6, pos: [6, 9], label: 'Baal Predator' },
+  dc: { name: 'Death Company Marines With Jump Packs', fac: SMF, models: 5, join: 7, pos: [14, 34], label: 'Death Company' },
+  dd: { name: 'Death Company Dreadnought', fac: SMF, models: 1, join: 8, pos: [6, 41], label: 'Death Company Dreadnought' },
+  sa: { name: 'The Sanguinor', fac: SMF, models: 1, join: 9, pos: [4, 22], label: 'The Sanguinor' }
+};
+const BA_LEADERS = { ai: [{ name: 'Blood Angels Captain', from: 1 }], jp: [{ name: 'Chaplain With Jump Pack', from: 6 }], dc: [{ name: 'Lemartes', from: 7 }], sg: [{ name: 'Commander Dante', from: 9 }] };
+const WEF = 'World Eaters';
+/* the Captain is rolled at random when the campaign starts, can be re-rolled until the first battle, and leads the first squad in every chapter.
+   In the texts below {cap} is his rank and name ("Captain Aurelio Vant") and {nm} his surname; crCapSync() fills them in. */
+const BA_CAPTAIN = {
+  unit: 'ai', rank: 'Captain',
+  first: ['Aurelio', 'Raphen', 'Cassander', 'Dariel', 'Lucan', 'Octavio', 'Seraphiel', 'Tiberio', 'Valerio', 'Zadriel', 'Galeno', 'Ismael', 'Leandro', 'Marcello', 'Azariel', 'Corvino'],
+  last: ['Vant', 'Morvane', 'Castellar', 'Sorrento', 'Draeven', 'Halcyr', 'Ferrante', 'Ravello', 'Sanctor', 'Torvane', 'Veyl', 'Aldane', 'Corso', 'Lazarro', 'Kestrane', 'Orsini'],
+  epithet: ['the Radiant', 'Dawnbringer', 'Redwing', 'the Patient', 'of the Long Vigil', 'the Bloodless', 'the Ninth Son', 'Lightbearer'],
+  origin: ['Born to the rad-tribes of Baal Secundus, he killed a fire scorpion with a tent pole at the age of nine.', 'He was a fresco painter\'s apprentice on Baal Primus, and still sketches every world he fights for.', 'The only aspirant of his intake to walk out of the Place of Challenge, he carries the names of the others.', 'He spent forty years in the Fourth Company and was passed over for command three times before anyone asked him why he never complained.', 'He held the wall of the Arx Angelicum when the hive fleet came to Baal, and was the last of his squad to leave it.', 'He served a decade in the Deathwatch and came home quieter, with habits nobody asks about.'],
+  blade: ['He carries Lament, a blade that was broken at Signus and reforged twice.', 'His sword, Vesper, is older than the Codex Astartes and hums at dusk.', 'His blade is called Mercy. It is not a joke, and he does not explain it.', 'He wears a dead brother\'s gauntlet and has had it repaired eleven times rather than replaced.'],
+  flaw: ['Before every battle he asks the Chaplain the same question, and waits for the same answer.', 'He dreams of golden wings, and has told only the Sanguinary Priest how the dream ends.', 'He never takes off his helm in front of mortals, because of what the Thirst does to his eyes.', 'He counts his heartbeats in a fight. When he loses count, he knows to step back.'],
+  gifts: [
+    ['Iron Constitution', 'The Captain has +2 Wounds.', (u, L) => { L.W = (+L.W || 0) + 2; }],
+    ['Swift as the Angel', 'His unit has +1" Move.', (u, L) => { u.M = (+u.M || 0) + 1; L.M = (+L.M || 0) + 1; }],
+    ['Beloved Commander', 'Every model in his squad has +1 Objective Control.', u => { u.OC = (+u.OC || 0) + 1; }],
+    ['Swordmaster', 'The Captain\'s melee weapons have +1 Attack.', u => { for (const w of u.melee || []) if (w.leader) w.A = crAddE(w.A, 1); }],
+    ['Terrible Strength', 'The Captain\'s melee weapons have +1 Strength.', u => { for (const w of u.melee || []) if (w.leader && !isNaN(+w.S)) w.S = +w.S + 1; }],
+    ['Refuses to Fall', 'His squad has Feel No Pain 6+.', u => { u.fnp = +u.fnp > 0 && +u.fnp < 6 ? +u.fnp : 6; }]
+  ]
+};
+const BA_CAMP = [
+  { n: 1, title: 'The Ninth Bell', place: 'The Pilgrim Stair, Solace',
+    story: 'On the shrine world of Solace a bell is rung each dusk for Sanguinius. Tonight it has rung nine times and then stopped. {cap} climbs the stair to find out why, with the five Assault Intercessors of Sergeant Cassiel at his back. They were sent here as an honour guard. A mob of World Eaters cultists is coming down to meet them, red to the elbows.',
+    outro: 'The stair is quiet. Cassiel wipes his blade twice, because the first time his hand would not stop shaking. {nm} sees it, and says nothing yet.',
+    rule: 'Targeted Intercession: in a turn in which your Assault Intercessors charge, their melee attacks have +1 Strength and +1 AP. Blood Angels want to be the ones who charge, with their Captain in front.',
+    objective: 'Destroy both enemy units.', win: { kind: 'kill' }, maxRound: 5,
+    foes: [{ name: 'Jakhals', fac: WEF, models: 10, d: 14, ang: 0, ai: 'hold' }, { name: 'Goremongers', fac: WEF, models: 8, d: 18, ang: 14, ai: 'active' }],
+    terrain: [[24, 12], [24, 30]],
+    steps: [
+      { text: 'Advance toward the Jakhals until they are within 12".', hint: 'Movement phase: select the Assault Intercessors, press Move, click a spot ahead.', done: c => c.d <= 12 },
+      { text: 'Shoot them with your pistols if they are in range, then charge.', hint: 'Charge phase: select the squad, then the enemy. Pistols reach 12" or more.', done: c => c.shot || c.meleed },
+      { text: 'Destroy both units.', hint: 'Charge again each turn: the bonus only lasts for the turn you charge.', done: c => c.dead }] },
+  { n: 2, title: 'Wings over Solace', place: 'The Weeping Gardens',
+    story: 'The Jakhals were only the noise in front of the host. Flesh Hounds are loose among the white statues of the gardens, and they have the scent of the sons of Sanguinius. Jump packs flare above the trees: the second squad has arrived, and it has no intention of landing quietly.',
+    outro: '{nm} watches the last Hound dissolve into smoke and a smell like hot coins. Every Blood Angel in the garden breathes in a moment too long.',
+    rule: 'Hammer of Wrath: when the Jump Pack Intercessors end a charge, roll a D6 for each of their models engaged with one enemy unit. Each 4+ is a mortal wound, before a single sword is swung.',
+    objective: 'Destroy every enemy unit.', win: { kind: 'kill' }, maxRound: 5,
+    foes: [{ name: 'Jakhals', fac: WEF, models: 10, d: 13, ang: -15, ai: 'hold' }, { name: 'Flesh Hounds', fac: WEF, models: 5, d: 17, ang: 20, ai: 'active' }, { name: 'Jakhals', fac: WEF, models: 10, d: 20, ang: 0, ai: 'hold' }],
+    terrain: [[24, 12], [24, 30], [36, 22]],
+    steps: [
+      { text: 'Charge with the Jump Pack Intercessors and look for Hammer of Wrath in the log.', hint: 'They move 12" and fly over terrain and enemies.', done: c => (!!c.camp.jp && c.camp.jp.charged) || c.saw(/hammer of wrath/) },
+      { text: 'Fight with the Assault Intercessors as well.', hint: 'Let the Hounds come to you, then hit them first.', done: c => c.meleed },
+      { text: 'Destroy every enemy.', hint: 'Do not leave one squad to fight alone.', done: c => c.dead }] },
+  { n: 3, title: 'The Captain\'s Oath', place: 'The Court of Tears',
+    story: 'In the middle of the court stands the Ninth Bell, and the World Eaters have begun to cut it from its frame to melt into axes. {cap} has promised the people of Solace that it will ring again. He does not make promises often.',
+    outro: 'The bell hangs by one chain, but it hangs. {nm} puts his palm against the metal until it is still.',
+    rule: 'Leader: once per battle, the Captain\'s Finest Hour gives his melee attacks +3 Attacks and Devastating Wounds for one fight. Save it for the charge that matters.',
+    objective: 'Hold the centre objective at the start of round 4, or destroy every enemy.', win: { kind: 'holdOrKill', round: 4 }, maxRound: 5,
+    foes: [{ name: 'Bloodletters', fac: WEF, models: 10, d: 15, ang: -20, ai: 'hold' }, { name: 'Goremongers', fac: WEF, models: 8, d: 17, ang: 15, ai: 'active' }, { name: 'Jakhals', fac: WEF, models: 10, d: 19, ang: 0, ai: 'active' }],
+    terrain: [[24, 12], [24, 30], [38, 20]],
+    steps: [
+      { text: 'Advance toward the centre.', hint: 'Movement phase: keep the two squads close enough to support each other.', done: c => c.onCentre || c.d <= 12 },
+      { text: 'Take the centre objective and keep it.', hint: 'Assault Intercessors have more Objective Control than the jump squad.', done: c => c.centreMine },
+      { text: 'Hold it into round 4.', hint: 'Charge anything that steps onto the objective, then move back.', done: c => c.round >= 4 && c.centreMine }] },
+  { n: 4, title: 'The Red Road', place: 'The Causeway of Lamps',
+    story: 'Ten thousand pilgrims are trapped in the basilica at the far end of the causeway. Berzerkers hold the road, with a Rhino and a Predator to pin down anyone who tries to walk it. So nobody will walk. {nm}\'s squad goes in behind armour, and the lamps go out one by one as they pass.',
+    outro: 'The road is open. The pilgrims come out singing, see what their rescuers look like, and stop.',
+    rule: 'Transports: {nm}\'s squad starts inside the Rhino and can disembark when it stops. Berzerkers hit very hard, so use the hull to choose where the fight happens and who charges first.',
+    objective: 'Destroy every enemy unit.', win: { kind: 'kill' }, maxRound: 5,
+    embark: { ai: 'rh' },
+    foes: [{ name: 'Khorne Berzerkers', fac: WEF, models: 10, d: 17, ang: -20, ai: 'hold' }, { name: 'Chaos Rhino', fac: WEF, models: 1, d: 13, ang: 20, ai: 'active' }, { name: 'Jakhals', fac: WEF, models: 10, d: 19, ang: 0, ai: 'hold' }, { name: 'Chaos Predator Destructor', fac: WEF, models: 1, d: 21, ang: -8, ai: 'hold' }],
+    terrain: [[24, 8], [24, 34], [38, 22]],
+    steps: [
+      { text: 'Move the Rhino forward with the squad inside.', hint: 'Movement phase: select the Rhino and move it ahead.', done: c => !!c.camp.rh && c.camp.rh.moved },
+      { text: 'Disembark the Assault Intercessors.', hint: 'Select the Rhino and press Disembark.', done: c => c.camp.ai && !!c.camp.ai.disembarked },
+      { text: 'Destroy every enemy.', hint: 'The Captain\'s power weapons are your answer to the Predator; the jump squad can hunt the Jakhals.', done: c => c.dead }] },
+  { n: 5, title: 'Golden Descent', place: 'The Basilica of the Ninth Tear',
+    story: 'Under the basilica lies a single tear of Sanguinius, sealed in crystal. Chaos Terminators have teleported into the nave to take it, and a Helbrute is pulling down the pillars around them. High overhead the painted angels on the dome are suddenly joined by real ones.',
+    outro: 'The Sanguinary Guard land, kill and kneel, in that order. Nobody in the basilica can say afterwards how long it took.',
+    rule: 'Deep Strike: the Sanguinary Guard arrive from reserve in round 2 or later, more than 8" from enemies. Angelic Visage gives melee attacks against them -1 to Hit, and Heirs of Azkaellon gives attacks with a Strength above their Toughness -1 to Wound.',
+    objective: 'Destroy the World Eaters force.', win: { kind: 'kill' }, maxRound: 5,
+    reserve: ['sg'],
+    foes: [{ name: 'Chaos Terminators', fac: WEF, models: 5, d: 15, ang: -15, ai: 'hold' }, { name: 'Jakhals', fac: WEF, models: 10, d: 19, ang: 20, ai: 'active' }, { name: 'Helbrute', fac: WEF, models: 1, d: 21, ang: 0, ai: 'hold' }],
+    terrain: [[24, 10], [24, 32], [40, 20]],
+    steps: [
+      { text: 'Hold your line in round 1 and deal with anything that comes to you.', hint: 'Keep the squads behind cover. The Terminators are not going anywhere.', done: c => c.round >= 2 },
+      { text: 'Bring the Sanguinary Guard in from reserve (Deep Strike).', hint: 'Movement phase of round 2: select the unit and place it on the board.', done: c => !!c.camp.sg && c.camp.sg.placed },
+      { text: 'Charge with the Sanguinary Guard.', hint: 'They can charge the turn they arrive.', done: c => c.camp.sg && c.camp.sg.charged },
+      { text: 'Destroy every enemy.', hint: 'Gang up on the Terminators, then surround the Helbrute.', done: c => c.dead }] },
+  { n: 6, title: 'The Thirst', place: 'The Ossuary Fields',
+    story: 'The World Eaters\' elite have stopped raiding and started hunting. Eightbound and Bloodcrushers cross the bone-white fields at a run. A Chaplain flies with the jump squad now. He told {nm} it is for the men\'s morale. {nm} has seen him watching Sergeant Cassiel, and knows what he is watching for.',
+    outro: 'They win, and then they have to be told that they have won. The Chaplain writes one name in his book and shows it to {nm}.',
+    rule: 'Litany of Hate: the Chaplain makes the jump squad\'s charge hit harder, so send them in together. Overcharged Engines lets the Baal Predator re-roll its Advance rolls.',
+    objective: 'Destroy every enemy unit.', win: { kind: 'kill' }, maxRound: 5,
+    foes: [{ name: 'Eightbound', fac: WEF, models: 3, d: 17, ang: -20, ai: 'active' }, { name: 'Bloodcrushers', fac: WEF, models: 3, d: 19, ang: 20, ai: 'active' }, { name: 'Goremongers', fac: WEF, models: 8, d: 17, ang: 0, ai: 'hold' }, { name: 'Forgefiend', fac: WEF, models: 1, d: 23, ang: -8, ai: 'hold' }],
+    terrain: [[24, 10], [24, 32], [38, 20]],
+    steps: [
+      { text: 'Shoot the fast units as they close.', hint: 'The Baal Predator shreds infantry. Pick one target and remove it.', done: c => c.round >= 2 || c.shot },
+      { text: 'Counter-charge what is left of the Eightbound and the Bloodcrushers.', hint: 'Charge with the jump squad and the Sanguinary Guard together.', done: c => c.meleed || (!!c.camp.sg && c.camp.sg.charged) || (!!c.camp.jp && c.camp.jp.charged) },
+      { text: 'Destroy every enemy.', hint: 'The Forgefiend is weak in melee, so get something engaged with it.', done: c => c.dead }] },
+  { n: 7, title: 'Black Armour', place: 'The Chapel of the Lost',
+    story: 'Sergeant Cassiel woke this morning on the walls of the Imperial Palace, ten thousand years ago, and asked why his Primarch was late. {nm} painted his armour black himself, and would not let anyone help. Lemartes, Guardian of the Lost, has come to walk beside him and four others. "Show them the traitors," he says, and opens the chapel door.',
+    outro: 'Cassiel is still alive, still looking for Horus. Lemartes puts a hand on his shoulder and points him to the next door.',
+    rule: 'Black Rage: the Death Company re-roll melee Hit rolls of 1, but without a Blood Angels Character within 6" and a Chaplain within 12" they have OC 0 and cannot Fall Back. Lemartes gives his unit Lethal Hits in melee, and attacks against it have -1 Damage.',
+    objective: 'Destroy every enemy unit.', win: { kind: 'kill' }, maxRound: 5,
+    foes: [{ name: 'Khorne Berzerkers', fac: WEF, models: 10, d: 17, ang: -20, ai: 'active' }, { name: 'Exalted Eightbound', fac: WEF, models: 3, d: 19, ang: 20, ai: 'hold' }, { name: 'Flesh Hounds', fac: WEF, models: 5, d: 19, ang: 0, ai: 'active' }, { name: 'Master of Executions', fac: WEF, models: 1, d: 22, ang: 8, ai: 'hold' }],
+    terrain: [[24, 10], [24, 32], [38, 22]],
+    steps: [
+      { text: 'Charge with the Death Company.', hint: 'Savage Fury gives them +1 to Charge rolls. Point them at the Berzerkers.', done: c => !!c.camp.dc && c.camp.dc.charged },
+      { text: 'Destroy every enemy.', hint: 'Keep Lemartes alive: he is what makes the Death Company hard to kill.', done: c => c.dead }] },
+  { n: 8, title: 'The Gate of Skulls', place: 'The Landing Fields of Solace',
+    story: 'The World Eaters are stacking the dead into an arch. When it is high enough, something will step through. A Maulerfiend and a Land Raider guard the work. {cap} will plant the Chapter\'s banner in the middle of it, and a Dreadnought in black armour, whose occupant believes he is already dead, will go first.',
+    outro: 'The arch falls an hour too late. Something laughs inside it, in a voice that Sanguinius would have known.',
+    rule: 'Driven by Fury: when an enemy unit\'s shooting hits the Death Company Dreadnought, it can surge up to D6+1" in the enemy\'s turn. Let them shoot it.',
+    objective: 'Destroy every enemy unit.', win: { kind: 'kill' }, maxRound: 5,
+    foes: [{ name: 'Chaos Land Raider', fac: WEF, models: 1, d: 17, ang: -15, ai: 'hold' }, { name: 'Maulerfiend', fac: WEF, models: 1, d: 19, ang: 18, ai: 'active' }, { name: 'Bloodletters', fac: WEF, models: 10, d: 19, ang: -4, ai: 'hold' }, { name: 'Slaughterbound', fac: WEF, models: 1, d: 23, ang: 4, ai: 'hold' }, { name: 'Chaos Terminators', fac: WEF, models: 5, d: 21, ang: 8, ai: 'hold' }],
+    terrain: [[24, 10], [24, 32], [38, 22]],
+    steps: [
+      { text: 'Send the Death Company Dreadnought at the enemy armour.', hint: 'It is your best answer to the Maulerfiend and the Land Raider.', done: c => !!c.camp.dd && c.camp.dd.charged },
+      { text: 'Destroy every enemy.', hint: 'Keep the Captain near the centre: his vow is to hold it.', done: c => c.dead }] },
+  { n: 9, title: 'The Angel\'s Bane', place: 'The High Altar of Solace',
+    story: 'Ka\'Bandha. The Bloodthirster who broke the legs of Sanguinius at Signus Prime and has hunted his sons ever since. He has burned a shrine world for the chance to do it again. Commander Dante descends in gold to meet him, and as the Ninth Bell finally rings, {cap} finds another golden figure standing beside him, where there was no one before.',
+    outro: 'Ka\'Bandha falls screaming into the Warp with the sound of a bell in his ears. When they look for the Sanguinor, there is only a feather of light on the altar. Solace will ring ten bells from now on. The tenth is for Cassiel, and {cap} rings it himself.',
+    rule: 'Death Mask of Sanguinius: at the start of the Fight phase, each enemy unit within 6" of Commander Dante takes a Battle-shock test at -1. The Sanguinor has Fights First and Lone Operative. Relentless Carnage lets the Bloodthirster deal mortal wounds at the end of every Fight phase, so end the fight quickly.',
+    objective: 'Banish Ka\'Bandha (the Bloodthirster).', win: { kind: 'boss', foe: 'Bloodthirster' }, maxRound: 5,
+    foes: [{ name: 'Bloodletters', fac: WEF, models: 10, d: 17, ang: -20, ai: 'active' }, { name: 'Eightbound', fac: WEF, models: 3, d: 19, ang: 20, ai: 'active' }, { name: 'Bloodcrushers', fac: WEF, models: 3, d: 21, ang: -8, ai: 'hold' }, { name: 'Flesh Hounds', fac: WEF, models: 5, d: 21, ang: 14, ai: 'hold' }, { name: 'Bloodthirster', fac: WEF, models: 1, d: 24, ang: 4, ai: 'active' }],
+    terrain: [[24, 10], [24, 32], [38, 22]],
+    steps: [
+      { text: 'Break the daemon host as it comes to you.', hint: 'Ka\'Bandha flies. Do not leave a weak squad where he can reach it.', done: c => c.round >= 2 },
+      { text: 'Banish Ka\'Bandha.', hint: 'Charge him with everything at once: Dante, the Death Company, the Dreadnought and the Sanguinor.', done: c => c.bossDead }] }
+];
+
 /* ---- Hero chapters: one named character follows the warband through chapters 3, 6 and 8 ---- */
 const HERO_VOWS = {
   survive: ['Vow of the Stalwart', 'The hero and the unit they lead both finish the battle alive.'],
@@ -26567,6 +26710,11 @@ const HERO_VOWS = {
   centre: ['Vow of the Standard', 'Control the centre objective when the battle ends.']
 };
 const HERO_DATA = {
+  ba: [
+    { n: 3, id: 'ai', unit: 'Blood Angels Captain', name: '{cap}', vow: 'survive', story: '{cap} knows every brother in the squad by name and has carved each one into the inside of his shield. He would like to stop carving.', outro: '{nm} counts his brothers twice. The number is the same both times, and he allows himself to smile.' },
+    { n: 6, id: 'ai', unit: 'Blood Angels Captain', name: '{cap}', vow: 'swift', story: '{nm} has seen what a long fight does to his brothers, and this one is going to be short.', outro: 'It is over before the red mist can settle. {nm} sheathes his sword last, when everyone else has taken their hand from theirs.' },
+    { n: 8, id: 'ai', unit: 'Blood Angels Captain', name: '{cap}', vow: 'centre', story: '{nm} carries the banner of the company himself. He intends to plant it in the middle of the landing fields and stand under it until there is nobody left to argue.', outro: 'The banner is more hole than cloth. {nm} is leaning on it a little, and nobody mentions it.' }
+  ],
   dg: [
     { n: 3, id: 'px', unit: 'Typhus', name: 'Typhus', vow: 'survive', story: 'Typhus, the Herald of Nurgle, has taken the Poxwalkers as his congregation. He walks at the head of them, tells them what the plague wants, and does not slow down for the ones who fall.', outro: 'Typhus counts the standing and the fallen with the same tenderness. The Poxwalkers, for once, are quiet.' },
     { n: 6, id: 'bl', unit: 'Typhus', name: 'Typhus', vow: 'swift', story: 'Typhus brings the Blightlords to the cathedral door. The Grandfather\'s gift is only good fresh, and he is in a hurry to deliver it.', outro: 'The door is on the floor. Typhus steps over it and says something to the dark that is not quite a prayer.' },
@@ -26738,11 +26886,13 @@ const CAMPAIGNS = {
 };
 CAMPAIGNS.nc = { id: 'nc', name: 'The Dynasty Wakes', short: 'Necrons', fac: 'Necrons', key: 'battleDrill.campaign.nc.v1', remote: 'campaign-nc', roster: NC_ROSTER, leaders: NC_LEADERS, chapters: NC_CAMP,
   blurb: 'A nine-chapter Necron campaign. A tomb world wakes under Imperial and Ork feet. You begin with one phalanx of Necron Warriors; every chapter your Dynasty grows and the enemy gets tougher. Each chapter teaches a new rule, from Reanimation Protocols to the Stormlord himself. Requisition Points set the difficulty, and your detachment is yours to unlock. Progress is saved.' };
+CAMPAIGNS.ba = { id: 'ba', name: 'The Crimson Vigil', short: 'Blood Angels', fac: SMF, chapter: 'Blood Angels', captain: BA_CAPTAIN, key: 'battleDrill.campaign.ba.v1', remote: 'campaign-ba', roster: BA_ROSTER, leaders: BA_LEADERS, chapters: BA_CAMP,
+  blurb: 'A nine-chapter Blood Angels campaign. World Eaters have come to a shrine world of Sanguinius, and something older is coming behind them. You begin with a randomly rolled Captain and one squad of Assault Intercessors; he leads from the first chapter to the last. Every chapter your strike force grows and the enemy gets tougher. Each chapter teaches a new rule, from Hammer of Wrath to the Black Rage. Requisition Points set the difficulty, and your detachment is yours to unlock. Progress is saved.' };
 heroApply();
 
 /* ---- saved progress ---- */
 const CR_DIFF = { recruit: ['Recruit', 4], standard: ['Standard', 2], veteran: ['Veteran', 0] };
-const CR_STARTER = { dg: 'det-death-guard-virulent-vectorium', bt: 'det-black-templars-vindication-task-force', or: 'det-orks-war-horde', as: 'det-as-army-of-faith', sa: 'det-space-marines-gladius-task-force', ts: 'det-thousand-sons-changehost-of-deceit', ny: 'det-tyranids-invasion-fleet', nc: 'nec-awakened-dynasty' };
+const CR_STARTER = { dg: 'det-death-guard-virulent-vectorium', bt: 'det-black-templars-vindication-task-force', or: 'det-orks-war-horde', as: 'det-as-army-of-faith', sa: 'det-space-marines-gladius-task-force', ba: 'det-space-marines-angelic-inheritors', ts: 'det-thousand-sons-changehost-of-deceit', ny: 'det-tyranids-invasion-fleet', nc: 'nec-awakened-dynasty' };
 const crFresh = (diff) => { diff = CR_DIFF[diff] ? diff : 'standard'; return { ch: 1, done: {}, cards: {}, rp: CR_DIFF[diff][1], diff, pending: null, extras: [], sup: 0, xn: 0, names: {}, undo: [], dets: [], det: null, detCr: 0, load: {}, at: Date.now() }; };
 let CAMP_STATE = crFresh('standard');
 const CR_XPOS = [[18, 22], [18, 29], [18, 15], [21, 36], [21, 8], [24, 22], [24, 29], [24, 15], [27, 36], [27, 8], [30, 22], [30, 29]];
@@ -26759,8 +26909,39 @@ function campUse(id) {
   try { localStorage.setItem('battleDrill.campaign.sel', c.id); } catch (e) { }
 }
 try { campUse(localStorage.getItem('battleDrill.campaign.sel') || 'dg'); } catch (e) { campUse('dg'); }
+/* ---- a random Captain who leads the whole campaign (campaigns with `captain`; see BA_CAPTAIN) ---- */
+function crCapRoll(old) {
+  const k = CAMPAIGNS[CAMP_ID].captain; let c;
+  do { c = { f: crPick(k.first), l: crPick(k.last), e: crPick(k.epithet), o: crPick(k.origin), b: crPick(k.blade), w: crPick(k.flaw), g: crPick(k.gifts)[0] }; } while (old && c.l === old.l);
+  return c;
+}
+/* runs whenever the saved state changes: makes sure there is a Captain and writes his name into the chapters */
+function crCapSync() {
+  const c = CAMPAIGNS[CAMP_ID], k = c.captain; if (!k) return;
+  if (!CAMP_STATE.cap || !CAMP_STATE.cap.l) {
+    CAMP_STATE.cap = crCapRoll();
+    try { localStorage.setItem(CAMP_KEY, JSON.stringify(CAMP_STATE)); } catch (e) { }   /* kept as is between visits, without counting as newer progress than a synced copy */
+  }
+  const cap = crCapName(), nm = CAMP_STATE.cap.l, tx = v => typeof v === 'string' ? v.replace(/\{cap\}/g, cap).replace(/\{nm\}/g, nm) : v;
+  const fill = o => { const r = {}; for (const x in o) r[x] = tx(o[x]); return r; };
+  CAMP = c.chapters.map(ch => Object.assign(fill(ch), { steps: ch.steps.map(fill) }, ch.hero ? { hero: fill(ch.hero) } : {}));
+}
+const crCapName = () => { const c = CAMP_STATE.cap, k = (CAMPAIGNS[CAMP_ID] || {}).captain; return c && k ? `${k.rank} ${c.f} ${c.l}` : ''; };
+const crCapOf = id => { const k = (CAMPAIGNS[CAMP_ID] || {}).captain; return k && k.unit === id ? crCapName() : ''; };
+const crCapGift = () => { const k = (CAMPAIGNS[CAMP_ID] || {}).captain; return k && CAMP_STATE.cap && k.gifts.find(g => g[0] === CAMP_STATE.cap.g) || null; };
+/* his name and gift on the battle unit; `ds` keeps pointing at the datasheet, so figures and rules still find it */
+function crCapApply(u, id) {
+  const L = u && u.leader, nm = crCapOf(id), g = crCapGift(); if (!L || !nm) return;
+  const old = L.name; L.ds = L.ds || old; L.name = nm; u.name = u.name.replace(old, nm);
+  if (g) { g[2](u, L); L.abilities = (L.abilities || []).concat([{ name: g[0], text: g[1] }]); }
+}
+function crCapHtml() {
+  const c = CAMP_STATE.cap, k = CAMPAIGNS[CAMP_ID].captain, g = crCapGift(); if (!k || !c) return '';
+  return `<div class="hero-box" id="cr-cap"><h4>${escH(crCapName())} <small>${escH(c.e)}</small></h4><p>${escH(c.o)} ${escH(c.b)} ${escH(c.w)}</p>${g ? `<p><b>${escH(g[0])}:</b> ${escH(g[1])}</p>` : ''}<p class="muted">He leads your ${escH(k.unit in CAMP_ROSTER ? CAMP_ROSTER[k.unit].label : 'first squad')} in every chapter, and the squad's XP and honours are earned under his command.</p>${crCanDiff() ? '<button type="button" class="btn" data-cr="captain">Roll another Captain</button>' : ''}</div>`;
+}
 function crRebuildRoster() {
   const c = CAMPAIGNS[CAMP_ID]; CAMP_ROSTER = Object.assign({}, c.roster);
+  crCapSync();
   (CAMP_STATE.extras || []).forEach((x, i) => { CAMP_ROSTER[x.id] = { name: x.name, fac: x.fac, models: x.models, join: 1, pos: CR_XPOS[i % CR_XPOS.length], label: x.name, extra: true }; });
 }
 function campSave() {
@@ -26852,6 +27033,7 @@ const CAMP_ENV = {
   ts: ['desert', 'hive', 'hive', 'hive', 'hive', 'hive', 'desert', 'marsh', 'hive'],
   ny: ['jungle', 'marsh', 'base', 'jungle', 'base', 'hive', 'forge', 'hive', 'hive'],
   nc: ['desert', 'desert', 'desert', 'desert', 'desert', 'desert', 'desert', 'desert', 'desert'],
+  ba: ['hive', 'jungle', 'hive', 'desert', 'hive', 'desert', 'hive', 'base', 'hive'],
   tut: ['base', 'base', 'base', 'base', 'base', 'base', 'base', 'base']
 };
 const campEnv = n => (CAMP_ENV[CAMP_ID] || [])[n - 1] || 'base';
@@ -26870,7 +27052,7 @@ function campFoeStandIn(f) {
 }
 function campBuildSpec(ch) {
   const force = campForce(ch), lead = force[0];
-  const mk = f => { const u = schUnitFor(f.fac || CAMP_FAC, f.name, f.models, f.leader || ''); if (u) { u.campId = f.id; try { const nk = crNick(f.id); if (nk) { u.baseName = u.name; u.name = `${u.name} \u201c${nk}\u201d`; } } catch (e) { } try { campApplyCard(u, f.id); } catch (e) { } } return u; };
+  const mk = f => { const u = schUnitFor(f.fac || CAMP_FAC, f.name, f.models, f.leader || ''); if (u) { u.campId = f.id; crCapApply(u, f.id); try { const nk = crNick(f.id); if (nk) { u.baseName = u.name; u.name = `${u.name} \u201c${nk}\u201d`; } } catch (e) { } try { campApplyCard(u, f.id); } catch (e) { } } return u; };
   const missing = [];
   const hero = mk(lead); if (!hero) { CAMP_MISS = [lead.name + ' (' + (lead.fac || CAMP_FAC) + ')']; return null; }
   const rest = force.slice(1), allies = [];
@@ -26888,7 +27070,7 @@ function campBuildSpec(ch) {
     else if (hk === 'mud') u.M = Math.max(1, (+u.M || 0) - 1);
   }
   const extraT = (hk === 'mud' || hk === 'cover') ? [[30, 14], [30, 30], [18, 22]] : [];
-  return { missing, hero: { faction: lead.fac || CAMP_FAC, unit: hero }, heroIn: lead.embarkIn || '', reserve: !!lead.reserve && !lead.embarkIn, foes, x: lead.pos[0], y: lead.pos[1], terrain: ch.terrain.concat(extraT).map(([x, y]) => SCH_RUIN(x, y)), allies, detachment: ch.det ? tutDetSnap(ch.det) : (CAMP_ID === 'tut' ? null : crDetSnap()), cp: ch.cp, cpAi: ch.cpAi, extraT: extraT.map(([x, y]) => SCH_RUIN(x, y)) };
+  return { missing, chapter: crChap(), hero: { faction: lead.fac || CAMP_FAC, unit: hero }, heroIn: lead.embarkIn || '', reserve: !!lead.reserve && !lead.embarkIn, foes, x: lead.pos[0], y: lead.pos[1], terrain: ch.terrain.concat(extraT).map(([x, y]) => SCH_RUIN(x, y)), allies, detachment: ch.det ? tutDetSnap(ch.det) : (CAMP_ID === 'tut' ? null : crDetSnap()), cp: ch.cp, cpAi: ch.cpAi, extraT: extraT.map(([x, y]) => SCH_RUIN(x, y)) };
 }
 const tutDetSnap = name => { try { const d = detsFor(TUT_FAC).find(x => x.name === name); return d ? JSON.parse(JSON.stringify({ name: d.name, rule: d.rule, ruleText: d.ruleText, strats: d.strats, effects: d.effects || [], dp: d.dp, disposition: d.disposition })) : null; } catch (e) { return null; } };
 function campCtxExtra(c) {
@@ -26935,7 +27117,7 @@ function campRender() {
   if (blocked && step === 'missions') step = 'muster';
   CAMP_UI.step = step;
   root.dataset.fac = CAMP_ID; root.dataset.step = step;
-  const gdMotto = { dg: 'Nurgle’s gift is endless', bt: 'Suffer not the heretic to live', or: 'WAAAGH! Dakka dakka dakka', as: 'Faith is the shield', sa: 'Forged in the fires of Nocturne', ts: 'All is dust. All is change.', ny: 'The hive hungers', nc: 'Death is only the first sleep' }[CAMP_ID] || '';
+  const gdMotto = { dg: 'Nurgle’s gift is endless', bt: 'Suffer not the heretic to live', or: 'WAAAGH! Dakka dakka dakka', as: 'Faith is the shield', sa: 'Forged in the fires of Nocturne', ba: 'By the blood of Sanguinius', ts: 'All is dust. All is change.', ny: 'The hive hungers', nc: 'Death is only the first sleep' }[CAMP_ID] || '';
   const tutC = CAMP_ID === 'tut', STEPS = tutC ? CAMP_STEPS.filter(x => x[0] !== 'muster') : CAMP_STEPS;
   const stepNav = `<ol class="camp-steps">${STEPS.map(([k, t], i) => { const idx = STEPS.findIndex(x => x[0] === step), off = (k !== 'setup' && !setup) || (k === 'missions' && blocked); return `<li><button type="button" class="${k === step ? 'on' : i < idx ? 'done' : ''}" data-step="${k}"${off ? ' disabled' : ''}><i>${i + 1}</i> ${t}</button></li>`; }).join('')}</ol>`;
   const head = `<div class="gd-banner"><i></i><span>++ ${escH(gdMotto)} ++</span><em>01001101 01000001 01010100</em><i class="r"></i></div><h2>${escH(CAMPAIGNS[CAMP_ID].name)}</h2>${stepNav}`;
@@ -26944,6 +27126,7 @@ function campRender() {
     h = `<div class="panel camp-wiz">${head}
       <h3>1. Choose your Crusade</h3>
       <div class="camp-cards">${Object.values(CAMPAIGNS).map(c => `<button type="button" class="camp-card${c.id === CAMP_ID ? ' on' : ''}" data-camp="${c.id}"><b>${escH(c.short)}</b><span>${escH(c.name)}</span><small>${escH((c.blurb.match(/^[^.]*\.[^.]*\./) || [c.blurb])[0])}</small></button>`).join('')}</div>
+      ${CAMPAIGNS[CAMP_ID].captain ? '<h3>Your Captain</h3>' + crCapHtml() : ''}
       <h3>2. How do you roll dice?</h3>
       ${schDiceRow()}
       <h3>3. Difficulty</h3>
@@ -26951,7 +27134,7 @@ function campRender() {
       <div class="camp-foot">${doneN || setup ? `<button type="button" class="btn" id="camp-reset">${CAMP_UI.confirm ? 'Click again to erase this campaign' : 'Reset this campaign'}</button>${CAMP_UI.confirm ? ' <button type="button" class="btn" id="camp-reset-no">Cancel</button>' : ''}` : ''}<span class="grow"></span><button type="button" class="btn primary" data-step="${tutC ? 'missions' : 'muster'}" data-setup="1">${tutC ? 'Continue: the chapters' : 'Continue: reinforcements and supply'}</button></div></div>`;
   } else if (step === 'muster') {
     h = `<div class="panel camp-wiz">${head}<p class="muted camp-note">Crusade mode: every battle starts at full strength, and your units grow in experience, honours and scars. ${(typeof userBuilds !== 'undefined' && userBuilds.some(b => b.faction === CAMP_FAC && b.detachment && b.detachment.strats)) ? 'Your saved ' + CAMP_FAC + ' detachment is used for Stratagems.' : ''}</p></div>
-      ${crPanel()}
+      ${CAMPAIGNS[CAMP_ID].captain ? '<div class="panel camp-wiz">' + crCapHtml() + '</div>' : ''}${crPanel()}
       <div class="panel camp-wiz"><div class="camp-foot"><button type="button" class="btn" data-step="setup">Back: setup</button><span class="grow"></span>${blocked ? '<span class="muted">Finish the Crusade report above to continue.</span>' : ''}<button type="button" class="btn primary" data-step="missions"${blocked ? ' disabled' : ''}>Continue: choose a mission</button></div></div>`;
   } else {
     if (!CAMP_UI.sel || CAMP_UI.sel > top) CAMP_UI.sel = top;
@@ -26959,7 +27142,7 @@ function campRender() {
     h = `<div class="panel camp-wiz">${head}<div class="camp-bar"><span><b>${doneN}</b> of ${CAMP.length} chapters won</span>${tutC ? '' : `<span>Requisition Points: <b>${st.rp}</b></span><span>Supply: <b>${crUsed()}</b> of ${crLimit()} pts</span>`}</div></div>
     <div class="camp-grid"><div class="panel camp-list"><h3>Chapters</h3><ol>${CAMP.map(c => { const lock = c.n > top, won = !!st.done[c.n]; return `<li><button type="button" class="camp-ch${c.n === CAMP_UI.sel ? ' on' : ''}${lock ? ' lock' : ''}" data-ch="${c.n}"${lock ? ' disabled' : ''}><b>${c.n}. ${escH(c.title)}${c.hero ? ' ★' : ''}</b><span>${lock ? 'Locked' : won ? 'Victory' + ((st.heroes && st.heroes[c.n]) ? ', vow kept' : '') : 'Ready'}</span></button></li>`; }).join('')}</ol></div>
     <div class="panel camp-brief"><h3>Chapter ${ch.n}: ${escH(ch.title)}</h3><p class="muted">${escH(ch.place)}</p><p>${escH(ch.story)}</p>${heroHtml(ch)}
-      <h4>Your warband</h4><ul class="camp-force">${force.map(f => `<li><b>${escH(f.name)}</b> ×${f.models}${f.leader ? ' led by ' + escH(ch.hero && ch.hero.id === f.id ? ch.hero.name : f.leader) : ''}${f.reserve ? ' <small>(in reserve: Deep Strike)</small>' : ''}${f.embarkIn ? ' <small>(starts inside ' + escH(CAMP_ROSTER[f.embarkIn].name) + ')</small>' : ''}</li>`).join('')}</ul>
+      <h4>Your warband</h4><ul class="camp-force">${force.map(f => `<li><b>${escH(f.name)}</b> ×${f.models}${f.leader ? ' led by ' + escH(ch.hero && ch.hero.id === f.id ? ch.hero.name : crCapOf(f.id) || f.leader) : ''}${f.reserve ? ' <small>(in reserve: Deep Strike)</small>' : ''}${f.embarkIn ? ' <small>(starts inside ' + escH(CAMP_ROSTER[f.embarkIn].name) + ')</small>' : ''}</li>`).join('')}</ul>
       ${tutC ? '' : crLoadHtml(ch)}
       <h4>The enemy</h4><ul class="camp-force">${ch.foes.map(f => `<li><b>${escH(f.name)}</b> ×${f.models} <small>${escH(f.fac)}</small></li>`).join('')}</ul>
       <h4>Objective</h4><p>${schTx(ch.objective)}</p><h4>New rule</h4><p>${schTx(ch.rule)}</p>
@@ -27047,7 +27230,7 @@ const crCap = id => { const c = crCard(id); return crLed(id) || c.lv ? Infinity 
 const crMaxHon = id => crLed(id) ? 6 : 3;
 const CR_NAMES = {
   dg: { inf: () => 'The ' + crPick(['Rot', 'Pus', 'Blight', 'Murk', 'Fester', 'Bloat', 'Grub', 'Mire', 'Canker', 'Scab']) + crPick(['bound', 'born', 'wardens', 'sworn', 'harvesters', 'kin', 'tide', 'bearers']), veh: () => 'The ' + crPick(['Festering', 'Weeping', 'Groaning', 'Bloated', 'Sloughing', 'Rancid']) + ' ' + crPick(['Maw', 'Hulk', 'Lament', 'Tumour', 'Dirge', 'Gift']) },
-  sm: { inf: c => crPick(['Aurelian', 'Cassian', 'Hadrian', 'Lucan', 'Marius', 'Octavian', 'Valerian', 'Gaius', 'Titus', 'Livius', 'Severan', 'Ferrus']) + "'s " + crPick(c === 'bt' ? ['Crusaders', 'Oathsworn', 'Vigil', 'Zealots', 'Pilgrims'] : ['Drakeguard', 'Forgeborn', 'Ashwardens', 'Cinder Company', 'Flamekin']), veh: c => crPick(['Wrath', 'Hammer', 'Judgement', 'Vigil', 'Fury', 'Anvil']) + ' of ' + crPick(c === 'bt' ? ['Sigismund', 'Helbrecht', 'Dorn', 'the Emperor', 'Saint Dominic'] : ['Vulkan', 'Nocturne', 'Prometheus', 'the Forge', 'Mount Deathfire']) },
+  sm: { inf: c => crPick(['Aurelian', 'Cassian', 'Hadrian', 'Lucan', 'Marius', 'Octavian', 'Valerian', 'Gaius', 'Titus', 'Livius', 'Severan', 'Ferrus']) + "'s " + crPick(c === 'bt' ? ['Crusaders', 'Oathsworn', 'Vigil', 'Zealots', 'Pilgrims'] : c === 'ba' ? ['Redwings', 'Angels', 'Bloodsworn', 'Chalice Guard', 'Lament'] : ['Drakeguard', 'Forgeborn', 'Ashwardens', 'Cinder Company', 'Flamekin']), veh: c => crPick(['Wrath', 'Hammer', 'Judgement', 'Vigil', 'Fury', 'Anvil']) + ' of ' + crPick(c === 'bt' ? ['Sigismund', 'Helbrecht', 'Dorn', 'the Emperor', 'Saint Dominic'] : c === 'ba' ? ['Baal', 'Sanguinius', 'the Ninth', 'the Red Tear', 'Signus'] : ['Vulkan', 'Nocturne', 'Prometheus', 'the Forge', 'Mount Deathfire']) },
   ny: { inf: () => crPick(['Brood', 'Swarm', 'Tide', 'Spawn', 'Pack', 'Host']) + ' of the ' + crPick(['Crawling Dark', 'Ninth Maw', 'Bleeding Hive', 'Endless Hunger', 'Gnawing Tide', 'Pale Claw', 'Rending Veil']), veh: () => crPick(['Maw', 'Reaper', 'Devourer', 'Ravager', 'Harbinger', 'Ender']) + ' of the ' + crPick(['Deep Hive', 'Third Tendril', 'Silent Fleet', 'Last Meal']) },
   ts: { inf: () => 'The ' + crPick(['Azure', 'Gilded', 'Sealed', 'Whispering', 'Burning', 'Unwritten', 'Silent', 'Folded']) + ' ' + crPick(['Cabal', 'Codex', 'Choir', 'Hand', 'Index', 'Verse', 'Scribes', 'Orrery']), veh: () => crPick(['The Ninth Page', 'The Hollow Lexicon', 'The Blue Lament', 'The Last Footnote', 'The Mirror Engine', 'The Burning Margin']) },
   or: { inf: () => 'Da ' + crPick(['Skullkrumpaz', 'Choppaz', 'Gutrippaz', 'Stompaz', 'Mangaz', 'Waaagh Lads', 'Tuffboyz', 'Bigtoof Boyz', 'Krumpin Krew']), veh: () => 'Da ' + crPick(['Rustbucket', 'Smokebelcha', 'Dakkawagon', 'Grotzapper', 'Klunka', 'Skorcha', 'Bonebreaka']) },
@@ -27060,9 +27243,9 @@ function crNick(id, re) {
   const r = CAMP_ROSTER[id], l = crLib(id), kw = (l && l.kw) || [];
   if (!r || kw.includes('epic hero')) return '';
   if (S.names[id] && !re) return S.names[id];
-  const g = CR_NAMES[CAMP_ID === 'bt' || CAMP_ID === 'sa' ? 'sm' : CAMP_ID], f = kw.includes('vehicle') ? 'veh' : 'inf';
+  const g = CR_NAMES[CAMP_ID === 'bt' || CAMP_ID === 'sa' || CAMP_ID === 'ba' ? 'sm' : CAMP_ID], f = kw.includes('vehicle') ? 'veh' : 'inf';
   const used = new Set(Object.entries(S.names).filter(([k]) => k !== id).map(([, v]) => v));
-  const pers = () => { const F = { dg: [['Vorgrath', 'Septimus', 'Morbus', 'Grumeth', 'Pestilus', 'Krule'], ['the Bloated', 'the Unclean', 'Rotmaw', 'the Weeping', 'Plaguehand', 'the Undying']], sm: [['Aurelian', 'Cassian', 'Hadrian', 'Lucan', 'Octavian', 'Severan'], CAMP_ID === 'bt' ? ['the Unbowed', 'Oathkeeper', 'the Zealous', 'Stormhand', 'of the Vigil', 'the Resolute'] : ['Emberhand', 'the Forgeborn', 'Drakeheart', 'the Unyielding', 'Ashcloak', 'of Nocturne']], or: [['Gorgrim', 'Snagrot', 'Mogrul', 'Skarfang', 'Bazzgut', 'Grukk'], ['Ironjaw', 'Da Biggun', 'Skullstompa', 'Gutrippa', 'Da Brutal', 'Kill-Klaw']], ny: [['Gnaw', 'Skrix', 'Vorn', 'Hesk', 'Sythe', 'Krael', 'Ixen'], ['the Ravenous', 'Rendclaw', 'the Patient', 'Deepmaw', 'the Pale', 'Sunderer']], nc: [['Khetra', 'Menkhet', 'Sahu', 'Ankhor', 'Thutmek', 'Naheb', 'Zephet'], ['the Unbowed', 'the Patient', 'of the Ninth Sun', 'Greenblade', 'the Pale', 'Ashen-Eye']], ts: [['Ahzek', 'Khalophis', 'Ammon', 'Hathor', 'Sekhmet', 'Menkaura', 'Amon', 'Neferet'], ['the Unwritten', 'of the Ninth Page', 'Bluehand', 'the Burning', 'of the Cabal', 'Starseer']], as: [['Sister Aurelia', 'Sister Mina', 'Sister Dominica', 'Sister Lucia', 'Sister Katarin', 'Sister Valeria'], ['of the Ashen Vow', 'the Penitent', 'Brightflame', 'the Unyielding', 'of Sorrow', 'Ironheart']] }[CAMP_ID]; return crPick(F[0]) + ' ' + crPick(F[1]); };
+  const pers = () => { const F = { dg: [['Vorgrath', 'Septimus', 'Morbus', 'Grumeth', 'Pestilus', 'Krule'], ['the Bloated', 'the Unclean', 'Rotmaw', 'the Weeping', 'Plaguehand', 'the Undying']], sm: [['Aurelian', 'Cassian', 'Hadrian', 'Lucan', 'Octavian', 'Severan'], CAMP_ID === 'bt' ? ['the Unbowed', 'Oathkeeper', 'the Zealous', 'Stormhand', 'of the Vigil', 'the Resolute'] : CAMP_ID === 'ba' ? ['the Radiant', 'Redwing', 'the Sorrowful', 'Goldenhand', 'of Baal', 'the Merciful'] : ['Emberhand', 'the Forgeborn', 'Drakeheart', 'the Unyielding', 'Ashcloak', 'of Nocturne']], or: [['Gorgrim', 'Snagrot', 'Mogrul', 'Skarfang', 'Bazzgut', 'Grukk'], ['Ironjaw', 'Da Biggun', 'Skullstompa', 'Gutrippa', 'Da Brutal', 'Kill-Klaw']], ny: [['Gnaw', 'Skrix', 'Vorn', 'Hesk', 'Sythe', 'Krael', 'Ixen'], ['the Ravenous', 'Rendclaw', 'the Patient', 'Deepmaw', 'the Pale', 'Sunderer']], nc: [['Khetra', 'Menkhet', 'Sahu', 'Ankhor', 'Thutmek', 'Naheb', 'Zephet'], ['the Unbowed', 'the Patient', 'of the Ninth Sun', 'Greenblade', 'the Pale', 'Ashen-Eye']], ts: [['Ahzek', 'Khalophis', 'Ammon', 'Hathor', 'Sekhmet', 'Menkaura', 'Amon', 'Neferet'], ['the Unwritten', 'of the Ninth Page', 'Bluehand', 'the Burning', 'of the Cabal', 'Starseer']], as: [['Sister Aurelia', 'Sister Mina', 'Sister Dominica', 'Sister Lucia', 'Sister Katarin', 'Sister Valeria'], ['of the Ashen Vow', 'the Penitent', 'Brightflame', 'the Unyielding', 'of Sorrow', 'Ironheart']] }[CAMP_ID === 'bt' || CAMP_ID === 'sa' || CAMP_ID === 'ba' ? 'sm' : CAMP_ID]; return crPick(F[0]) + ' ' + crPick(F[1]); };
   let n = ''; for (let i = 0; i < 30; i++) { n = kw.includes('character') ? pers() : g[f](CAMP_ID); if (!used.has(n)) break; }
   S.names[id] = n; return n;
 }
@@ -27216,7 +27399,7 @@ function crPanel() {
     if (CAMP_ROSTER[id].extra) btn.push(`<button type="button" class="btn sm" data-cr="disband" data-id="${id}"${crPendingOpen() ? ' disabled' : ''}>Disband</button>`);
     if (!noxp && crModels(id) < max && max > 1) btn.push(`<button type="button" class="btn sm" data-cr="fresh" data-id="${id}"${S.rp < fresh || crPendingOpen() ? ' disabled' : ''}>Fresh Recruits (${fresh} RP)</button>`);
     if (!noxp && !crLed(id) && !c.lv && c.xp >= 30) btn.push(`<button type="button" class="btn sm" data-cr="legvet" data-id="${id}"${S.rp < 3 || crPendingOpen() ? ' disabled' : ''}>Legendary Veterans (3 RP)</button>`);
-    h += `<tr><td class="cru-main"><b>${escH(crNick(id) || crBase(id))}</b>${crNick(id) ? ` <small>${escH(crBase(id))}</small> <button type="button" class="btn sm" data-cr="nick" data-id="${id}" title="Roll a new name">&#8635;</button>` : ''}${campLeaderFor(id, crTop()) ? ' <small>led by ' + escH(campLeaderFor(id, crTop())) + '</small>' : ''}${crAtt(id) ? ' <small>leads ' + escH(crNick(crAtt(id)) || crBase(crAtt(id))) + '</small>' : ''}</td><td data-l="Models">${crModels(id)}${max > 1 ? ' / ' + max : ''}</td><td data-l="Rank / XP">${noxp ? (crAtt(id) ? '<small>Its XP goes to the unit it leads</small>' : '<small>Epic hero: no XP</small>') : escH(CR_RANKS[crRankIdx(c.xp)][1]) + ' · ' + c.xp + ' XP' + (c.xp >= crCap(id) && crCap(id) !== Infinity ? ' <small>(cap)</small>' : '')}</td>
+    h += `<tr><td class="cru-main"><b>${escH(crNick(id) || crBase(id))}</b>${crNick(id) ? ` <small>${escH(crBase(id))}</small> <button type="button" class="btn sm" data-cr="nick" data-id="${id}" title="Roll a new name">&#8635;</button>` : ''}${campLeaderFor(id, crTop()) ? ' <small>led by ' + escH(crCapOf(id) || campLeaderFor(id, crTop())) + '</small>' : ''}${crAtt(id) ? ' <small>leads ' + escH(crNick(crAtt(id)) || crBase(crAtt(id))) + '</small>' : ''}</td><td data-l="Models">${crModels(id)}${max > 1 ? ' / ' + max : ''}</td><td data-l="Rank / XP">${noxp ? (crAtt(id) ? '<small>Its XP goes to the unit it leads</small>' : '<small>Epic hero: no XP</small>') : escH(CR_RANKS[crRankIdx(c.xp)][1]) + ' · ' + c.xp + ' XP' + (c.xp >= crCap(id) && crCap(id) !== Infinity ? ' <small>(cap)</small>' : '')}</td>
       <td data-l="Honours">${c.hon.length ? c.hon.map(x => `<span class="cru-chip" data-tip="${escH(crHonTip(x))}">${escH(crHonL(x))}</span>`).join(' ') : '<small>none</small>'}</td>
       <td data-l="Scars">${c.scars.length ? c.scars.map(s => `<span class="cru-chip bad" data-tip="${escH(CR_SCARS[s][0])}">${escH(s)}</span>`).join(' ') : '<small>none</small>'}</td><td data-l="CP">${noxp ? '-' : crCP(id)}</td><td data-l="Requisitions">${btn.join(' ') || '<small>-</small>'}</td></tr>`;
   }
@@ -27250,6 +27433,7 @@ function crAction(b) {
   }
   else if (a === 'honskip') { crCard(id).owed = Math.max(0, crCard(id).owed - 1); }
   else if (a === 'nick') { crNick(id, true); }
+  else if (a === 'captain') { if (CAMPAIGNS[CAMP_ID].captain && crCanDiff()) { S.cap = crCapRoll(S.cap); crCapSync(); } }
   else if (a === 'repair') { const c = crCard(id), cost = Math.min(5, 1 + c.hon.length); if (S.rp >= cost && c.scars.length) { S.rp -= cost; c.scars.pop(); } }
   else if (a === 'fresh') { const c = crCard(id), cost = Math.min(4, 1 + Math.ceil(c.hon.length / 2)), max = (crLib(id) || {}).models || crModels(id); if (S.rp >= cost) { S.rp -= cost; c.models = max; } }
   else if (a === 'supply') { if (S.rp >= 1 && (S.sup || 0) < crSupCap()) { S.rp -= 1; S.sup = (S.sup || 0) + 200; } }
@@ -27292,14 +27476,17 @@ const crUnitCap = () => CR_TIERS[Math.min(CR_TIERS.length, crTop()) - 1];
 const crSupCap = () => 200 * Math.ceil(crTop() / 2);
 const crStoryPts = () => crStoryIds().reduce((a, id) => a + crPts(id), 0);
 function crLimit() { const lim = crStoryPts() + (CAMP_STATE.sup || 0); return CAMP_STATE.leg ? Math.max(lim, crUsed()) : lim; }
+/* the datasheets a campaign can buy from: its faction's, or (Blood Angels) what that Space Marine Chapter can field */
+const crChap = () => (CAMPAIGNS[CAMP_ID] || {}).chapter || '';
+const crPool = () => crChap() ? smChapterUnits(crChap()) : LIB.filter(l => l.faction === CAMP_FAC);
 function crBuyable() {
   const same = n => crAllIds().filter(id => CAMP_ROSTER[id].name === n).length + Object.values(CAMPAIGNS[CAMP_ID].leaders || CAMP_LEADERS || {}).flat().filter(x => x && x.name === n && x.from <= crTop()).length;
-  return LIB.filter(l => l.faction === CAMP_FAC && !l.legends && !(l.kw || []).some(k => ['aircraft', 'titanic', 'fortification'].includes(k)) && +l.pts > 0)
+  return crPool().filter(l => !l.legends && !(l.kw || []).some(k => ['aircraft', 'titanic', 'fortification'].includes(k)) && +l.pts > 0)
     .map(l => ({ l, pts: Math.round(cCost(l, l.baseModels || l.models)), n: l.baseModels || l.models, ch: (l.kw || []).includes('epic hero') ? 'epic' : (l.kw || []).includes('character') ? 'char' : '', cap: (l.kw || []).includes('epic hero') || (l.kw || []).includes('character') ? 1 : ((l.kw || []).includes('battleline') || (l.kw || []).includes('dedicated transport')) ? 6 : 3 }))
     .filter(x => same(x.l.name) < x.cap && x.pts <= crUnitCap() && (x.ch !== 'char' || crTop() >= 3) && (x.ch !== 'epic' || crTop() >= 7)).sort((a, b) => a.l.name.localeCompare(b.l.name));
 }
 const CR_DET_COST = 2;
-const crDetAll = () => (typeof detsFor === 'function' ? detsFor(CAMP_FAC) : []).filter(d => d && d.name && (typeof detSimOn !== 'function' || detSimOn(d)));
+const crDetAll = () => (typeof detsFor === 'function' ? detsFor(CAMP_FAC, crChap() || undefined) : []).filter(d => d && d.name && (typeof detSimOn !== 'function' || detSimOn(d)));
 function crDetUnlocked() { const S = CAMP_STATE, all = crDetAll(), st = all.find(d => d.id === CR_STARTER[CAMP_ID]) || all[0]; const ids = [st && st.id].concat(S.dets || []).filter(Boolean); return all.filter(d => ids.includes(d.id)); }
 const crDetActive = () => { const u = crDetUnlocked(); return u.find(d => d.id === CAMP_STATE.det) || u[0] || null; };
 const crDetSnap = () => { const d = crDetActive(); return d ? JSON.parse(JSON.stringify({ name: d.name, rule: d.rule, ruleText: d.ruleText, strats: d.strats, effects: d.effects || [], dp: d.dp, disposition: d.disposition })) : null; };
@@ -27320,11 +27507,11 @@ function crDiffHtml() {
 let CR_PREV_OPEN = true;
 document.addEventListener('toggle', e => { const t = e.target; if (t && t.classList && t.classList.contains('cr-prev')) CR_PREV_OPEN = t.open; }, true);
 function crBuyPreview(name) {
-  const l = LIB.find(x => x.faction === CAMP_FAC && x.name === name); if (!l) return '<p class="muted">Pick a unit to read its datasheet.</p>';
+  const l = crPool().find(x => x.name === name); if (!l) return '<p class="muted">Pick a unit to read its datasheet.</p>';
   try { return datasheetCard(Object.assign({}, l, { models: l.baseModels || l.models }), l.faction, { narrow: true }); } catch (e) { return '<p class="muted">No datasheet available for this unit.</p>'; }
 }
 /* with the model library installed (the PWA), the preview also shows the unit's 3D model turning in the datasheet */
-function crPrevMount() { try { const el = document.getElementById('cr-buy-prev'), sel = document.getElementById('cr-buy'); if (!el || !sel || !window.BDPreview || !BDPreview.pane) return; const l = LIB.find(x => x.faction === CAMP_FAC && x.name === sel.value); if (l) BDPreview.pane(el, l.ds || l.name, l.faction, l.id); } catch (e) { } }
+function crPrevMount() { try { const el = document.getElementById('cr-buy-prev'), sel = document.getElementById('cr-buy'); if (!el || !sel || !window.BDPreview || !BDPreview.pane) return; const l = crPool().find(x => x.name === sel.value); if (l) BDPreview.pane(el, l.ds || l.name, l.faction, l.id); } catch (e) { } }
 document.addEventListener('change', e => { const t = e.target; if (t && t.id === 'cr-buy') { const el = document.getElementById('cr-buy-prev'); if (el) { el.innerHTML = crBuyPreview(t.value); crPrevMount(); } } });
 function crBuyHtml(used, lim) {
   setTimeout(crPrevMount, 60);
@@ -30481,7 +30668,7 @@ const CORE_GAPS = [
     'Line of sight is traced from token centre to token centre.',
     'Pile-in and consolidation: you move the models yourself, while the AI moves its units automatically. Overrun fights, engaging consolidation and objective consolidation are simulated.',
     'Death Guard: Nurgle\'s Gift is simulated: Contagion Range (3\" round 1, 6\" round 2, 9\" after, never over 12\"), Afflicted (-1 Toughness) and all three Plagues (Skullsquirm Blight, Rattlejoint Ague, Scabrous Soulrot, including the Move, Leadership and OC changes). You choose your Plague during formations. All nine detachment rules are simulated (Worldblight, Miasmic Bombardment, Manifold Maladies, Reverberant Rancidity, Numberless Horde, Deadly Vectors, Warped and Rusted Animus, Verminous Haze, Hypervirulent Strains). Enhancements simulated: Daemon Weapon of Nurgle, Furnace of Plagues, Arch Contaminator, Revolting Regeneration, Eye of Affliction, Fell Harvester, Insectile Murmuration, Rejuvenating Swarm, Talisman of Burgeoning, Witherbone Pipes, Vile Vigour, Tome of Bounteous Blessings, Lancet of the Worldsore, Cornucophagus, Host of the Hybridised Pox and Beckoning Blight. All of the Death Guard stratagems are simulated, and the AI uses all of them when they are worth their CP (it weighs the damage a reaction saves, keeps 1 CP back until round 4, and only uses a Stratagem when it has something to act on). Rabid Infusion works on a unit with two Character models (for example a Biologus Putrifier joining a unit that already has a Leader); Aggravus Spasms and Plagueveil change detection range; Simultaneous Contamination lets a Character that starts an Action still shoot. Some are approximated: Putrid Detonation, Persistent Pests, Smeared with Filth, Stinking Mire and Eyestinger Storm ask you when they could apply; Overwhelming Generosity picks the enemy unit your random-Attacks weapons will hurt most, Bloodrust Deluge the enemy the Engine hurts most, Signal Pox and Blighted Land the objective or ruin with the most enemy units in or near it, and Stinking Mire the enemy unit most likely to charge; Mireslick and Soulrot Flux are offered to whichever side has the Plague Legions unit or Contagion Engine when an enemy unit falls back from it; the fight back from Undying Spite happens right after the attack that killed the models. The AI also changes its Plague each round with Manifold Maladies. Every enhancement is simulated. Plague Legions units can only be taken with Tallyband Summoners, up to 500, 1000 or 1500 points, and both the muster check and the builder enforce it. Unit abilities simulated (about 55): Grotesque Regeneration, Extraction of Fresh Disease, Foul Infusion, Blistering Fusillade, Atomantic Arc-reactor, Metalophagic Infection, Hail of Corrosive Disease, Lethal Ichor, Thunderhawk cluster bombs and Bomb Rack, Horrifying Visage, Enfeebling Miasma, Death Guard Defenders and Infernal Attendants (Lone Operative, which is now simulated for every faction), Miasma of Pestilence, Malefic Impact, Daemonic Locus, Tainted Narthecium, Chaos Lord, Infectious Bloodshed, Putrescent Vitality, Silent Bodyguard, Scuttling Walker, Barrage of Filth, Explosive Blight, Putrefying Stink, Blinding Spray, Nurgle\'s Rot, Froth-spattered Frenzy, Blessed Icon of Disease, Font of Unreality, Shroud of Disease, Blight Bombardment, Pestilent Fallout, Mischief Makers, Tank Hunters, Sickening Vitality, Tocsin of Misery, Death\'s Heads, Inflamed Infections, Infected Outbreak, Spore-laced Shock Waves, Curse of the Walking Pox, Virulent Blessing, Deluge of Nurgle, Ferocious Assault, The Destroyer Hive, Eater Plague, Pinning Bombardment, Diseased Malice, Gift of Contagion, Virulent Aura, Gift of Poxes, Infused with the Blessings of Nurgle, Host of Plagues, Dessication Conduit, Seven-fold Chant, Fearsome, Death Approaches and Daemon Lord of Nurgle. The reaction abilities are simulated too: Mortarion\'s Diseased Influence (after an enemy move) and Inflamed Reprisal (after a nearby Death Guard unit is shot at), Inviolable Transport, Even In Death I Serve, Unholy Resilience, Rolling Fortress, Fire Support and Pestilent Familiar. Mortarion uses one of his Lord of the Death Guard abilities once per turn; you are asked each time one could be used. Inviolable Transport is applied automatically to the first attack doing 2 or more damage each battle round, and Rolling Fortress treats a unit as hidden when a Fellblade stands on the line between it and the attacker. Everything in Death Guard unit abilities is now simulated. Where a rule asks you to pick a target, such as Blight Bombardment, Nurgle\'s Rot and Eater Plague, the app picks the nearest or biggest eligible enemy for you.',
-    'Space Marines: Oath of Moment now applies to every Space Marine army and Combat Doctrines to Gladius Task Force, even when the army was built in the app. Detachment rules simulated: Combat Doctrines, Shield of the Imperium, Armoured Wrath (one re-roll per phase, used on the first failed roll), Close-range Eradication, Lightning Assault, Shadow Masters, Extremis-level Threat (a button in your Command phase, once per battle), Interlocking Tactics (auspex scanned), Rapid-drop Deployment (you pick the units that get Deep Strike during formations), Adaptive Defence (terrain and Entrenched), Rapid Deployment (disembarked units move D6\", or D3+3\" from a Heavy Transport), Target Sighted (Tank Aces advance 6\" without a roll and re-roll Damage), Imperator Unleashed, Skystrike (Speeders arrive in round 1) and Psychic Disciplines (chosen each battle round). Enhancements simulated: Artificer Armour, The Honour Vehement, Adept of the Codex (a button), Fire Discipline (Sustained Hits only), Indomitable Fury and Honour Indefatigable (return on a 2+), Fleet Commander (markers are placed for you), Stoic Defender, Architect of War, Target Augury Web, The Flesh is Weak, Adept of the Omnissiah, Master of Machine War, Champion of Humanity, War-tempered Artifice, Forged in Battle, Adamantine Mantle, Fury of the Storm, Hunter\'s Instincts, The Blade Driven Deep, Ghostweave Cloak, Execute and Redeploy (a button, you only), Shadow War Veteran, The Imperium\'s Sword, Fear Made Manifest, Rites of War (the bearer\'s +1 OC only), Iron Resolve, Eye of the Primarch, Hero of the Chapter, Blades of Valour, Omnivox Bombast, Laurels of Thunder, Veteran of the Vanguard, Honour Indefatigable, Spy-skull Data Link, Liberator, Tip of the Spear, Shock Deployment, Armoured Commander, Redoubtable Machine Spirit, Gunnery Honours, Firestorm Coordinators, Astartes Tank Ace, Orksbane, Bellicose Weapon Spirits (Damage re-rolls only), Raptorial Cogitator Core, Shroud Field and Fusillade. Not simulated: the Subversion Assets rule and Death in the Dark, Cloaked Position and the other detection-range effects (the app has no Hidden or detection range), Avenging Angel, Celerity, Prescience, Obfuscation, Temporal Corridor, Orbital Uplink Reliquary, Defensive Mastery, Dedicated Gunship, the Advance re-rolls on Fire Discipline and Portents of Wisdom, and the once-per-battle part of Rites of War. None of the Space Marine detachment Stratagems are simulated yet. The army builder now only offers each enhancement to the units its text allows (for example Captain only).',
+    'Space Marines: Oath of Moment now applies to every Space Marine army and Combat Doctrines to Gladius Task Force, even when the army was built in the app. Detachment rules simulated: Combat Doctrines, Shield of the Imperium, Armoured Wrath (one re-roll per phase, used on the first failed roll), Close-range Eradication, Legacy of the Angel (with Instant of Grace, Strike Now for Glory and Focused Fury), Lightning Assault, Shadow Masters, Extremis-level Threat (a button in your Command phase, once per battle), Interlocking Tactics (auspex scanned), Rapid-drop Deployment (you pick the units that get Deep Strike during formations), Adaptive Defence (terrain and Entrenched), Rapid Deployment (disembarked units move D6\", or D3+3\" from a Heavy Transport), Target Sighted (Tank Aces advance 6\" without a roll and re-roll Damage), Imperator Unleashed, Skystrike (Speeders arrive in round 1) and Psychic Disciplines (chosen each battle round). Enhancements simulated: Artificer Armour, The Honour Vehement, Adept of the Codex (a button), Fire Discipline (Sustained Hits only), Indomitable Fury and Honour Indefatigable (return on a 2+), Fleet Commander (markers are placed for you), Stoic Defender, Architect of War, Target Augury Web, The Flesh is Weak, Adept of the Omnissiah, Master of Machine War, Champion of Humanity, War-tempered Artifice, Forged in Battle, Adamantine Mantle, Fury of the Storm, Hunter\'s Instincts, The Blade Driven Deep, Ghostweave Cloak, Execute and Redeploy (a button, you only), Shadow War Veteran, The Imperium\'s Sword, Fear Made Manifest, Rites of War (the bearer\'s +1 OC only), Iron Resolve, Eye of the Primarch, Hero of the Chapter, Blades of Valour, Omnivox Bombast, Laurels of Thunder, Veteran of the Vanguard, Honour Indefatigable, Spy-skull Data Link, Liberator, Tip of the Spear, Shock Deployment, Armoured Commander, Redoubtable Machine Spirit, Gunnery Honours, Firestorm Coordinators, Astartes Tank Ace, Orksbane, Bellicose Weapon Spirits (Damage re-rolls only), Raptorial Cogitator Core, Shroud Field and Fusillade. Not simulated: the Subversion Assets rule and Death in the Dark, Cloaked Position and the other detection-range effects (the app has no Hidden or detection range), Avenging Angel, Celerity, Prescience, Obfuscation, Temporal Corridor, Orbital Uplink Reliquary, Defensive Mastery, Dedicated Gunship, the Advance re-rolls on Fire Discipline and Portents of Wisdom, and the once-per-battle part of Rites of War. None of the Space Marine detachment Stratagems are simulated yet. The army builder now only offers each enhancement to the units its text allows (for example Captain only).',
     'Fly: a Fly unit can Take to the Skies on a Normal, Advance, Ordered Retreat or charge move (-2" Move, free with Hover) to move over enemy units and ruins. To give that something to do, enemy units block every move and ruins block anything that is not Infantry, Beast or Swarm; a move may bend once around an obstacle and is measured along the route. Desperate Escape moves through enemy units. Scout moves, pile-ins and consolidation are not blocked. Aircraft start in strategic reserves, arrive by Ingress, never move again, go back to reserves at the end of the opponent\'s turn, cannot charge, and can only be charged or fought by Fly units; other units move through them. Aircraft are not simulated further than that (no hit-roll or cover changes, and an Aircraft with Deep Strike is treated like any other).',
     'Black Templars (11th edition faction pack v1.1, all six detachments loaded): Templar Vows are chosen by you in your first Command phase (the AI picks one) and Righteous Fervour, Purge and Sanctify, Shock and Awe, Faith-fuelled Resolve, Anointed Champion (one Hit and one Wound re-roll per fight) and Chant of Deathless Devotion are simulated. Enhancements simulated: Incendiary Animus, Oathbound Exemplar, Merciless Denunciation, Zealous Vanguard, Imperialis of the Eternal Crusade, Consecrating Aura, Orb of the Emperor\'s Aegis, Paragon of Fury, Battle-psalm Precentor, Servo-host Augury, Benediction of Fury and Guiding Omens (only Vision of Momentous Brutality and Instrument of the God-Emperor, picked for you). Stratagems with a card for your own units: Devout Push, For the Emperor\'s Honour!, Pious Enmity, Litanies of Purgation, Spoor of the Unholy, Condemnatory Info-screed, Slayers of Abominations, Blade of Detestation, Castigate the Demagogues and Rite of Perfervid Wrath. Stratagems that ask you when the moment comes: Recitation of the Revered, Blessed Hull, Reclaim Our Honour!, Dread Crusaders, Fuelled by Faith (asked after the mortal wound lands, so it covers the rest of the phase), Refusal to Yield (the Ancient or its unit returns at the end of the phase), Heresy Begets Retribution (offered once, after the AI\'s Movement phase, for the nearest Chaplain or Judiciar), Perfervid Intervention (offered for your best-placed unit) and A Ceaseless Cause (offered for your largest eligible unit; you click where it moves). Not simulated: Hearts Hardened to Duty (consolidation always moves toward the enemy here, so it would change nothing), Uncompromising Egress, Gauntlet of the God-Emperor, Focused Hatred, Unsparing Execution (the AI never Falls Back), the enhancements Warden of Honour, Herald of Sacred Slaughter and Adaptable Executioner, and the Marshal\'s Household upgrades (the builder can\'t attach upgrades to non-Character units). The AI doesn\'t use detachment stratagems. Datasheet abilities simulated: Litanies of the Devout, Temple Relics (a button for each Chaplain Grimaldus unit, assuming his Cenobyte Servitors are alive), Exhortation of Rage, Litany of Hate, Remorseless Persecution, Recitation of Faith, Terminatus Assault, Condemnatory Annihilation, Righteous Zeal (a surge toward the shooter, or toward the nearest objective in a Vindication Task Force), Suppression Fire, Sentinel Protocols, Hammer of Wrath and Exploit Their Cowardice (it only triggers when your unit Falls Back from an AI Black Templar unit). Approximations: Abhor the Witch re-rolls the Charge roll whenever an enemy Psyker is within 12\" and does not force the charge onto it; Suffer Not the Unclean covers charging after a Fall Back but not the Pile-in clause; Uphold the Honour covers holding objectives but not Actions; the Advance re-roll is taken automatically on a 1-3; Perfervid Intervention gives no Fights First; Heirs of Sigismund\'s army restrictions (no Psykers, banned datasheets) are not enforced. Not simulated: Teleport Homer.',
     'Tyranids: simulated abilities include Feeding Frenzy, Guardian Organism, Unnatural Resistance, Hive Commander (+1 CP each Command phase), Malign Presence (+1 CP on the enemy\'s first Stratagem each turn near the Swarmlord), Onslaught (Assault and Lethal Hits for your ranged weapons within 6\"), Burning Spray, Bio-stimulus, Chitinous Horrors (halves the enemy\'s OC), Grisly Spectacle, Harpoon Barbs (when your unit Falls Back from it), Singular Purpose and Protean Purpose (buttons in your Command phase; the AI picks the biggest enemy unit), and Pouncing Leap (the -1 CP cost only: it does not lift the once-per-phase limit on Heroic Intervention). Not simulated: Seed Spore Mines, Subterranean Hunter, Swallow Whole.',
